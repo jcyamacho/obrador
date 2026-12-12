@@ -1,0 +1,2 @@
+#!/bin/sh
+exec bun /opt/obrador/services/deployer/cli/obrador.ts "$@"

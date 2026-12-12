@@ -1,0 +1,10 @@
+#!/command/with-contenv sh
+set -eu
+
+. /usr/local/lib/obrador/env.sh
+keep_env "$DEPLOYER_ENV"
+
+export HOME=/home/obrador USER=obrador
+cd /opt/obrador/services/deployer
+
+exec s6-setuidgid obrador bun src/index.ts

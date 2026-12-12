@@ -1,0 +1,25 @@
+#!/command/with-contenv sh
+set -eu
+
+. /usr/local/lib/obrador/env.sh
+keep_env "$AGENT_ENV"
+
+export HOME=/data/agent USER=agent SHELL=/bin/bash
+export T3CODE_HOME=/data/agent/.t3 T3CODE_NO_BROWSER=1
+# Chrome's own sandbox needs user namespaces, which containers do not grant.
+# The built-in browser runs as `agent`, like everything else the agent starts.
+export T3CODE_SERVER_BROWSER_SANDBOX=0
+cd /data/workspace
+
+# `t3 serve` never creates a project from its working directory, so the
+# workspace is registered once, before the server starts.
+registered=/data/agent/.obrador-workspace-registered
+if [ ! -e "$registered" ]; then
+  if s6-setuidgid agent t3 project add /data/workspace --base-dir "$T3CODE_HOME"; then
+    s6-setuidgid agent touch "$registered"
+  else
+    echo "obrador: could not register /data/workspace in T3 Code. Add that directory as a project from the agent's interface." >&2
+  fi
+fi
+
+exec s6-setuidgid agent t3 serve --host 127.0.0.1 --port 4300

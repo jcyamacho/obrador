@@ -1,0 +1,15 @@
+#!/command/with-contenv sh
+set -eu
+
+. /usr/local/lib/obrador/env.sh
+keep_env "$AUTH_ENV"
+
+# Written by the deployer's init step: AUTH_DATABASE_URL and AUTH_SECRET.
+set -a
+. /data/secrets/auth.env
+set +a
+
+export HOME=/home/obrador USER=obrador
+cd /opt/obrador/services/auth
+
+exec s6-setuidgid obrador bun src/index.ts

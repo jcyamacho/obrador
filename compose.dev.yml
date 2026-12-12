@@ -1,0 +1,17 @@
+# Overrides for working on Obrador itself:
+#   docker compose -f compose.yml -f compose.dev.yml up --build
+#
+# The two services run TypeScript directly, so their sources are mounted
+# read-only over the copies in the image: restart the container to pick up a
+# change. A change to a package.json or a lockfile needs a rebuild.
+
+services:
+  appliance:
+    image: obrador:dev
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./services/auth/src:/opt/obrador/services/auth/src:ro
+      - ./services/auth/drizzle:/opt/obrador/services/auth/drizzle:ro
+      - ./services/deployer/src:/opt/obrador/services/deployer/src:ro
+      - ./services/deployer/cli:/opt/obrador/services/deployer/cli:ro

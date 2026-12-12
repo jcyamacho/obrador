@@ -1,0 +1,41 @@
+services:
+  appliance:
+    image: ghcr.io/jcyamacho/obrador:1
+    build:
+      context: .
+      dockerfile: appliance/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+    environment:
+      APP_HOST: ${APP_HOST:-app.localhost}
+      AGENT_HOST: ${AGENT_HOST:-agent.localhost}
+      PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      DEPLOY_MODE: ${DEPLOY_MODE:-auto}
+      AGENT_GATE: ${AGENT_GATE:-session}
+      RELEASES_KEEP: ${RELEASES_KEEP:-5}
+      DEPLOY_HEALTH_TIMEOUT: ${DEPLOY_HEALTH_TIMEOUT:-60}
+      TLS_MODE: ${TLS_MODE:-off}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GIT_REMOTE_URL: ${GIT_REMOTE_URL:-}
+      GIT_REMOTE_TOKEN: ${GIT_REMOTE_TOKEN:-}
+    # Chrome, used by the agent's built-in browser, needs more shared memory
+    # than Docker's 64 MB default.
+    shm_size: "1gb"
+    volumes:
+      - obrador-data:/data
+
+volumes:
+  obrador-data:

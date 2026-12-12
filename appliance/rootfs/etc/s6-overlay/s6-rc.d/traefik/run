@@ -1,0 +1,32 @@
+#!/command/with-contenv sh
+set -eu
+
+port="${PORT:-8080}"
+static=/run/obrador/static/traefik.yml
+
+case "$port" in
+  '' | *[!0-9]*)
+    echo "obrador: PORT must be a number, got '$port'." >&2
+    exit 1
+    ;;
+esac
+
+if [ "${TLS_MODE:-off}" = "acme" ]; then
+  case "${ACME_EMAIL:-}" in
+    '' | *[!A-Za-z0-9@._+-]*)
+      echo "obrador: TLS_MODE=acme needs ACME_EMAIL set to an email address." >&2
+      exit 1
+      ;;
+  esac
+
+  sed -e "s|:8080|:${port}|" -e "s|__ACME_EMAIL__|${ACME_EMAIL}|" \
+    /etc/traefik/traefik.acme.yml >"$static"
+else
+  sed -e "s|:8080|:${port}|" /etc/traefik/traefik.yml >"$static"
+fi
+
+. /usr/local/lib/obrador/env.sh
+keep_env PATH TZ
+export HOME=/home/obrador USER=obrador
+
+exec s6-setuidgid obrador traefik --configFile="$static"

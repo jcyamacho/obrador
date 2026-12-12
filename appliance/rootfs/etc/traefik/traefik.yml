@@ -1,0 +1,25 @@
+# Static configuration for TLS_MODE=off: TLS ends at the platform or at a proxy
+# in front of the appliance, and Traefik receives plain HTTP.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":8080"
+    forwardedHeaders:
+      # The proxy in front sets X-Forwarded-Proto and X-Forwarded-Host; the auth
+      # server needs them to build https redirects and Secure cookies.
+      insecure: true
+
+ping:
+  entryPoint: web
+
+providers:
+  file:
+    directory: /run/obrador/traefik
+    watch: true
+
+log:
+  level: INFO

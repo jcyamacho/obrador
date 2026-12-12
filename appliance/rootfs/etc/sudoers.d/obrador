@@ -1,0 +1,7 @@
+# The deployer starts releases as `app` and builds and the preview as `agent`.
+# SETENV lets it hand each child an explicit environment with `sudo -E`.
+obrador ALL=(app,agent) NOPASSWD:SETENV: ALL
+
+# With a pty, sudo makes the command a process group leader; setsid then forks
+# and the deployer loses the exit code of the command.
+Defaults:obrador !use_pty
