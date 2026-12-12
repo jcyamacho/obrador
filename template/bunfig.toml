@@ -1,0 +1,8 @@
+[install]
+# `bun add` records the exact version it installed.
+exact = true
+
+[fmt]
+printWidth = 100
+# Generated files keep the form their tool gave them. Migrations must never be rewritten.
+ignorePatterns = ["src/components/ui/", "drizzle/", "**/*.md"]

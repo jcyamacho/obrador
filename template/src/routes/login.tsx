@@ -1,0 +1,83 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
+import { type SubmitEvent, useState } from "react";
+import { z } from "zod";
+import { AuthCard } from "@/components/auth-card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth-client";
+import { safeRedirectPath } from "@/lib/redirect";
+
+const searchSchema = z.object({ redirect: z.string().optional() });
+
+export const Route = createFileRoute("/login")({
+  validateSearch: searchSchema,
+  component: LoginPage,
+});
+
+function LoginPage() {
+  const search = Route.useSearch();
+  const destination = safeRedirectPath(search.redirect);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email"));
+    const password = String(form.get("password"));
+
+    setPending(true);
+    setError(null);
+    const result = await authClient.signIn.email({ email, password });
+
+    if (result.error) {
+      setError(result.error.message ?? "Sign-in failed. Try again.");
+      setPending(false);
+      return;
+    }
+
+    // A full page load, so the server renders the destination with the new session cookie.
+    window.location.assign(destination);
+  }
+
+  return (
+    <AuthCard title="Sign in" description="Use the email and password of your account.">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {error && (
+          <Alert variant="destructive">
+            <TriangleAlert />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" name="email" type="email" autoComplete="email" required />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Signing in…" : "Sign in"}
+        </Button>
+        <div className="flex justify-between text-sm text-muted-foreground">
+          <Link to="/signup" search={search} className="underline-offset-4 hover:underline">
+            Create an account
+          </Link>
+          <a href="/_auth/forgot-password" className="underline-offset-4 hover:underline">
+            Forgot password?
+          </a>
+        </div>
+      </form>
+    </AuthCard>
+  );
+}

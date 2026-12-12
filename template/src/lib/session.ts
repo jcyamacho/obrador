@@ -1,0 +1,81 @@
+import { z } from "zod";
+
+export type Role = "admin" | "user";
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  mustChangePassword: boolean;
+}
+
+export interface Session {
+  user: SessionUser;
+}
+
+const sessionResponseSchema = z
+  .object({
+    user: z.object({
+      id: z.string().min(1),
+      email: z.string(),
+      name: z.string(),
+      role: z.string().nullish(),
+      mustChangePassword: z.boolean().nullish(),
+    }),
+  })
+  .nullable();
+
+/**
+ * Reads the auth server's answer to a session lookup. It keeps only the fields the app uses, so
+ * the session token never reaches route data or the browser.
+ */
+export function parseSession(body: unknown): Session | null {
+  const parsed = sessionResponseSchema.parse(body);
+
+  if (!parsed) {
+    return null;
+  }
+
+  const { id, email, name, role, mustChangePassword } = parsed.user;
+
+  return {
+    user: {
+      id,
+      email,
+      name,
+      role: role ?? "user",
+      mustChangePassword: mustChangePassword ?? false,
+    },
+  };
+}
+
+/** The auth server stores several roles as a comma-separated list. */
+export function hasRole(user: Pick<SessionUser, "role">, role: Role): boolean {
+  const granted = user.role.split(",").map((name) => name.trim());
+  return granted.includes(role);
+}
+
+export function toProfile(user: SessionUser): { id: string; name: string; email: string } {
+  return { id: user.id, name: user.name, email: user.email };
+}
+
+const lookupHeaderNames = ["cookie", "x-forwarded-host", "x-forwarded-proto"];
+
+/**
+ * Headers for the session lookup: the browser's cookie plus the public host and protocol, which
+ * the auth server needs to find the cookie it issued for that host.
+ */
+export function sessionLookupHeaders(incoming: Headers): Headers {
+  const headers = new Headers();
+
+  for (const name of lookupHeaderNames) {
+    const value = incoming.get(name);
+
+    if (value !== null) {
+      headers.set(name, value);
+    }
+  }
+
+  return headers;
+}

@@ -1,0 +1,16 @@
+node_modules
+.output
+.nitro
+.tanstack
+dist
+
+# Environment files hold credentials. In the appliance, .env is a symlink to the dev environment.
+.env
+.env.*
+
+# Regenerated from src/routes by `bun run dev`, `bun run build` and `bun run check`.
+src/routeTree.gen.ts
+
+*.tsbuildinfo
+*.log
+.DS_Store
