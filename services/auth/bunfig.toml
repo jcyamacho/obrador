@@ -1,0 +1,8 @@
+[fmt]
+printWidth = 100
+tabWidth = 2
+useTabs = false
+semi = true
+singleQuote = false
+# Written by drizzle-kit; reformatting them would only add noise to later migrations.
+ignorePatterns = ["drizzle/"]
