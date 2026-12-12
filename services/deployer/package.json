@@ -1,0 +1,25 @@
+{
+  "name": "@obrador/deployer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "typecheck": "bun check --no-script",
+    "lint": "biome lint .",
+    "fmt": "bun fmt --no-script",
+    "test": "bun test",
+    "check": "bun check --no-script && biome lint . && bun fmt --check --no-script && bun test"
+  },
+  "dependencies": {
+    "@logtape/logtape": "2.4.3",
+    "cac": "7.1.1",
+    "drizzle-orm": "0.45.4",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/bun": "1.4.5"
+  }
+}

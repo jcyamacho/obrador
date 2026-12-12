@@ -1,0 +1,263 @@
+import { randomBytes } from "node:crypto";
+import { chmodSync, chownSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { connect as connectSocket } from "node:net";
+import { join } from "node:path";
+import { createSocketHandler } from "./api/router.ts";
+import { createFileAppEnvSource, readAppEnv, writeAppEnv } from "./app-env.ts";
+import { boot } from "./boot.ts";
+import { type Config, loadConfigOrExit } from "./config.ts";
+import { runDailyBackups } from "./db/backup.ts";
+import { createProdDatabase } from "./db/prod.ts";
+import { restoreDatabase } from "./db/restore.ts";
+import { ensureDirectories } from "./db/sqlite.ts";
+import { createDeployer } from "./deployer.ts";
+import { renderEnvFiles, resolveEnvFileGroups } from "./env-files.ts";
+import { lookupGroupId } from "./files.ts";
+import { createGitMirror } from "./git/mirror.ts";
+import { toNodeListener } from "./http.ts";
+import { errorMessage, moduleLogger, setupLogging } from "./logging.ts";
+import { createRotatingLog } from "./logs.ts";
+import { createPanelHandler } from "./panel/handler.ts";
+import type { PipelineDeps } from "./pipeline/context.ts";
+import { probeHealth } from "./pipeline/health.ts";
+import { createChildEnv } from "./process/child-env.ts";
+import { createPreview } from "./process/preview.ts";
+import { createReleaseProcesses } from "./process/releases.ts";
+import { createProcessRunner } from "./process/runner.ts";
+import { createProxy } from "./proxy/traefik.ts";
+import { activeRelease, createDeployLock, createFileStateStore } from "./state.ts";
+import { createPairingLink } from "./t3/pairing.ts";
+
+const log = moduleLogger("main");
+const HOUR_MS = 60 * 60 * 1000;
+const DAILY_BACKUP_DAYS = 7;
+const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+function portInUse(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connectSocket({ port, host: "127.0.0.1" });
+    const finish = (busy: boolean) => {
+      socket.destroy();
+      resolve(busy);
+    };
+    socket.setTimeout(500, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+}
+
+function listen(
+  server: Server,
+  target: { path: string } | { port: number; host: string },
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(target, () => resolve());
+  });
+}
+
+async function listenOnSocket(server: Server, config: Config): Promise<void> {
+  const { socket, runDir } = config.paths;
+  mkdirSync(runDir, { recursive: true });
+  rmSync(socket, { force: true });
+  await listen(server, { path: socket });
+
+  // Until this point the socket is writable by `obrador` only, so nobody else can connect.
+  if (config.userSwitch === "sudo") {
+    const agentGroup = await lookupGroupId("agent");
+    chownSync(socket, -1, agentGroup);
+  }
+  chmodSync(socket, 0o660);
+}
+
+async function main(): Promise<void> {
+  const config = loadConfigOrExit();
+  // Children inherit the umask: builds and the preview need files that user `app` and group
+  // members can read. Every sensitive file the deployer writes gets its mode explicitly.
+  process.umask(0o022);
+  await setupLogging();
+
+  const { paths } = config;
+  const searchPath = process.env.PATH ?? DEFAULT_PATH;
+  if (!existsSync(paths.prodEnvFile) || !existsSync(paths.devEnvFile)) {
+    throw new Error(
+      `The app environment files are missing in ${paths.envDir}. Run src/bin/init.ts before starting the deployer.`,
+    );
+  }
+  if (config.userSwitch === "none") {
+    await ensureDirectories([paths.authDbDir, paths.prodDbDir, paths.devDbDir]);
+  }
+  const envGroups = await resolveEnvFileGroups(config.userSwitch);
+
+  const runner = createProcessRunner({ userSwitch: config.userSwitch, path: searchPath });
+  const appEnv = createFileAppEnvSource({ prod: paths.prodEnvFile, dev: paths.devEnvFile });
+  const childEnv = createChildEnv(
+    { path: searchPath, agentHome: paths.agentHome, obradorHome: paths.state },
+    appEnv,
+  );
+
+  // Generated on every start and kept in memory: only the Traefik config file carries it.
+  const panelToken = randomBytes(32).toString("hex");
+  const state = createFileStateStore(paths.stateFile);
+  const storedMode = (await state.read()).deployMode;
+  if (storedMode !== null && storedMode !== config.deployMode) {
+    log.info(
+      "DEPLOY_MODE={variable} has no effect: an admin set the deploy mode to {stored} in the panel, and that choice is kept",
+      { variable: config.deployMode, stored: storedMode },
+    );
+  }
+  const lock = createDeployLock(paths.lockFile);
+  const proxy = createProxy(paths.dynamicFile, {
+    appHost: config.appHost,
+    agentHost: config.agentHost,
+    previewHost: config.previewHost,
+    agentGate: config.agentGate,
+    tlsMode: config.tlsMode,
+    deployerPort: config.deployerPort,
+    panelToken,
+  });
+  const releases = createReleaseProcesses({
+    runner,
+    releasesDir: paths.releases,
+    childEnv,
+    logFor: (id) => createRotatingLog(join(paths.releaseLogs, `${id}.log`)),
+  });
+  const previewLog = createRotatingLog(paths.previewLog);
+  const preview = createPreview({
+    enabled: config.previewHost !== undefined,
+    runner,
+    workspace: paths.workspace,
+    lockHashFile: paths.previewLockHash,
+    childEnv,
+    log: previewLog,
+  });
+  const mirror = createGitMirror({
+    runner,
+    childEnv,
+    workspace: paths.workspace,
+    builds: paths.builds,
+    mirror: paths.mirror,
+    remote:
+      config.gitRemoteUrl === undefined
+        ? null
+        : { url: config.gitRemoteUrl, token: config.gitRemoteToken },
+  });
+
+  const pipeline: PipelineDeps = {
+    paths,
+    releasesKeep: config.releasesKeep,
+    healthTimeoutSeconds: config.healthTimeoutSeconds,
+    pushEnabled: config.gitRemoteUrl !== undefined,
+    runner,
+    childEnv,
+    database: createProdDatabase({ database: paths.prodDb, runner, childEnv }),
+    releases,
+    proxy,
+    state,
+    probe: probeHealth,
+    portInUse,
+    mirror,
+    clock: {
+      now: () => new Date(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    },
+    openDeployLog: (id) => createRotatingLog(join(paths.deployLogs, `${id}.log`)),
+  };
+
+  async function restoreProdDatabase(backup: string): Promise<void> {
+    const current = await state.read();
+    const active = activeRelease(current);
+    await restoreDatabase({
+      backup,
+      database: paths.prodDb,
+      // A previous release may still be draining; it has the database open too.
+      stopReleases: () => releases.stopAll(),
+      startRelease: async () => {
+        if (active?.port != null) await releases.start(active.id, active.port);
+      },
+    });
+  }
+
+  const deployer = createDeployer({
+    pipeline,
+    initialDeployMode: config.deployMode,
+    agentHost: config.agentHost,
+    lock,
+    preview,
+    previewLog,
+    appEnv,
+    readUserVariables: () => readAppEnv(paths.appEnvFile),
+    saveUserVariables: async (user) => {
+      await writeAppEnv(paths.appEnvFile, user);
+      await renderEnvFiles(config, user, envGroups);
+    },
+    restoreProdDatabase,
+    createPairingLink: (baseUrl) =>
+      createPairingLink(
+        { runner, childEnv, t3Bin: config.t3Bin, agentHome: paths.agentHome },
+        baseUrl,
+      ),
+  });
+
+  // Written before anything else so that the auth and agent routes exist even if the app
+  // cannot start.
+  await proxy.apply(null);
+
+  const socketServer = createServer(toNodeListener(createSocketHandler(deployer)));
+  const panelServer = createServer(
+    toNodeListener(
+      createPanelHandler(deployer, {
+        agentHost: config.agentHost,
+        agentGate: config.agentGate,
+        tlsMode: config.tlsMode,
+        proxyToken: panelToken,
+      }),
+    ),
+  );
+  await listenOnSocket(socketServer, config);
+  await listen(panelServer, { port: config.deployerPort, host: "127.0.0.1" });
+  log.info("Listening on {socket} and 127.0.0.1:{port}", {
+    socket: paths.socket,
+    port: config.deployerPort,
+  });
+
+  async function dailyBackups(): Promise<void> {
+    try {
+      const created = await runDailyBackups({
+        backupsDir: paths.backups,
+        databases: { app_prod: paths.prodDb, auth: paths.authDb },
+        now: new Date(),
+        keepDays: DAILY_BACKUP_DAYS,
+      });
+      if (created.length > 0)
+        log.info("Daily backups written: {names}", { names: created.join(", ") });
+    } catch (error) {
+      log.error("Daily backup failed: {message}", { message: errorMessage(error) });
+    }
+  }
+  const backupTimer = setInterval(() => void dailyBackups(), HOUR_MS);
+
+  let stopping = false;
+  async function shutdown(signal: string): Promise<void> {
+    if (stopping) return;
+    stopping = true;
+    log.info("Received {signal}; stopping the preview and the releases", { signal });
+    clearInterval(backupTimer);
+    socketServer.close();
+    panelServer.close();
+    await Promise.all([preview.stop(), releases.stopAll()]);
+    rmSync(paths.socket, { force: true });
+    process.exit(0);
+  }
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+
+  await boot({ pipeline, seedRelease: paths.seedRelease, lockFile: paths.lockFile, preview });
+  await dailyBackups();
+}
+
+main().catch((error) => {
+  process.stderr.write(`The deployer could not start: ${errorMessage(error)}\n`);
+  process.exit(1);
+});

@@ -1,0 +1,471 @@
+import assert from "node:assert/strict";
+import { test } from "bun:test";
+import type { Status } from "../src/deployer.ts";
+import { createPanelHandler, type PanelSettings } from "../src/panel/handler.ts";
+import { escapeHtml, html } from "../src/panel/html.ts";
+import { emptyStatus, fakeOperations, PROD_SECRET, SHA_A, SHA_B, SHA_C } from "./helpers.ts";
+
+const TOKEN = "token-that-only-traefik-knows";
+
+const settings: PanelSettings = {
+  agentHost: "agent.example.com",
+  agentGate: "session",
+  tlsMode: "off",
+  proxyToken: TOKEN,
+};
+
+const ATTACK = `<script>alert("x")</script>`;
+
+type RequestOptions = {
+  method?: string;
+  host?: string;
+  origin?: string | null;
+  body?: string;
+  // The proxy token header. Defaults to the right token, as Traefik sends it; null sends none.
+  token?: string | null;
+};
+
+function request(path: string, options: RequestOptions = {}): Request {
+  const headers = new Headers({
+    host: options.host ?? "agent.example.com",
+    "x-auth-user-email": "admin@example.com",
+    "content-type": "application/x-www-form-urlencoded",
+  });
+  const origin = options.origin === undefined ? "https://agent.example.com" : options.origin;
+  if (options.method === "POST" && origin !== null) headers.set("origin", origin);
+  const token = options.token === undefined ? TOKEN : options.token;
+  if (token !== null) headers.set("x-obrador-proxy-token", token);
+
+  return new Request(`http://agent.example.com${path}`, {
+    method: options.method ?? "GET",
+    headers,
+    ...(options.method === "POST" ? { body: options.body ?? "" } : {}),
+  });
+}
+
+function statusWithReleases(): Status {
+  return {
+    ...emptyStatus(),
+    active: {
+      id: SHA_A,
+      status: "active",
+      createdAt: "2026-03-02T10:00:00.000Z",
+      port: 5001,
+      migrations: [],
+    },
+    releases: [
+      {
+        id: SHA_A,
+        status: "active",
+        createdAt: "2026-03-02T10:00:00.000Z",
+        port: 5001,
+        migrations: [],
+      },
+      {
+        id: "seed",
+        status: "healthy",
+        createdAt: "2026-03-01T10:00:00.000Z",
+        port: null,
+        migrations: [],
+      },
+      {
+        id: SHA_B,
+        status: "failed",
+        createdAt: "2026-03-03T10:00:00.000Z",
+        port: null,
+        migrations: [],
+        failedStep: "check",
+        error: ATTACK,
+      },
+    ],
+    pending: [{ release: SHA_C, requestedAt: "2026-03-04T10:00:00.000Z", requestedBy: "agent" }],
+  };
+}
+
+test("a POST without an Origin header is refused and changes nothing", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(
+    request("/_obrador/rollback", { method: "POST", origin: null, body: `release=${SHA_A}` }),
+  );
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(operations.calls, []);
+});
+
+test("a POST from another origin is refused and changes nothing", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const origins = [
+    "https://evil.example",
+    "https://app.example.com",
+    "https://agent.example.com.evil.example",
+    "null",
+  ];
+
+  for (const origin of origins) {
+    const response = await handler(
+      request("/_obrador/env/set", { method: "POST", origin, body: "env=prod&name=A&value=b" }),
+    );
+    assert.equal(response.status, 403, origin);
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+test("a POST from the agent host runs the action as the signed-in admin", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(
+    request("/_obrador/rollback", { method: "POST", body: `release=${SHA_A}` }),
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(operations.calls, [{ name: "rollback", args: [SHA_A, "admin@example.com"] }]);
+});
+
+test("state-changing paths do nothing on GET", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  for (const path of ["/rollback", "/approvals/approve", "/env/set", "/backups/restore"]) {
+    const response = await handler(request(`/_obrador${path}?release=${SHA_A}&confirm=yes`));
+    assert.equal(response.status, 404, path);
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+// What a local process can send to 127.0.0.1:4200 without going through Traefik: the right Host
+// and Origin, a made-up admin header, and no token or a guessed one.
+const WITHOUT_PROXY: Array<string | null> = [null, "", "guess", `${TOKEN}x`, TOKEN.slice(1)];
+
+test("a GET that did not come through the proxy is refused without detail", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  const handler = createPanelHandler(operations, settings);
+
+  for (const token of WITHOUT_PROXY) {
+    for (const path of ["/_obrador", "/_obrador/", "/_obrador/env", "/_obrador/logs?kind=deploy"]) {
+      const response = await handler(request(path, { token }));
+      const text = await response.text();
+
+      assert.equal(response.status, 403, `${path} with token ${JSON.stringify(token)}`);
+      assert.equal(text, "Forbidden.\n");
+    }
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+test("a POST that did not come through the proxy is refused and changes nothing", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  const handler = createPanelHandler(operations, settings);
+  const actions: Array<[string, string]> = [
+    ["/_obrador/approvals/approve", `release=${SHA_C}`],
+    ["/_obrador/backups/restore", `name=pre-${SHA_A}.db.gz&confirm=yes`],
+    ["/_obrador/env/set", "env=prod&name=A&value=b"],
+    ["/_obrador/rollback", `release=${SHA_A}`],
+    ["/_obrador/pair", ""],
+  ];
+
+  for (const token of WITHOUT_PROXY) {
+    for (const [path, body] of actions) {
+      const response = await handler(request(path, { method: "POST", body, token }));
+
+      assert.equal(response.status, 403, `${path} with token ${JSON.stringify(token)}`);
+    }
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+test("the token never appears in a page", async () => {
+  const handler = createPanelHandler(fakeOperations({ status: statusWithReleases() }), settings);
+
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/approvals", "/_obrador/pair"]) {
+    const response = await handler(request(path));
+    const text = await response.text();
+
+    assert.equal(response.status, 200, path);
+    assert.equal(text.includes(TOKEN), false, path);
+  }
+});
+
+test("requests for another host get the maintenance page, never the panel", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  const handler = createPanelHandler(operations, settings);
+
+  const otherHost = await handler(request("/_obrador/env", { host: "app.example.com" }));
+  const post = await handler(
+    request("/_obrador/rollback", {
+      method: "POST",
+      host: "app.example.com",
+      body: `release=${SHA_A}`,
+    }),
+  );
+  // What Traefik's failover sends for the app host: the original path and no token.
+  const viaFailover = await handler(request("/pricing", { host: "app.example.com", token: null }));
+  const maintenance = await handler(
+    request("/_maintenance", { host: "app.example.com", token: null }),
+  );
+
+  for (const response of [otherHost, post, viaFailover, maintenance]) {
+    const text = await response.text();
+    assert.equal(response.status, 503);
+    assert.match(text, /under maintenance/);
+    assert.match(text, /href="\/\/agent\.example\.com\/"/);
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+test("healthz answers 200 without the token", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const response = await handler(
+    request("/_obrador/healthz", { host: "127.0.0.1:4200", token: null }),
+  );
+
+  assert.equal(response.status, 200);
+});
+
+test("each release state has its own shape and color class", async () => {
+  const handler = createPanelHandler(fakeOperations({ status: statusWithReleases() }), settings);
+
+  const response = await handler(request("/_obrador/"));
+  const text = await response.text();
+
+  for (const state of ["active", "healthy", "failed", "pending"]) {
+    assert.match(text, new RegExp(`class="state state-${state}"`), state);
+  }
+  assert.match(text, /class="row-active"/);
+  assert.match(text, /class="row-failed"/);
+  const shapes = new Set(
+    [...text.matchAll(/<svg class="mark"[^>]*>(.*?)<\/svg>/g)].map((match) => match[1]),
+  );
+  assert.equal(shapes.size, 4);
+});
+
+test("text from a deploy error is escaped", async () => {
+  const handler = createPanelHandler(fakeOperations({ status: statusWithReleases() }), settings);
+
+  const response = await handler(request("/_obrador/"));
+  const text = await response.text();
+
+  assert.equal(text.includes(ATTACK), false);
+  assert.equal(text.includes(escapeHtml(ATTACK)), true);
+});
+
+test("log content is escaped", async () => {
+  const handler = createPanelHandler(
+    fakeOperations({ logLines: [ATTACK, "</pre><img src=x>"] }),
+    settings,
+  );
+
+  const response = await handler(request("/_obrador/logs?kind=preview"));
+  const text = await response.text();
+
+  assert.equal(text.includes(ATTACK), false);
+  assert.equal(text.includes("<img"), false);
+  assert.equal(text.includes(escapeHtml(ATTACK)), true);
+});
+
+test("variable names and values are escaped, and production values are never sent", async () => {
+  const operations = fakeOperations({
+    devVariables: { DATABASE_URL: "file:/data/db/dev/app.db" },
+    userVariables: { prod: { STRIPE_KEY: PROD_SECRET }, dev: { [ATTACK]: `"><b>${ATTACK}` } },
+  });
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(request("/_obrador/env"));
+  const text = await response.text();
+
+  assert.equal(text.includes(ATTACK), false);
+  assert.equal(text.includes("<b>"), false);
+  assert.equal(text.includes(PROD_SECRET), false);
+  assert.match(text, /STRIPE_KEY/);
+});
+
+test("a diff is escaped line by line", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  operations.approvalDiff = async () => ({ text: `+${ATTACK}\n-old line\n`, truncated: true });
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(request("/_obrador/approvals"));
+  const text = await response.text();
+
+  assert.equal(text.includes(ATTACK), false);
+  assert.match(text, /<span class="add">\+&lt;script&gt;/);
+  assert.match(text, /This diff is cut off/);
+});
+
+test("approve and reject act on the posted release", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  const handler = createPanelHandler(operations, settings);
+
+  const approved = await handler(
+    request("/_obrador/approvals/approve", { method: "POST", body: `release=${SHA_C}` }),
+  );
+  await handler(
+    request("/_obrador/approvals/reject", { method: "POST", body: `release=${SHA_C}` }),
+  );
+  await handler(request("/_obrador/approvals/approve", { method: "POST", body: "release=../x" }));
+
+  assert.equal(approved.status, 303);
+  assert.deepEqual(operations.calls, [
+    { name: "approve", args: [SHA_C, "admin@example.com"] },
+    { name: "reject", args: [SHA_C, "admin@example.com"] },
+  ]);
+});
+
+test("a restore needs the confirmation box", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const name = `pre-${SHA_A}.db.gz`;
+
+  await handler(request("/_obrador/backups/restore", { method: "POST", body: `name=${name}` }));
+  assert.deepEqual(operations.calls, []);
+
+  await handler(
+    request("/_obrador/backups/restore", { method: "POST", body: `name=${name}&confirm=yes` }),
+  );
+  assert.deepEqual(operations.calls, [
+    { name: "restoreBackup", args: [name, "admin@example.com"] },
+  ]);
+});
+
+test("the pairing link is built for the agent host with the forwarded scheme", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const pairing = request("/_obrador/pair", { method: "POST" });
+  pairing.headers.set("x-forwarded-proto", "https");
+
+  const response = await handler(pairing);
+  const text = await response.text();
+
+  assert.deepEqual(operations.calls, [
+    { name: "pairingLink", args: ["https://agent.example.com"] },
+  ]);
+  assert.match(text, /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
+});
+
+async function pageInMode(
+  deployMode: "auto" | "approve",
+  path = "/_obrador/backups",
+): Promise<string> {
+  const operations = fakeOperations({ status: { ...emptyStatus(), deployMode } });
+  const handler = createPanelHandler(operations, settings);
+  const response = await handler(request(path));
+  return response.text();
+}
+
+function modeBlock(page: string): string {
+  return /<section class="mode [^"]*"[\s\S]*?<\/section>/.exec(page)?.[0] ?? "";
+}
+
+test("the two deploy modes look different: color class, shape and weight", async () => {
+  const auto = modeBlock(await pageInMode("auto"));
+  const approve = modeBlock(await pageInMode("approve"));
+
+  assert.match(auto, /^<section class="mode mode-auto" role="alert">/);
+  assert.match(approve, /^<section class="mode mode-approve">/);
+  assert.equal(approve.includes('role="alert"'), false);
+
+  const shape = (block: string) => /<svg[^>]*>(.*?)<\/svg>/.exec(block)?.[1];
+  assert.ok(shape(auto) !== undefined && shape(approve) !== undefined);
+  assert.notEqual(shape(auto), shape(approve));
+});
+
+test("in auto mode the banner carries the control to require approval, on every page", async () => {
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups", "/_obrador/logs"]) {
+    const block = modeBlock(await pageInMode("auto", path));
+
+    assert.match(block, /action="\/_obrador\/deploy-mode"/, path);
+    assert.match(block, /name="mode" value="approve"/, path);
+    assert.equal(block.includes("<details"), false, path);
+  }
+});
+
+test("in approve mode the switch to auto sits behind a confirmation inside the page", async () => {
+  const block = modeBlock(await pageInMode("approve"));
+
+  const confirmation = /<details class="confirm">[\s\S]*<\/details>/.exec(block)?.[0] ?? "";
+  assert.match(confirmation, /name="mode" value="auto"/);
+  assert.match(confirmation, /name="confirm" value="yes"/);
+  assert.match(confirmation, /<button class="danger">/);
+  // The submit button exists only inside the collapsed confirmation.
+  assert.equal(block.replace(confirmation, "").includes("<button"), false);
+  assert.equal(block.includes("onclick"), false);
+});
+
+test("no page tells the admin to set the DEPLOY_MODE variable", async () => {
+  for (const mode of ["auto", "approve"] as const) {
+    for (const path of ["/_obrador/", "/_obrador/approvals", "/_obrador/env"]) {
+      const page = await pageInMode(mode, path);
+      assert.equal(page.includes("DEPLOY_MODE"), false, `${mode} ${path}`);
+    }
+  }
+});
+
+test("switching to approve needs no confirmation; switching to auto needs one", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const post = (body: string) =>
+    handler(request("/_obrador/deploy-mode", { method: "POST", body }));
+
+  await post("mode=auto");
+  await post("mode=auto&confirm=no");
+  await post("mode=production");
+  assert.deepEqual(operations.calls, []);
+
+  await post("mode=approve");
+  await post("mode=auto&confirm=yes");
+  assert.deepEqual(operations.calls, [
+    { name: "setDeployMode", args: ["approve", "admin@example.com"] },
+    { name: "setDeployMode", args: ["auto", "admin@example.com"] },
+  ]);
+});
+
+test("the deploy mode cannot be changed without the proxy token, from another origin or with GET", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const body = "mode=auto&confirm=yes";
+
+  const noToken = await handler(
+    request("/_obrador/deploy-mode", { method: "POST", body, token: null }),
+  );
+  const wrongToken = await handler(
+    request("/_obrador/deploy-mode", { method: "POST", body, token: "guess" }),
+  );
+  const foreign = await handler(
+    request("/_obrador/deploy-mode", { method: "POST", body, origin: "https://evil.example" }),
+  );
+  const noOrigin = await handler(
+    request("/_obrador/deploy-mode", { method: "POST", body, origin: null }),
+  );
+  const get = await handler(request(`/_obrador/deploy-mode?${body}`));
+
+  assert.deepEqual(
+    [noToken.status, wrongToken.status, foreign.status, noOrigin.status, get.status],
+    [403, 403, 403, 403, 404],
+  );
+  assert.deepEqual(operations.calls, []);
+});
+
+test("AGENT_GATE=pairing shows a warning; the session gate shows none", async () => {
+  const pageWith = async (agentGate: "session" | "pairing") => {
+    const handler = createPanelHandler(fakeOperations(), { ...settings, agentGate });
+    const response = await handler(request("/_obrador/backups"));
+    return response.text();
+  };
+
+  const session = await pageWith("session");
+  const pairing = await pageWith("pairing");
+
+  assert.equal(session.includes('class="warning"'), false);
+  assert.match(pairing, /class="warning"[^>]*>.*AGENT_GATE=pairing/s);
+});
+
+test("the html tag escapes interpolated text and keeps nested markup", () => {
+  const inner = html`<b>${"a & b"}</b>`;
+  const outer = html`<p title="${'"quoted"'}">${inner}${["<i>", 3]}</p>`;
+
+  assert.equal(outer.markup, '<p title="&quot;quoted&quot;"><b>a &amp; b</b>&lt;i&gt;3</p>');
+});

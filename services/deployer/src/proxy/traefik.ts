@@ -1,0 +1,182 @@
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
+import { stringify } from "yaml";
+import { writeFileAtomic } from "../files.ts";
+
+export type ProxyState = {
+  appHost: string;
+  agentHost: string;
+  previewHost: string | undefined;
+  agentGate: "session" | "pairing";
+  tlsMode: "off" | "acme";
+  deployerPort: number;
+  // Secret that Traefik adds to requests for the panel. It proves to the deployer that a
+  // request passed the admin check and did not come straight from a local process.
+  panelToken: string;
+  // Port of the active release, or null when no release can serve.
+  activePort: number | null;
+};
+
+type Router = {
+  rule: string;
+  priority: number;
+  service: string;
+  middlewares?: string[];
+  entryPoints?: string[];
+  tls?: { certResolver: string };
+};
+
+type LoadBalancer = {
+  loadBalancer: {
+    servers: Array<{ url: string }>;
+    healthCheck?: { path: string; interval: string; timeout: string };
+  };
+};
+
+type Failover = { failover: { service: string; fallback: string } };
+
+export type DynamicConfig = {
+  http: {
+    middlewares: Record<string, unknown>;
+    routers: Record<string, Router>;
+    services: Record<string, LoadBalancer | Failover>;
+  };
+};
+
+const AUTH_URL = "http://127.0.0.1:4100";
+const T3CODE_URL = "http://127.0.0.1:4300";
+const PREVIEW_URL = "http://127.0.0.1:5173";
+const ADMIN_ONLY = ["noindex", "admin-only"];
+export const PROXY_TOKEN_HEADER = "X-Obrador-Proxy-Token";
+
+function hostRule(host: string): string {
+  // Host() matches the name only; a port in the configured value is for links.
+  const name = host.replace(/:[0-9]+$/, "");
+  return `Host(\`${name}\`)`;
+}
+
+function server(url: string): LoadBalancer {
+  return { loadBalancer: { servers: [{ url }] } };
+}
+
+export function buildDynamicConfig(state: ProxyState): DynamicConfig {
+  const hasRelease = state.activePort !== null;
+  const hasPreview = state.previewHost !== undefined;
+  const tls =
+    state.tlsMode === "acme" ? { entryPoints: ["websecure"], tls: { certResolver: "le" } } : {};
+  const agentMiddlewares = state.agentGate === "pairing" ? {} : { middlewares: ADMIN_ONLY };
+
+  const routers: Record<string, Router> = {
+    "auth-verify": {
+      rule: "PathPrefix(`/_auth/verify`)",
+      priority: 1000,
+      middlewares: ["local-only"],
+      service: "auth",
+      ...tls,
+    },
+    auth: { rule: "PathPrefix(`/_auth`)", priority: 900, service: "auth", ...tls },
+    panel: {
+      rule: `${hostRule(state.agentHost)} && PathPrefix(\`/_obrador\`)`,
+      priority: 800,
+      // The token comes after the admin check, so only requests that passed it carry it.
+      middlewares: [...ADMIN_ONLY, "panel-proxy-token"],
+      service: "deployer",
+      ...tls,
+    },
+    agent: {
+      rule: hostRule(state.agentHost),
+      priority: 700,
+      ...agentMiddlewares,
+      service: "t3code",
+      ...tls,
+    },
+    ...(hasPreview
+      ? {
+          preview: {
+            rule: hostRule(state.previewHost as string),
+            priority: 600,
+            middlewares: ADMIN_ONLY,
+            service: "preview",
+            ...tls,
+          },
+        }
+      : {}),
+    // A middleware belongs to a router, so the path can only be rewritten when the router points
+    // straight at the maintenance service. During failover the deployer receives the original
+    // path and answers every request for another host with the maintenance page.
+    app: hasRelease
+      ? { rule: hostRule(state.appHost), priority: 500, service: "app", ...tls }
+      : {
+          rule: hostRule(state.appHost),
+          priority: 500,
+          middlewares: ["maintenance-path"],
+          service: "maintenance",
+          ...tls,
+        },
+  };
+
+  const deployerUrl = `http://127.0.0.1:${state.deployerPort}`;
+  const services: Record<string, LoadBalancer | Failover> = {
+    auth: server(AUTH_URL),
+    deployer: server(deployerUrl),
+    t3code: server(T3CODE_URL),
+    ...(hasPreview ? { preview: server(PREVIEW_URL) } : {}),
+    maintenance: server(deployerUrl),
+    ...(hasRelease
+      ? {
+          app: { failover: { service: "app-current", fallback: "maintenance" } },
+          "app-current": {
+            loadBalancer: {
+              servers: [{ url: `http://127.0.0.1:${state.activePort}` }],
+              healthCheck: { path: "/healthz", interval: "5s", timeout: "3s" },
+            },
+          },
+        }
+      : {}),
+  };
+
+  // With TLS off, the platform's proxy terminates TLS and its X-Forwarded-Proto must reach the
+  // auth server. With acme, Traefik is the edge and forwarded headers come from the client.
+  const trustForwarded = state.tlsMode === "off" ? { trustForwardHeader: true } : {};
+  const middlewares = {
+    "local-only": { ipAllowList: { sourceRange: ["127.0.0.1/32"] } },
+    "admin-only": {
+      forwardAuth: {
+        address: `${AUTH_URL}/_auth/verify?role=admin`,
+        authResponseHeaders: ["X-Auth-User-Id", "X-Auth-User-Email", "X-Auth-User-Role"],
+        ...trustForwarded,
+      },
+    },
+    noindex: { headers: { customResponseHeaders: { "X-Robots-Tag": "noindex" } } },
+    "maintenance-path": { replacePath: { path: "/_maintenance" } },
+    // Traefik replaces any value the client sent for this header.
+    "panel-proxy-token": {
+      headers: { customRequestHeaders: { [PROXY_TOKEN_HEADER]: state.panelToken } },
+    },
+  };
+
+  return { http: { middlewares, routers, services } };
+}
+
+export function renderDynamicConfig(state: ProxyState): string {
+  const header = "# Generated by the Obrador deployer. Changes are overwritten.\n";
+  // Repeated values are written out in full: no YAML anchors in a file people read.
+  return header + stringify(buildDynamicConfig(state), { aliasDuplicateObjects: false });
+}
+
+export interface TrafficProxy {
+  apply(activePort: number | null): Promise<void>;
+}
+
+export function createProxy(file: string, base: Omit<ProxyState, "activePort">): TrafficProxy {
+  return {
+    async apply(activePort) {
+      const content = renderDynamicConfig({ ...base, activePort });
+      await mkdir(dirname(file), { recursive: true });
+      // Traefik watches the directory; the rename makes it see a complete file or the old one.
+      // The file holds the panel token: mode 0600 and owner `obrador` keep it from the agent,
+      // which could otherwise send it to the panel port and skip the admin check.
+      await writeFileAtomic(file, content, { mode: 0o600 });
+    },
+  };
+}

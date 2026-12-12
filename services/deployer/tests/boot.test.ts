@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { test } from "bun:test";
+import { boot } from "../src/boot.ts";
+import { createProdDatabase } from "../src/db/prod.ts";
+import { withDatabase } from "../src/db/sqlite.ts";
+import type { Preview } from "../src/process/preview.ts";
+import { createProcessRunner } from "../src/process/runner.ts";
+import { activeRelease, EMPTY_STATE } from "../src/state.ts";
+import { createHarness, fakeChildEnv, type Harness } from "./helpers.ts";
+
+// A new installation: no release, no database. The seed release is a real directory and the
+// production database is a real SQLite file; only the release process is a fake.
+
+type Installation = { harness: Harness; previewStarts: number[]; boot(): Promise<void> };
+
+function newInstallation(): Installation {
+  const harness = createHarness({ initial: EMPTY_STATE });
+  const { paths } = harness;
+  rmSync(paths.current);
+  rmSync(join(paths.releases, "seed"), { recursive: true });
+  void harness.releases.stop("seed");
+
+  mkdirSync(join(paths.seedRelease, ".output", "server"), { recursive: true });
+  mkdirSync(join(paths.seedRelease, "drizzle", "meta"), { recursive: true });
+  writeFileSync(join(paths.seedRelease, ".output", "server", "index.mjs"), "// seed server\n");
+  writeFileSync(join(paths.seedRelease, "release.json"), "{}");
+  symlinkSync("../server/index.mjs", join(paths.seedRelease, ".output", "relative-link"));
+  symlinkSync("/etc/hosts", join(paths.seedRelease, ".output", "absolute-link"));
+  writeFileSync(
+    join(paths.seedRelease, "drizzle", "0000_init.sql"),
+    "CREATE TABLE notes (id integer PRIMARY KEY, body text NOT NULL);",
+  );
+  const journal = { entries: [{ idx: 0, when: 1000, tag: "0000_init", breakpoints: true }] };
+  writeFileSync(
+    join(paths.seedRelease, "drizzle", "meta", "_journal.json"),
+    JSON.stringify(journal),
+  );
+
+  mkdirSync(paths.prodDbDir, { recursive: true });
+  mkdirSync(paths.state, { recursive: true });
+  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
+  harness.deps.database = createProdDatabase({
+    database: paths.prodDb,
+    runner,
+    childEnv: fakeChildEnv,
+  });
+
+  const previewStarts: number[] = [];
+  const preview: Preview = {
+    enabled: true,
+    start: () => {
+      previewStarts.push(1);
+    },
+    stop: async () => undefined,
+    restart: async () => undefined,
+    status: () => ({ enabled: true, state: "running", pid: 1, restarts: 0, lastExit: null }),
+  };
+
+  return {
+    harness,
+    previewStarts,
+    boot: () =>
+      boot({
+        pipeline: harness.deps,
+        seedRelease: paths.seedRelease,
+        lockFile: paths.lockFile,
+        preview,
+      }),
+  };
+}
+
+function tables(database: string): unknown[] {
+  return withDatabase(database, (connection) =>
+    connection
+      .query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+      .values()
+      .map((row) => row[0]),
+  );
+}
+
+test("the first boot installs the seed release, creates and migrates the database, and serves it", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  const { paths } = harness;
+
+  await installation.boot();
+
+  const state = await harness.state.read();
+  const active = activeRelease(state);
+  assert.equal(active?.id, "seed");
+  assert.deepEqual(active?.migrations, ["0000_init"]);
+  assert.deepEqual(harness.releases.started, [{ id: "seed", port: 5000 }]);
+  assert.deepEqual(harness.proxyPorts, [5000]);
+  assert.equal(readlinkSync(paths.current), join("releases", "seed"));
+  assert.equal(existsSync(join(paths.releases, "seed", ".output", "server", "index.mjs")), true);
+  // Links in the seed release are copied as they are written, not resolved.
+  const output = join(paths.releases, "seed", ".output");
+  assert.equal(readlinkSync(join(output, "relative-link")), "../server/index.mjs");
+  assert.equal(readlinkSync(join(output, "absolute-link")), "/etc/hosts");
+
+  assert.deepEqual(tables(paths.prodDb), ["__drizzle_migrations", "notes"]);
+  assert.equal(statSync(paths.prodDb).mode & 0o777, 0o660);
+  assert.equal(existsSync(join(paths.backups, "pre-seed.db.gz")), true);
+  assert.deepEqual(installation.previewStarts, [1]);
+});
+
+test("a later boot starts the current release again without migrating or backing up", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  await installation.boot();
+  rmSync(join(harness.paths.backups, "pre-seed.db.gz"));
+  await harness.releases.stop("seed");
+  writeFileSync(harness.paths.lockFile, "left by a crash");
+
+  await installation.boot();
+
+  const state = await harness.state.read();
+  assert.equal(activeRelease(state)?.id, "seed");
+  assert.deepEqual(activeRelease(state)?.migrations, ["0000_init"]);
+  assert.equal(harness.releases.started.length, 2);
+  assert.equal(existsSync(join(harness.paths.backups, "pre-seed.db.gz")), false);
+  assert.equal(existsSync(harness.paths.lockFile), false);
+});
+
+test("when the seed release does not become healthy, nothing is served and the panel can still start", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  harness.deps.probe = async () => false;
+
+  await installation.boot();
+
+  const state = await harness.state.read();
+  assert.equal(activeRelease(state), undefined);
+  assert.deepEqual(harness.proxyPorts, []);
+  assert.equal(existsSync(harness.paths.current), false);
+  assert.equal(harness.releases.ports().has("seed"), false);
+  assert.deepEqual(installation.previewStarts, [1]);
+});

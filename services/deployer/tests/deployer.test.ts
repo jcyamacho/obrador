@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { test } from "bun:test";
+import type { AppEnv, Variables } from "../src/app-env.ts";
+import { createDeployer, type PanelOperations } from "../src/deployer.ts";
+import type { DeployEvent } from "../src/pipeline/context.ts";
+import { activeRelease, createDeployLock } from "../src/state.ts";
+import {
+  createHarness,
+  type Harness,
+  type HarnessOptions,
+  isBun,
+  seedState,
+  SHA_A,
+} from "./helpers.ts";
+
+type Setup = {
+  deployer: PanelOperations;
+  harness: Harness;
+  saved: AppEnv[];
+  previewRestarts: number[];
+};
+
+function setup(mode: "auto" | "approve", options: HarnessOptions = {}): Setup {
+  const harness = createHarness(options);
+  const saved: AppEnv[] = [];
+  const previewRestarts: number[] = [];
+  const status = { state: "running" as const, pid: 1, restarts: 0, lastExit: null, enabled: true };
+
+  const deployer = createDeployer({
+    pipeline: harness.deps,
+    initialDeployMode: mode,
+    agentHost: "agent.example.com",
+    lock: createDeployLock(),
+    preview: {
+      enabled: true,
+      start: () => undefined,
+      stop: async () => undefined,
+      restart: async () => {
+        previewRestarts.push(1);
+      },
+      status: () => status,
+    },
+    previewLog: { write: () => undefined },
+    appEnv: {
+      load: async (kind): Promise<Variables> =>
+        kind === "prod"
+          ? { DATABASE_URL: "file:/prod.db", STRIPE_KEY: "sk_live_secret" }
+          : { DATABASE_URL: "file:/dev.db" },
+    },
+    readUserVariables: async () => saved.at(-1) ?? { prod: {}, dev: {} },
+    saveUserVariables: async (env) => {
+      saved.push(env);
+    },
+    restoreProdDatabase: async () => undefined,
+    createPairingLink: async () => ({ kind: "raw", output: "" }),
+  });
+  return { deployer, harness, saved, previewRestarts };
+}
+
+function gate(): { wait: () => Promise<void>; open: () => void } {
+  let open: () => void = () => undefined;
+  const blocked = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { wait: () => blocked, open };
+}
+
+test("a second deploy fails at once while the first is running", async () => {
+  const hold = gate();
+  const { deployer, harness } = setup("auto", { gate: hold.wait });
+  const firstEvents: DeployEvent[] = [];
+  const secondEvents: DeployEvent[] = [];
+
+  const first = deployer.deploy("agent", (event) => firstEvents.push(event));
+  await deployer.deploy("agent", (event) => secondEvents.push(event));
+
+  assert.equal(secondEvents.length, 1);
+  const refusal = secondEvents[0];
+  assert.ok(refusal?.type === "error");
+  assert.match(refusal.message, /deploy started by agent .* is still running/);
+  const rollback = await deployer.rollback(undefined, "agent");
+  assert.equal(rollback.ok, false);
+
+  hold.open();
+  await first;
+  assert.equal(firstEvents.at(-1)?.type, "done");
+  const state = await harness.state.read();
+  assert.equal(activeRelease(state)?.id, SHA_A);
+});
+
+test("the lock is released after a failed deploy", async () => {
+  const { deployer } = setup("auto", { dirtyTree: true });
+  const events: DeployEvent[] = [];
+
+  await deployer.deploy("agent", (event) => events.push(event));
+  await deployer.deploy("agent", (event) => events.push(event));
+
+  const messages = events.filter((event) => event.type === "error").map((event) => event.message);
+  assert.equal(messages.length, 2);
+  for (const message of messages) assert.match(message, /uncommitted/);
+});
+
+test("in approve mode a deploy only records a pending request", async () => {
+  const { deployer, harness } = setup("approve");
+  const events: DeployEvent[] = [];
+
+  await deployer.deploy("agent", (event) => events.push(event));
+
+  const state = await harness.state.read();
+  assert.deepEqual(
+    state.pending.map((entry) => [entry.release, entry.requestedBy]),
+    [[SHA_A, "agent"]],
+  );
+  assert.equal(activeRelease(state)?.id, "seed");
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["done"],
+  );
+  assert.ok(events[0]?.type === "done" && events[0].pending);
+  const built = harness.runner.calls.some((spec) => spec.command === "bun");
+  assert.equal(built, false);
+});
+
+test("approving a pending request deploys that commit and clears the request", async () => {
+  const { deployer, harness } = setup("approve");
+  await deployer.deploy("agent", () => undefined);
+
+  const started = await deployer.approve(SHA_A, "admin@example.com");
+  assert.ok(started.ok);
+  const outcome = await started.finished;
+
+  assert.deepEqual(outcome, { ok: true, release: SHA_A });
+  const state = await harness.state.read();
+  assert.equal(activeRelease(state)?.id, SHA_A);
+  assert.deepEqual(state.pending, []);
+});
+
+test("a commit that is not pending cannot be approved", async () => {
+  const { deployer, harness } = setup("approve");
+
+  const started = await deployer.approve(SHA_A, "admin@example.com");
+
+  assert.equal(started.ok, false);
+  assert.equal(harness.runner.calls.length, 0);
+});
+
+test("rejecting a request removes it without deploying", async () => {
+  const { deployer, harness } = setup("approve");
+  await deployer.deploy("agent", () => undefined);
+
+  await deployer.reject(SHA_A, "admin@example.com");
+
+  const state = await harness.state.read();
+  assert.deepEqual(state.pending, []);
+  assert.equal(activeRelease(state)?.id, "seed");
+});
+
+test("the env listing has production names and no production values", async () => {
+  const { deployer } = setup("auto");
+
+  const listing = await deployer.env();
+
+  assert.deepEqual(listing.prod, { names: ["DATABASE_URL", "STRIPE_KEY"] });
+  assert.deepEqual(listing.dev.variables, { DATABASE_URL: "file:/dev.db" });
+  assert.equal(JSON.stringify(listing).includes("sk_live_secret"), false);
+});
+
+test("reserved and malformed variable names are refused and nothing is saved", async () => {
+  const { deployer, saved } = setup("auto");
+
+  const reserved = await deployer.setVariable(
+    "prod",
+    "DATABASE_URL",
+    "file:/data/db/auth/auth.db",
+    "admin",
+  );
+  const malformed = await deployer.setVariable("dev", "BAD NAME", "x", "admin");
+
+  assert.equal(reserved.ok, false);
+  assert.equal(malformed.ok, false);
+  assert.deepEqual(saved, []);
+});
+
+test("a development variable restarts the preview; a production one does not", async () => {
+  const { deployer, saved, previewRestarts } = setup("auto");
+
+  await deployer.setVariable("prod", "STRIPE_KEY", "sk", "admin");
+  assert.equal(previewRestarts.length, 0);
+
+  await deployer.setVariable("dev", "STRIPE_KEY", "sk_test", "admin");
+  assert.equal(previewRestarts.length, 1);
+  assert.deepEqual(saved.at(-1), { prod: { STRIPE_KEY: "sk" }, dev: { STRIPE_KEY: "sk_test" } });
+});
+
+test("log queries cannot name a path", async () => {
+  const { deployer } = setup("auto");
+
+  const result = await deployer.logs({
+    kind: "release",
+    release: "../../secrets/secrets",
+    tail: 10,
+  });
+
+  assert.equal(result.ok, false);
+});
+
+test("db reset-dev removes the dev database and rebuilds it, all as agent", async () => {
+  const { deployer, harness } = setup("auto");
+
+  const result = await deployer.resetDevDatabase("agent");
+
+  assert.equal(result.ok, true);
+  const devDb = harness.paths.devDb;
+  assert.deepEqual(
+    harness.runner.calls.map((spec) => [spec.user, spec.command, ...spec.args]),
+    [
+      ["agent", "rm", "-f", "--", devDb, `${devDb}-wal`, `${devDb}-shm`],
+      ["agent", "bun", "run", "db:migrate"],
+      ["agent", "bun", "run", "db:seed"],
+    ],
+  );
+});
+
+test("a failed dev migration is reported and the preview is started again", async () => {
+  const { deployer } = setup("auto", {
+    failOn: (spec) => isBun(spec, "run", "db:migrate"),
+  });
+
+  const result = await deployer.resetDevDatabase("agent");
+
+  assert.equal(result.ok, false);
+  assert.match(result.message, /bun run db:migrate/);
+});
+
+test("DEPLOY_MODE applies while no mode is stored, and the stored mode wins once it is", async () => {
+  const fromVariable = setup("approve");
+  assert.equal((await fromVariable.deployer.status()).deployMode, "approve");
+
+  const stored = setup("approve", { initial: { ...seedState(), deployMode: "auto" } });
+  assert.equal((await stored.deployer.status()).deployMode, "auto");
+  await stored.deployer.deploy("agent", () => undefined);
+
+  const state = await stored.harness.state.read();
+  assert.equal(activeRelease(state)?.id, SHA_A);
+  assert.deepEqual(state.pending, []);
+});
+
+test("a deploy follows the mode that is set when it is requested", async () => {
+  const { deployer, harness } = setup("auto");
+  const events: DeployEvent[] = [];
+
+  await deployer.setDeployMode("approve", "admin@example.com");
+  await deployer.deploy("agent", (event) => events.push(event));
+
+  const waiting = await harness.state.read();
+  assert.deepEqual(
+    waiting.pending.map((entry) => entry.release),
+    [SHA_A],
+  );
+  assert.equal(activeRelease(waiting)?.id, "seed");
+  assert.equal((await deployer.status()).deployMode, "approve");
+  const last = events.at(-1);
+  assert.ok(last?.type === "done" && last.pending);
+});
+
+test("switching to auto publishes nothing; pending requests wait for an admin", async () => {
+  const { deployer, harness } = setup("approve");
+  await deployer.deploy("agent", () => undefined);
+  const commandsBefore = harness.runner.calls.length;
+
+  const result = await deployer.setDeployMode("auto", "admin@example.com");
+
+  const state = await harness.state.read();
+  assert.equal(result.ok, true);
+  assert.match(result.message, /1 request\(s\) still wait/);
+  assert.equal(state.deployMode, "auto");
+  assert.deepEqual(
+    state.pending.map((entry) => entry.release),
+    [SHA_A],
+  );
+  assert.equal(activeRelease(state)?.id, "seed");
+  assert.equal(harness.runner.calls.length, commandsBefore);
+
+  const started = await deployer.approve(SHA_A, "admin@example.com");
+  assert.ok(started.ok);
+  await started.finished;
+  const after = await harness.state.read();
+  assert.equal(activeRelease(after)?.id, SHA_A);
+  assert.deepEqual(after.pending, []);
+});
+
+test("switching to approve does not stop a deploy that is already running", async () => {
+  const hold = gate();
+  const { deployer, harness } = setup("auto", { gate: hold.wait });
+  const events: DeployEvent[] = [];
+
+  const running = deployer.deploy("agent", (event) => events.push(event));
+  await deployer.setDeployMode("approve", "admin@example.com");
+  hold.open();
+  await running;
+
+  const state = await harness.state.read();
+  assert.equal(activeRelease(state)?.id, SHA_A);
+  assert.deepEqual(state.pending, []);
+  assert.equal(events.at(-1)?.type, "done");
+});

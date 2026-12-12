@@ -1,0 +1,280 @@
+import { type AppEnv, RESERVED_NAMES, type Variables } from "../app-env.ts";
+import type { BackupInfo } from "../db/backup.ts";
+import type { EnvListing, LogKind, Status } from "../deployer.ts";
+import type { Diff } from "../git/mirror.ts";
+import { shortId } from "../release-id.ts";
+import type { PendingApproval, ReleaseRecord } from "../state.ts";
+import type { PairingResult } from "../t3/pairing.ts";
+import { type Html, html } from "./html.ts";
+import { formatTime, stateBadge, type Visual } from "./layout.ts";
+
+function postForm(action: string, fields: Record<string, string>, button: Html): Html {
+  const inputs = Object.entries(fields).map(
+    ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`,
+  );
+  return html`<form class="inline" method="post" action="${action}">${inputs}${button}</form>`;
+}
+
+function releaseId(id: string): Html {
+  return html`<code title="${id}">${shortId(id)}</code>`;
+}
+
+function releaseRow(release: ReleaseRecord): Html {
+  const visual: Visual = release.status;
+  const failure =
+    release.status === "failed"
+      ? html`<span class="detail">Failed at ${release.failedStep ?? "an unknown step"}: ${release.error ?? ""}</span>`
+      : "";
+  const rollback =
+    release.status === "healthy"
+      ? postForm(
+          "/_obrador/rollback",
+          { release: release.id },
+          html`<button>Roll back to this</button>`,
+        )
+      : "";
+  const releaseLog =
+    release.status === "failed"
+      ? ""
+      : html`<a href="/_obrador/logs?kind=release&amp;release=${release.id}">Release log</a>`;
+
+  return html`<tr class="row-${visual}">
+<td>${stateBadge(visual)}</td>
+<td>${releaseId(release.id)}${failure}</td>
+<td>${formatTime(release.createdAt)}</td>
+<td>${release.migrations.length === 0 ? "none" : release.migrations.join(", ")}</td>
+<td>${release.port ?? "—"}</td>
+<td><a href="/_obrador/logs?kind=deploy&amp;release=${release.id}">Deploy log</a> ${releaseLog} ${rollback}</td>
+</tr>`;
+}
+
+export function releasesPage(status: Status): Html {
+  const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const active = status.active;
+  const preview = status.preview.enabled ? status.preview.state : "off";
+
+  const hero =
+    active === null
+      ? html`<section class="card hero none">${stateBadge("failed", "No release is serving")}<span>Visitors see the maintenance page.</span></section>`
+      : html`<section class="card hero">${stateBadge("active")}<span class="id" title="${active.id}">${shortId(active.id)}</span>
+<dl class="facts"><div><dt>Since</dt><dd>${formatTime(active.createdAt)}</dd></div><div><dt>Port</dt><dd>${active.port ?? "—"}</dd></div></dl></section>`;
+
+  const running =
+    status.running === null
+      ? ""
+      : html`<p class="notice" role="status">A ${status.running.operation} started by ${status.running.by} is running. <a href="/_obrador/logs?kind=deploy">Follow the log</a>.</p>`;
+  const pending =
+    status.pending.length === 0
+      ? ""
+      : html`<section class="card pending-card">${stateBadge("pending", `${status.pending.length} awaiting approval`)} <a href="/_obrador/approvals">Review the diff</a></section>`;
+  const lastDeploy =
+    status.lastDeploy === null
+      ? "never"
+      : html`${releaseId(status.lastDeploy.release)} ${status.lastDeploy.status}`;
+
+  const table =
+    newestFirst.length === 0
+      ? html`<p class="empty">No release yet.</p>`
+      : html`<table><thead><tr><th>State</th><th>Release</th><th>Deployed</th><th>Migrations</th><th>Port</th><th>Actions</th></tr></thead><tbody>${newestFirst.map(releaseRow)}</tbody></table>`;
+
+  return html`<h1>Releases</h1>
+${hero}${running}${pending}
+<dl class="facts"><div><dt>Deploy mode</dt><dd>${status.deployMode}</dd></div><div><dt>Last deploy</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div></dl>
+<h2>History</h2>
+${table}`;
+}
+
+export type LogView = {
+  kind: LogKind;
+  release: string | null;
+  lines: string[];
+  message: string | null;
+};
+
+export function logsPage(view: LogView): Html {
+  const tabs: Array<[LogKind, string]> = [
+    ["deploy", "Deploy"],
+    ["release", "Release"],
+    ["preview", "Preview"],
+  ];
+  const tabLinks = tabs.map(([kind, label]) => {
+    const query = view.release === null || kind === "preview" ? "" : `&release=${view.release}`;
+    return html`<a href="/_obrador/logs?kind=${kind}${query}" aria-current="${kind === view.kind ? "true" : "false"}">${label}</a>`;
+  });
+  const subject = view.release === null ? "" : html` of ${releaseId(view.release)}`;
+  const content =
+    view.message !== null
+      ? html`<p class="empty">${view.message}</p>`
+      : view.lines.length === 0
+        ? html`<p class="empty">This log is empty.</p>`
+        : html`<pre>${view.lines.join("\n")}</pre>`;
+
+  return html`<h1>Logs</h1>
+<div class="tabs">${tabLinks}</div>
+<p class="lead">${view.kind} log${subject}, newest lines last.</p>
+${content}`;
+}
+
+function diffLine(line: string): Html {
+  const kind = line.startsWith("diff --git")
+    ? "file"
+    : line.startsWith("@@")
+      ? "hunk"
+      : line.startsWith("+") && !line.startsWith("+++")
+        ? "add"
+        : line.startsWith("-") && !line.startsWith("---")
+          ? "del"
+          : "";
+  return html`<span class="${kind}">${line === "" ? " " : line}</span>`;
+}
+
+export type ApprovalView = {
+  pending: PendingApproval;
+  diff: Diff | null;
+  diffError: string | null;
+};
+
+function approvalCard(view: ApprovalView, activeId: string | null): Html {
+  const { pending } = view;
+  const base = activeId === null ? "the first commit" : shortId(activeId);
+  const truncated =
+    view.diff?.truncated === true
+      ? html`<p class="warning" role="alert"><span>This diff is cut off. It does not show every change; review the commit in the workspace before approving.</span></p>`
+      : "";
+  const diff =
+    view.diff === null
+      ? html`<p class="notice error">The diff is not available: ${view.diffError ?? "unknown error"}</p>`
+      : html`<pre class="diff">${view.diff.text.split("\n").map(diffLine)}</pre>`;
+
+  return html`<section class="card pending-card">
+${stateBadge("pending")} ${releaseId(pending.release)}
+<dl class="facts"><div><dt>Requested by</dt><dd>${pending.requestedBy}</dd></div><div><dt>At</dt><dd>${formatTime(pending.requestedAt)}</dd></div><div><dt>Compared with</dt><dd>${base}</dd></div></dl>
+<div class="actions">
+${postForm("/_obrador/approvals/approve", { release: pending.release }, html`<button class="primary">Approve and deploy</button>`)}
+${postForm("/_obrador/approvals/reject", { release: pending.release }, html`<button class="danger">Reject</button>`)}
+</div>
+<h2>Changes</h2>
+${truncated}${diff}
+</section>`;
+}
+
+export function approvalsPage(views: readonly ApprovalView[], activeId: string | null): Html {
+  const body =
+    views.length === 0
+      ? html`<p class="empty">Nothing is waiting for approval.</p>`
+      : views.map((view) => approvalCard(view, activeId));
+  return html`<h1>Approvals</h1>
+<p class="lead">While approval is required, a deploy waits here until an admin reads the diff. The control at the top of the page switches approval on and off.</p>
+${body}`;
+}
+
+function systemRows(names: readonly string[], values: Variables | null): Html[] {
+  return names
+    .filter((name) => RESERVED_NAMES.includes(name))
+    .map(
+      (name) =>
+        html`<tr><td><code>${name}</code></td><td>${values === null ? "set by Obrador" : html`<code>${values[name] ?? ""}</code>`}</td><td></td></tr>`,
+    );
+}
+
+function userRows(kind: "prod" | "dev", variables: Variables): Html[] {
+  return Object.keys(variables)
+    .sort()
+    .map((name) => {
+      // Production values are write-only here: they are never sent back to a browser.
+      const value = kind === "prod" ? "hidden" : html`<code>${variables[name] ?? ""}</code>`;
+      const remove = postForm(
+        "/_obrador/env/delete",
+        { env: kind, name },
+        html`<button class="danger">Delete</button>`,
+      );
+      return html`<tr><td><code>${name}</code></td><td>${value}</td><td>${remove}</td></tr>`;
+    });
+}
+
+function variablesCard(kind: "prod" | "dev", system: Html[], user: Html[]): Html {
+  const title = kind === "prod" ? "Production" : "Development";
+  const lead =
+    kind === "prod"
+      ? "Used by the live release. The agent sees the names, never the values."
+      : "Used by the preview and by builds. The agent can read these values.";
+
+  return html`<section class="card">
+<h2>${title}</h2>
+<p class="lead">${lead}</p>
+<table><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody>${system}${user}</tbody></table>
+<form method="post" action="/_obrador/env/set">
+<input type="hidden" name="env" value="${kind}">
+<label for="name-${kind}">Name</label>
+<input id="name-${kind}" type="text" name="name" required pattern="[A-Za-z_][A-Za-z0-9_]*" autocomplete="off" spellcheck="false">
+<label for="value-${kind}">Value</label>
+<textarea id="value-${kind}" name="value" rows="2" autocomplete="off" spellcheck="false"></textarea>
+<div class="actions"><button class="primary">Save ${title.toLowerCase()} variable</button></div>
+</form>
+</section>`;
+}
+
+export function variablesPage(listing: EnvListing, user: AppEnv, hasActive: boolean): Html {
+  const prod = variablesCard(
+    "prod",
+    systemRows(listing.prod.names, null),
+    userRows("prod", user.prod),
+  );
+  const devNames = Object.keys(listing.dev.variables);
+  const dev = variablesCard(
+    "dev",
+    systemRows(devNames, listing.dev.variables),
+    userRows("dev", user.dev),
+  );
+  const restart = hasActive
+    ? html`<section class="card"><p class="lead">A production change reaches the live release when it starts again.</p>${postForm("/_obrador/release/restart", {}, html`<button>Restart the active release</button>`)}</section>`
+    : "";
+
+  return html`<h1>App variables</h1>
+<div class="grid">${prod}${dev}</div>
+${restart}`;
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function backupRow(backup: BackupInfo): Html {
+  const restore = backup.restorable
+    ? html`<form method="post" action="/_obrador/backups/restore">
+<input type="hidden" name="name" value="${backup.name}">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Replace production data with this backup</label>
+<button class="danger">Restore</button></form>`
+    : "Users and sessions: not restorable from here";
+  return html`<tr><td><code>${backup.name}</code></td><td>${formatTime(backup.modifiedAt)}</td><td>${size(backup.bytes)}</td><td>${restore}</td></tr>`;
+}
+
+export function backupsPage(backups: readonly BackupInfo[]): Html {
+  const table =
+    backups.length === 0
+      ? html`<p class="empty">No backup yet. One is taken before each deploy with migrations, and once a day.</p>`
+      : html`<table><thead><tr><th>Backup</th><th>Taken</th><th>Size</th><th>Restore into production</th></tr></thead><tbody>${backups.map(backupRow)}</tbody></table>`;
+
+  return html`<h1>Backups</h1>
+<p class="lead">A restore replaces the production database with the backup. Data written after the backup is lost. The release restarts.</p>
+${table}`;
+}
+
+export function pairingPage(result: PairingResult | null): Html {
+  const outcome =
+    result === null
+      ? ""
+      : result.kind === "link"
+        ? html`<section class="card"><h2>Your link</h2><p class="link-box"><a href="${result.url}">${result.url}</a></p><p class="lead">It works once. Open it in the browser you want to link.</p></section>`
+        : html`<section class="card"><h2>T3 Code answered</h2><p class="lead">No link was recognized in the answer. This is what T3 Code printed:</p><pre>${result.output}</pre></section>`;
+
+  return html`<h1>Link this browser</h1>
+<p class="lead">T3 Code asks every browser to pair once. This creates a one-time pairing link for the agent.</p>
+${postForm("/_obrador/pair", {}, html`<button class="primary">Create pairing link</button>`)}
+${outcome}`;
+}
+
+export function messagePage(title: string, message: string): Html {
+  return html`<h1>${title}</h1><p class="lead">${message}</p>`;
+}
