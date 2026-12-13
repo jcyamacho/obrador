@@ -193,6 +193,7 @@ async function main(): Promise<void> {
       await renderEnvFiles(config, user, envGroups);
     },
     restoreProdDatabase,
+    modelCredentialConfigured: config.modelCredentialConfigured,
     createPairingLink: (baseUrl) =>
       createPairingLink(
         { runner, childEnv, t3Bin: config.t3Bin, agentHome: paths.agentHome },
@@ -213,6 +214,7 @@ async function main(): Promise<void> {
         previewHost: config.previewHost,
         agentGate: config.agentGate,
         tlsMode: config.tlsMode,
+        modelCredentialConfigured: config.modelCredentialConfigured,
         proxyToken: panelToken,
       }),
     ),

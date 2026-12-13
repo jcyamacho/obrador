@@ -43,8 +43,8 @@ An installation is one `appliance` container with one volume at `/data`. There i
    | `http://agent.localhost/_obrador/` | The panel: releases, logs, variables, backups |
    | `http://preview.localhost` | Live preview of the agent's uncommitted work |
 
-4. Sign in with the admin email and password. You must change the password at the first sign-in.
-5. On the panel, press "Link this browser" to pair the browser with T3 Code. The app's code is already registered there as a project, at `/data/workspace`. Then ask the agent for a change. It finishes each task with `bun run check` and a commit, and you review the result on the preview host. When you are happy with it, tell the agent to publish, and it runs `obrador deploy`.
+4. Open `http://agent.localhost/` and sign in with the admin email and password. After you change the initial password you land on the panel, whose "Getting started" guide walks you through the rest of the first setup.
+5. Following the guide, link this browser to T3 Code and choose the deploy mode. The app's code is already registered in T3 Code as a project, at `/data/workspace`. Then ask the agent for a change. It finishes each task with `bun run check` and a commit, and you review the result on the preview host. When you are happy with it, tell the agent to publish, and it runs `obrador deploy`.
 
 For Railway, see [railway/README.md](railway/README.md).
 

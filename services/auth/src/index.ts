@@ -87,6 +87,7 @@ async function start(env: Env): Promise<void> {
 
   const handle = createRouter({
     hosts: env.hosts,
+    agentHost: env.agentHost,
     auth,
     settings,
     pingDatabase: async () => {

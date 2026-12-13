@@ -27,3 +27,25 @@ export function sanitizeRedirect(value: string | null | undefined): string {
   }
   return path;
 }
+
+const PANEL_PATH = "/_obrador/";
+
+export type PasswordChangeContext = {
+  /** Already sanitized with `sanitizeRedirect`. */
+  redirect: string;
+  /** The signed-in user still has the initial password. */
+  initialChange: boolean;
+  isAdmin: boolean;
+  onAgentHost: boolean;
+};
+
+/**
+ * Where the change-password page goes after a successful change. The bootstrap
+ * admin who lands on the agent host with no particular target is sent to the
+ * deployer panel and its "Getting started" guide, not to the agent's own
+ * pairing screen. Any specific target, user or host keeps `redirect`.
+ */
+export function afterPasswordChange(context: PasswordChangeContext): string {
+  const firstRun = context.initialChange && context.isAdmin && context.onAgentHost;
+  return firstRun && context.redirect === FALLBACK ? PANEL_PATH : context.redirect;
+}

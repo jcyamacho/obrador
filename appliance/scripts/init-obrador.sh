@@ -58,7 +58,7 @@ else
 fi
 
 {
-  echo "obrador: this installation answers at"
+  echo "obrador: start at the panel, which guides the first setup. This installation answers at"
   echo "  App      ${scheme}${APP_HOST}/"
   echo "  Agent    ${scheme}${AGENT_HOST}/"
   echo "  Panel    ${scheme}${AGENT_HOST}/_obrador/"

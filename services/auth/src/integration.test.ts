@@ -42,6 +42,7 @@ const auth = createAuthGateway({
 
 const handle = createRouter({
   hosts: env.hosts,
+  agentHost: env.agentHost,
   auth,
   settings,
   pingDatabase: async () => {

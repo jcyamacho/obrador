@@ -5,7 +5,7 @@ import type { Handler } from "../http.ts";
 import { errorMessage, moduleLogger } from "../logging.ts";
 import { isReleaseId } from "../release-id.ts";
 import { PROXY_TOKEN_HEADER } from "../proxy/traefik.ts";
-import { pairingBaseUrl } from "../t3/pairing.ts";
+import { type PairingResult, pairingBaseUrl } from "../t3/pairing.ts";
 import { type Html, htmlResponse } from "./html.ts";
 import { type Notice, type Place, page, type Shell } from "./layout.ts";
 import { maintenancePage } from "./maintenance.ts";
@@ -15,6 +15,7 @@ import {
   backupsPage,
   logsPage,
   messagePage,
+  onboardingBlock,
   pairingPage,
   releasesPage,
   variablesPage,
@@ -31,6 +32,8 @@ export type PanelSettings = {
   previewHost: string | undefined;
   agentGate: "session" | "pairing";
   tlsMode: "off" | "acme";
+  // True when the appliance was started with a model credential in its environment.
+  modelCredentialConfigured: boolean;
   // The value Traefik puts in the proxy token header of every request for the panel.
   proxyToken: string;
 };
@@ -133,10 +136,20 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
       return { kind: result.ok ? "ok" : "error", message: result.message };
     }
 
-    async function releases(notice?: Notice): Promise<Response> {
+    async function releases(
+      notice?: Notice,
+      pairing: PairingResult | null = null,
+    ): Promise<Response> {
       const status = await operations.status();
+      const onboarding = await operations.onboarding();
+      const start = onboardingBlock(onboarding, {
+        places,
+        deployMode: status.deployMode,
+        modelCredentialConfigured: settings.modelCredentialConfigured,
+        pairing,
+      });
       const refreshSeconds = status.running === null ? undefined : 5;
-      return render("releases", "Releases", releasesPage(status), {
+      return render("releases", "Releases", releasesPage(status, start), {
         ...(notice === undefined ? {} : { notice }),
         ...(refreshSeconds === undefined ? {} : { refreshSeconds }),
       });
@@ -266,10 +279,22 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
           const result = await operations.setDeployMode(mode, actor);
           return releases(noticeOf(result));
         }
+        case "/start/hide":
+        case "/start/show": {
+          const visibility = path === "/start/hide" ? "hidden" : "shown";
+          const result = await operations.setOnboardingVisibility(visibility, actor);
+          return releases(noticeOf(result));
+        }
+        case "/start/credential": {
+          const result = await operations.confirmModelCredential(actor);
+          return releases(noticeOf(result));
+        }
         case "/pair": {
           const baseUrl = pairingBaseUrl(settings.agentHost, schemeOf(request));
           const result = await operations.pairingLink(baseUrl);
           log.info("Pairing link requested by {actor}", { actor });
+          // Asked from the getting started block: the admin stays on the home page.
+          if (field("from") === "start") return releases(undefined, result);
           return render("pair", "Link this browser", pairingPage(result));
         }
         default:

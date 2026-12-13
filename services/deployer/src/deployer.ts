@@ -14,6 +14,7 @@ import { sidecarFiles } from "./db/sqlite.ts";
 import type { Diff } from "./git/mirror.ts";
 import { errorMessage, moduleLogger } from "./logging.ts";
 import { type LogSink, readTail } from "./logs.ts";
+import { describeOnboarding, type Onboarding } from "./onboarding.ts";
 import { type Emit, failureHint, type PipelineDeps, StepError } from "./pipeline/context.ts";
 import { type DeployOutcome, runDeploy } from "./pipeline/deploy.ts";
 import { runRollback } from "./pipeline/rollback.ts";
@@ -31,6 +32,7 @@ import {
   type PendingApproval,
   type ReleaseRecord,
   withDeployMode,
+  withOnboarding,
   withoutPending,
   withPending,
 } from "./state.ts";
@@ -83,6 +85,9 @@ export interface PanelOperations extends SocketOperations {
   backups(): Promise<BackupInfo[]>;
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
+  onboarding(): Promise<Onboarding>;
+  setOnboardingVisibility(visibility: "hidden" | "shown", actor: string): Promise<Result>;
+  confirmModelCredential(actor: string): Promise<Result>;
   // Only the panel can change the mode; there is no socket route for it.
   setDeployMode(mode: DeployMode, actor: string): Promise<Result>;
 }
@@ -102,6 +107,7 @@ export type DeployerDeps = {
   // Replaces the production database with the given backup file.
   restoreProdDatabase(backup: string): Promise<void>;
   createPairingLink(baseUrl: string): Promise<PairingResult>;
+  modelCredentialConfigured: boolean;
 };
 
 export function createDeployer(deps: DeployerDeps): PanelOperations {
@@ -390,7 +396,36 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       }
     },
 
-    pairingLink: (baseUrl) => deps.createPairingLink(baseUrl),
+    async pairingLink(baseUrl) {
+      const result = await deps.createPairingLink(baseUrl);
+      if (result.kind === "link") {
+        await state.update((value) => withOnboarding(value, { pairingLinkCreated: true }));
+      }
+      return result;
+    },
+
+    async onboarding() {
+      const current = await state.read();
+      return describeOnboarding(current, {
+        modelCredentialConfigured: deps.modelCredentialConfigured,
+      });
+    },
+
+    async setOnboardingVisibility(visibility, actor) {
+      await state.update((value) => withOnboarding(value, { visibility }));
+      log.info("Getting started block set to {visibility} by {actor}", { visibility, actor });
+      const message =
+        visibility === "hidden"
+          ? "The getting started steps are hidden. The link on this page shows them again."
+          : "The getting started steps are shown again.";
+      return { ok: true, message };
+    },
+
+    async confirmModelCredential(actor) {
+      await state.update((value) => withOnboarding(value, { modelCredentialConfirmed: true }));
+      log.info("Model credential step marked as done by {actor}", { actor });
+      return { ok: true, message: "Marked: the agent has a model credential." };
+    },
 
     async setDeployMode(mode, actor) {
       const before = await state.read();

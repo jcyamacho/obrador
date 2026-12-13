@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import type { Status } from "../src/deployer.ts";
+import type { Onboarding } from "../src/onboarding.ts";
 import { createPanelHandler, type PanelSettings } from "../src/panel/handler.ts";
 import { escapeHtml, html } from "../src/panel/html.ts";
 import { emptyStatus, fakeOperations, PROD_SECRET, SHA_A, SHA_B, SHA_C } from "./helpers.ts";
@@ -13,6 +14,7 @@ const settings: PanelSettings = {
   previewHost: "preview.example.com",
   agentGate: "session",
   tlsMode: "off",
+  modelCredentialConfigured: false,
   proxyToken: TOKEN,
 };
 
@@ -557,4 +559,131 @@ test("host names in the bar are escaped", async () => {
 
   assert.equal(page.includes("<script>"), false);
   assert.equal(page.includes(escapeHtml(hostile)), true);
+});
+
+const STEPS: Onboarding["steps"] = [
+  { id: "password", title: "Change the initial password", done: true },
+  { id: "pairing", title: "Link this browser to the agent", done: false },
+  { id: "credential", title: "Give the agent a model credential", done: false },
+  { id: "mode", title: "Choose how changes are published", done: false },
+  { id: "first-change", title: "Make the first change", done: false },
+];
+
+async function homeWith(
+  onboarding: Onboarding,
+  overrides: Partial<PanelSettings> = {},
+): Promise<string> {
+  const handler = createPanelHandler(fakeOperations({ onboarding }), { ...settings, ...overrides });
+  const response = await handler(request("/_obrador/"));
+  return response.text();
+}
+
+function stepMarkup(page: string, id: number): string {
+  const steps = [...page.matchAll(/<li class="step step-(?:done|pending)">[\s\S]*?<\/li>/g)];
+  return steps[id]?.[0] ?? "";
+}
+
+test("done and pending steps differ in class and in shape", async () => {
+  const page = await homeWith({ visible: true, steps: STEPS });
+
+  const done = stepMarkup(page, 0);
+  const pending = stepMarkup(page, 1);
+  assert.match(done, /^<li class="step step-done">/);
+  assert.match(pending, /^<li class="step step-pending">/);
+  const shape = (step: string) => /<svg class="step-mark"[^>]*>(.*?)<\/svg>/.exec(step)?.[1];
+  assert.ok(shape(done) !== undefined && shape(pending) !== undefined);
+  assert.notEqual(shape(done), shape(pending));
+  assert.match(page, /1 of 5 done/);
+});
+
+test("the getting started block carries each step's action inline", async () => {
+  const page = await homeWith({ visible: true, steps: STEPS });
+
+  assert.match(
+    stepMarkup(page, 1),
+    /action="\/_obrador\/pair"><input type="hidden" name="from" value="start">/,
+  );
+  assert.match(stepMarkup(page, 2), /action="\/_obrador\/start\/credential"/);
+  const mode = stepMarkup(page, 3);
+  assert.match(mode, /name="mode" value="approve"/);
+  assert.match(
+    mode,
+    /<details class="confirm">[\s\S]*name="mode" value="auto"[\s\S]*name="confirm" value="yes"/,
+  );
+  const first = stepMarkup(page, 4);
+  assert.match(first, /href="http:\/\/agent\.example\.com\/">Open the agent/);
+  assert.match(first, /href="http:\/\/preview\.example\.com\/">Open the preview/);
+  assert.match(page, /action="\/_obrador\/start\/hide"/);
+});
+
+test("without a preview host the first-change step links to the agent only", async () => {
+  const page = await homeWith({ visible: true, steps: STEPS }, { previewHost: undefined });
+
+  assert.equal(stepMarkup(page, 4).includes("Open the preview"), false);
+});
+
+test("with a configured credential the step asks for nothing", async () => {
+  const steps = STEPS.map((step) => (step.id === "credential" ? { ...step, done: true } : step));
+  const page = await homeWith({ visible: true, steps }, { modelCredentialConfigured: true });
+
+  assert.equal(stepMarkup(page, 2).includes("<form"), false);
+});
+
+test("a hidden block leaves only a small control to show it again", async () => {
+  const page = await homeWith({ visible: false, steps: STEPS });
+
+  assert.equal(page.includes('class="start"'), false);
+  assert.match(page, /action="\/_obrador\/start\/show"/);
+});
+
+test("the block is on the home page only", async () => {
+  const handler = createPanelHandler(
+    fakeOperations({ onboarding: { visible: true, steps: STEPS } }),
+    settings,
+  );
+  const response = await handler(request("/_obrador/env"));
+  const page = await response.text();
+
+  assert.equal(page.includes('class="start"'), false);
+});
+
+test("a pairing link created from the block is shown inside its step", async () => {
+  const operations = fakeOperations({ onboarding: { visible: true, steps: STEPS } });
+  const handler = createPanelHandler(operations, settings);
+  const incoming = request("/_obrador/pair", { method: "POST", body: "from=start" });
+  incoming.headers.set("x-forwarded-proto", "https");
+
+  const response = await handler(incoming);
+  const page = await response.text();
+
+  assert.match(stepMarkup(page, 1), /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
+  assert.match(page, /<h1>Releases<\/h1>/);
+});
+
+test("the getting started actions need the proxy token and the panel's origin", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const paths = ["/_obrador/start/hide", "/_obrador/start/show", "/_obrador/start/credential"];
+
+  for (const path of paths) {
+    const noToken = await handler(request(path, { method: "POST", token: null }));
+    const wrongToken = await handler(request(path, { method: "POST", token: "guess" }));
+    const foreign = await handler(
+      request(path, { method: "POST", origin: "https://evil.example" }),
+    );
+    const get = await handler(request(path));
+    assert.deepEqual(
+      [noToken.status, wrongToken.status, foreign.status, get.status],
+      [403, 403, 403, 404],
+      path,
+    );
+  }
+  assert.deepEqual(operations.calls, []);
+
+  for (const path of paths) await handler(request(path, { method: "POST" }));
+  assert.deepEqual(operations.calls, [
+    { name: "setOnboardingVisibility", args: ["hidden", "admin@example.com"] },
+    { name: "setOnboardingVisibility", args: ["shown", "admin@example.com"] },
+    { name: "confirmModelCredential", args: ["admin@example.com"] },
+  ]);
 });

@@ -47,12 +47,28 @@ const lastDeploySchema = z.object({
 
 const deployModeSchema = z.enum(["auto", "approve"]);
 
+// What the admin did in the "Getting started" block of the panel.
+const onboardingSchema = z.object({
+  // "auto" shows the block until every step is done; the other two are the admin's choice.
+  visibility: z.enum(["auto", "hidden", "shown"]).default("auto"),
+  pairingLinkCreated: z.boolean().default(false),
+  // Set by hand when the admin signed in to the model from the agent's interface.
+  modelCredentialConfirmed: z.boolean().default(false),
+});
+
+const DEFAULT_ONBOARDING = {
+  visibility: "auto",
+  pairingLinkCreated: false,
+  modelCredentialConfirmed: false,
+} as const;
+
 const stateSchema = z.object({
   releases: z.array(releaseSchema).default([]),
   pending: z.array(pendingSchema).default([]),
   lastDeploy: lastDeploySchema.nullable().default(null),
   // The mode an admin chose in the panel. Null until someone chooses: DEPLOY_MODE applies then.
   deployMode: deployModeSchema.nullable().default(null),
+  onboarding: onboardingSchema.default(DEFAULT_ONBOARDING),
 });
 
 export type ReleaseRecord = z.infer<typeof releaseSchema>;
@@ -61,7 +77,19 @@ export type LastDeploy = z.infer<typeof lastDeploySchema>;
 export type DeployMode = z.infer<typeof deployModeSchema>;
 export type State = z.infer<typeof stateSchema>;
 
-export const EMPTY_STATE: State = { releases: [], pending: [], lastDeploy: null, deployMode: null };
+export type OnboardingState = z.infer<typeof onboardingSchema>;
+
+export const EMPTY_STATE: State = {
+  releases: [],
+  pending: [],
+  lastDeploy: null,
+  deployMode: null,
+  onboarding: DEFAULT_ONBOARDING,
+};
+
+export function withOnboarding(state: State, change: Partial<OnboardingState>): State {
+  return { ...state, onboarding: { ...state.onboarding, ...change } };
+}
 
 // A stored mode wins over the DEPLOY_MODE variable, which is only the initial value.
 export function effectiveDeployMode(state: State, initial: DeployMode): DeployMode {

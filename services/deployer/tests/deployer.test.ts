@@ -20,7 +20,9 @@ type Setup = {
   previewRestarts: number[];
 };
 
-function setup(mode: "auto" | "approve", options: HarnessOptions = {}): Setup {
+type SetupOptions = HarnessOptions & { pairingFails?: boolean; modelCredential?: boolean };
+
+function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
   const harness = createHarness(options);
   const saved: AppEnv[] = [];
   const previewRestarts: number[] = [];
@@ -52,7 +54,11 @@ function setup(mode: "auto" | "approve", options: HarnessOptions = {}): Setup {
       saved.push(env);
     },
     restoreProdDatabase: async () => undefined,
-    createPairingLink: async () => ({ kind: "raw", output: "" }),
+    createPairingLink: async (baseUrl) =>
+      options.pairingFails
+        ? { kind: "raw", output: "error: not ready" }
+        : { kind: "link", url: `${baseUrl}/pair#token=abc` },
+    modelCredentialConfigured: options.modelCredential ?? false,
   });
   return { deployer, harness, saved, previewRestarts };
 }
@@ -303,4 +309,61 @@ test("switching to approve does not stop a deploy that is already running", asyn
   assert.equal(activeRelease(state)?.id, SHA_A);
   assert.deepEqual(state.pending, []);
   assert.equal(events.at(-1)?.type, "done");
+});
+
+const stepsDone = async (deployer: PanelOperations) => {
+  const onboarding = await deployer.onboarding();
+  return Object.fromEntries(onboarding.steps.map((step) => [step.id, step.done]));
+};
+
+test("a new installation shows the getting started steps with only the password done", async () => {
+  const { deployer } = setup("auto");
+
+  const onboarding = await deployer.onboarding();
+
+  assert.equal(onboarding.visible, true);
+  assert.deepEqual(await stepsDone(deployer), {
+    password: true,
+    pairing: false,
+    credential: false,
+    mode: false,
+    "first-change": false,
+  });
+});
+
+test("creating a pairing link completes the pairing step; a failed attempt does not", async () => {
+  const failing = setup("auto", { pairingFails: true });
+  await failing.deployer.pairingLink("https://agent.example.com");
+  assert.equal((await stepsDone(failing.deployer)).pairing, false);
+
+  const working = setup("auto");
+  await working.deployer.pairingLink("https://agent.example.com");
+  assert.equal((await stepsDone(working.deployer)).pairing, true);
+});
+
+test("the steps follow what the admin and the agent do", async () => {
+  const { deployer } = setup("auto");
+
+  await deployer.confirmModelCredential("admin@example.com");
+  await deployer.setDeployMode("auto", "admin@example.com");
+  await deployer.deploy("agent", () => undefined);
+
+  assert.deepEqual(await stepsDone(deployer), {
+    password: true,
+    pairing: false,
+    credential: true,
+    mode: true,
+    "first-change": true,
+  });
+});
+
+test("hiding and showing the steps is the admin's choice and is stored", async () => {
+  const { deployer, harness } = setup("auto");
+
+  await deployer.setOnboardingVisibility("hidden", "admin@example.com");
+  assert.equal((await deployer.onboarding()).visible, false);
+  assert.equal((await harness.state.read()).onboarding.visibility, "hidden");
+
+  await deployer.setOnboardingVisibility("shown", "admin@example.com");
+  assert.equal((await deployer.onboarding()).visible, true);
 });

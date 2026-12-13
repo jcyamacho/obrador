@@ -25,6 +25,9 @@ const envSchema = z.object({
   OBRADOR_SEED_RELEASE_DIR: z.string().default("/opt/obrador/seed-release"),
   OBRADOR_USER_SWITCH: z.enum(["sudo", "none"]).default("sudo"),
   OBRADOR_T3_BIN: z.string().default("t3"),
+  // Set to 1 by the service script when the appliance has a model credential. The deployer
+  // never receives the credential itself.
+  OBRADOR_MODEL_CREDENTIAL: z.enum(["0", "1"]).default("0"),
   DEPLOYER_PORT: z.coerce.number().int().min(1).max(65535).default(4200),
 });
 
@@ -79,6 +82,7 @@ export type Config = {
   authSecret: string | undefined;
   userSwitch: "sudo" | "none";
   t3Bin: string;
+  modelCredentialConfigured: boolean;
   deployerPort: number;
   paths: Paths;
 };
@@ -191,6 +195,7 @@ export function parseConfig(rawEnv: Record<string, string | undefined>): ConfigR
     authSecret: values.AUTH_SECRET,
     userSwitch: values.OBRADOR_USER_SWITCH,
     t3Bin: values.OBRADOR_T3_BIN,
+    modelCredentialConfigured: values.OBRADOR_MODEL_CREDENTIAL === "1",
     deployerPort: values.DEPLOYER_PORT,
     paths: resolvePaths(
       values.OBRADOR_DATA_DIR,

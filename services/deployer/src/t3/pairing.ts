@@ -98,5 +98,8 @@ export async function createPairingLink(
     const detail = result.output.trim() || `exit code ${result.code}`;
     return { kind: "raw", output: `t3 auth pairing create failed: ${detail}` };
   }
-  return parsePairingOutput(result.stdout, baseUrl);
+  // T3 Code can print an error and still exit with 0. Then stdout is empty and the admin needs
+  // to see what it wrote on stderr.
+  const text = result.stdout.trim() === "" ? result.output : result.stdout;
+  return parsePairingOutput(text, baseUrl);
 }

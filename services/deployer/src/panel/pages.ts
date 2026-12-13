@@ -3,10 +3,11 @@ import type { BackupInfo } from "../db/backup.ts";
 import type { EnvListing, LogKind, Status } from "../deployer.ts";
 import type { Diff } from "../git/mirror.ts";
 import { shortId } from "../release-id.ts";
-import type { PendingApproval, ReleaseRecord } from "../state.ts";
+import type { Onboarding, Step } from "../onboarding.ts";
+import type { DeployMode, PendingApproval, ReleaseRecord } from "../state.ts";
 import type { PairingResult } from "../t3/pairing.ts";
 import { type Html, html } from "./html.ts";
-import { formatTime, stateBadge, type Visual } from "./layout.ts";
+import { formatTime, type Place, stateBadge, type Visual } from "./layout.ts";
 
 function postForm(action: string, fields: Record<string, string>, button: Html): Html {
   const inputs = Object.entries(fields).map(
@@ -48,7 +49,88 @@ function releaseRow(release: ReleaseRecord): Html {
 </tr>`;
 }
 
-export function releasesPage(status: Status): Html {
+// A filled disc with a check for a finished step, an open dashed ring for one still to do.
+const STEP_MARKS = {
+  done: html`<svg class="step-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="var(--surface)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  pending: html`<svg class="step-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg>`,
+};
+
+export type OnboardingContext = {
+  places: readonly Place[];
+  deployMode: DeployMode;
+  modelCredentialConfigured: boolean;
+  // The answer to a pairing link created from this block, shown inside its step.
+  pairing: PairingResult | null;
+};
+
+function pairingOutcome(result: PairingResult | null): Html | string {
+  if (result === null) return "";
+  if (result.kind === "link") {
+    return html`<p class="link-box"><a href="${result.url}">${result.url}</a></p><p>It works once. Open it in the browser you want to link.</p>`;
+  }
+  return html`<p>No link was recognized. This is what T3 Code printed:</p><pre>${result.output}</pre>`;
+}
+
+function stepBody(step: Step, context: OnboardingContext): Html | string {
+  const place = (name: string) => context.places.find((entry) => entry.name === name);
+
+  switch (step.id) {
+    case "password":
+      return "You are signed in with your own password.";
+    case "pairing": {
+      const label = step.done ? "Create another pairing link" : "Create pairing link";
+      return html`<p>The agent asks every browser to pair once. Create a one-time link and open it in this browser.</p>
+${postForm("/_obrador/pair", { from: "start" }, html`<button class="${step.done ? "" : "primary"}">${label}</button>`)}
+${pairingOutcome(context.pairing)}`;
+    }
+    case "credential": {
+      if (context.modelCredentialConfigured)
+        return "The appliance was started with a model credential.";
+      if (step.done) return "You confirmed that the agent is signed in to its model.";
+      return html`<p>No credential was set for the appliance. Open the agent and sign in to Claude from its interface, then confirm here.</p>
+${postForm("/_obrador/start/credential", {}, html`<button>I have signed in</button>`)}`;
+    }
+    case "mode": {
+      const current = step.done
+        ? html`<p>Current choice: ${context.deployMode === "auto" ? "publish without review" : "approval required"}. The control at the top of the page changes it.</p>`
+        : "";
+      return html`${current}<div class="choices">
+<div class="choice"><p><strong>Require approval.</strong> Each deploy waits until you read the diff and approve it.</p>
+${postForm("/_obrador/deploy-mode", { mode: "approve" }, html`<button class="primary">Require approval</button>`)}</div>
+<div class="choice"><p><strong>Publish without review.</strong> The agent publishes as soon as it finishes a change.</p>
+<details class="confirm"><summary>Publish without review</summary>
+<form method="post" action="/_obrador/deploy-mode"><input type="hidden" name="mode" value="auto"><input type="hidden" name="confirm" value="yes">
+<p>Nobody reads the diff before it reaches production.</p>
+<button class="danger">Yes, publish without review</button></form></details></div>
+</div>`;
+    }
+    case "first-change": {
+      const agent = place("Agent");
+      const preview = place("Preview");
+      return html`<p>Ask the agent for a change. It shows the change in the preview and publishes only when you ask it to.</p>
+<div class="actions">${agent === undefined ? "" : html`<a class="button" href="${agent.href}">Open the agent</a>`}${preview === undefined ? "" : html`<a class="button" href="${preview.href}">Open the preview</a>`}</div>`;
+    }
+  }
+}
+
+export function onboardingBlock(onboarding: Onboarding, context: OnboardingContext): Html {
+  if (!onboarding.visible) {
+    return html`<p class="show-start">${postForm("/_obrador/start/show", {}, html`<button class="link">Show the getting started steps</button>`)}</p>`;
+  }
+
+  const done = onboarding.steps.filter((step) => step.done).length;
+  const steps = onboarding.steps.map((step) => {
+    const state = step.done ? "done" : "pending";
+    return html`<li class="step step-${state}">${STEP_MARKS[state]}<span class="step-title">${step.title}</span><div class="step-body">${stepBody(step, context)}</div></li>`;
+  });
+
+  return html`<section class="start" aria-label="Getting started">
+<div class="start-head"><h2>Getting started</h2><span class="progress">${done} of ${onboarding.steps.length} done</span>${postForm("/_obrador/start/hide", {}, html`<button class="link">Hide</button>`)}</div>
+<ol class="steps">${steps}</ol>
+</section>`;
+}
+
+export function releasesPage(status: Status, start: Html | string = ""): Html {
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
   const preview = status.preview.enabled ? status.preview.state : "off";
@@ -77,7 +159,7 @@ export function releasesPage(status: Status): Html {
       ? html`<p class="empty">No release yet.</p>`
       : html`<table><thead><tr><th>State</th><th>Release</th><th>Deployed</th><th>Migrations</th><th>Port</th><th>Actions</th></tr></thead><tbody>${newestFirst.map(releaseRow)}</tbody></table>`;
 
-  return html`<h1>Releases</h1>
+  return html`${start}<h1>Releases</h1>
 ${hero}${running}${pending}
 <dl class="facts"><div><dt>Deploy mode</dt><dd>${status.deployMode}</dd></div><div><dt>Last deploy</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div></dl>
 <h2>History</h2>

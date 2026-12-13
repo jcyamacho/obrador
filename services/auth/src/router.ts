@@ -1,5 +1,5 @@
 import { type AuthGateway, BASE_PATH } from "./auth.ts";
-import { type RequestOrigin, resolveOrigin } from "./hosts.ts";
+import { hostnameOf, type RequestOrigin, resolveOrigin } from "./hosts.ts";
 import { moduleLogger } from "./logging.ts";
 import { changePasswordPage } from "./pages/change-password.ts";
 import { forgotPasswordPage } from "./pages/forgot-password.ts";
@@ -8,7 +8,8 @@ import { loginPage } from "./pages/login.ts";
 import type { Provider } from "./pages/providers.ts";
 import { resetPasswordPage } from "./pages/reset-password.ts";
 import { signupPage } from "./pages/signup.ts";
-import { sanitizeRedirect } from "./redirect.ts";
+import { afterPasswordChange, sanitizeRedirect } from "./redirect.ts";
+import { ADMIN_ROLE, hasRole } from "./roles.ts";
 import { handleGetSettings, handlePostSettings, type SettingsStore } from "./settings.ts";
 import { handleVerify } from "./verify.ts";
 
@@ -16,6 +17,7 @@ const log = moduleLogger("router");
 
 export type RouterDeps = {
   hosts: readonly string[];
+  agentHost: string;
   auth: AuthGateway;
   settings: SettingsStore;
   /** Rejects when the database does not answer. */
@@ -69,7 +71,13 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
 
     const nonce = deps.newNonce();
     const required = user?.mustChangePassword === true;
-    return htmlResponse(changePasswordPage({ redirect, nonce, required }), nonce);
+    const target = afterPasswordChange({
+      redirect,
+      initialChange: required,
+      isAdmin: hasRole(user?.role, ADMIN_ROLE),
+      onAgentHost: origin !== null && hostnameOf(origin.host) === deps.agentHost,
+    });
+    return htmlResponse(changePasswordPage({ redirect: target, nonce, required }), nonce);
   };
 
   const healthz: Handler = async () => {

@@ -17,6 +17,7 @@ function router(overrides: Partial<RouterDeps> = {}, user: SessionUser | null = 
   };
   const handle = createRouter({
     hosts: ["app.example.com", "agent.example.com"],
+    agentHost: "agent.example.com",
     auth,
     settings: { get: async () => ({ signupEnabled: true }), set: async () => {} },
     pingDatabase: async () => {},
@@ -128,4 +129,18 @@ test("an unexpected failure becomes a 500 without details", async () => {
   const response = await get("/_auth/login");
   assert.equal(response.status, 500);
   assert.doesNotMatch(await response.text(), /secret detail/);
+});
+
+test("the page sends the bootstrap admin on the agent host to the panel, and nobody else", async () => {
+  const admin = { id: "u1", email: "a@example.com", role: "admin", mustChangePassword: true };
+  const agent = { "x-forwarded-host": "agent.example.com:8443", "x-forwarded-proto": "https" };
+
+  const onAgent = await router({}, admin).get("/_auth/change-password", agent);
+  assert.match(await onAgent.text(), /data-redirect="\/_obrador\/"/);
+
+  const withTarget = await router({}, admin).get("/_auth/change-password?redirect=/x", agent);
+  assert.match(await withTarget.text(), /data-redirect="\/x"/);
+
+  const onApp = await router({}, admin).get("/_auth/change-password");
+  assert.match(await onApp.text(), /data-redirect="\/"/);
 });

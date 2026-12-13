@@ -10,7 +10,8 @@ import type { DeployEvent, PipelineDeps } from "../src/pipeline/context.ts";
 import type { ChildEnv } from "../src/process/child-env.ts";
 import type { ReleaseProcesses } from "../src/process/releases.ts";
 import type { CommandResult, CommandSpec, ProcessRunner } from "../src/process/runner.ts";
-import { createMemoryStateStore, type State, type StateStore } from "../src/state.ts";
+import type { Onboarding } from "../src/onboarding.ts";
+import { createMemoryStateStore, EMPTY_STATE, type State, type StateStore } from "../src/state.ts";
 
 export const SHA_A = "a".repeat(40);
 export const SHA_B = "b".repeat(40);
@@ -197,6 +198,7 @@ export function seedState(): State {
     pending: [],
     lastDeploy: null,
     deployMode: null,
+    onboarding: EMPTY_STATE.onboarding,
   };
 }
 
@@ -310,6 +312,7 @@ export type FakeOperationData = {
   logLines?: string[];
   devVariables?: Variables;
   userVariables?: AppEnv;
+  onboarding?: Onboarding;
 };
 
 export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
@@ -357,6 +360,10 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     backups: async () => [],
     restoreBackup: (name, actor) => done("restoreBackup", [name, actor]),
     setDeployMode: (mode, actor) => done("setDeployMode", [mode, actor]),
+    onboarding: async () => data.onboarding ?? { visible: false, steps: [] },
+    setOnboardingVisibility: (visibility, actor) =>
+      done("setOnboardingVisibility", [visibility, actor]),
+    confirmModelCredential: (actor) => done("confirmModelCredential", [actor]),
     pairingLink: async (baseUrl) => {
       record("pairingLink", [baseUrl]);
       return { kind: "link", url: `${baseUrl}/pair#token=abc` };

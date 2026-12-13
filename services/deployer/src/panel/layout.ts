@@ -96,6 +96,26 @@ details.confirm summary::-webkit-details-marker { display: none; }
 details.confirm[open] { flex: 1 1 100%; padding: 12px 14px; border: 2px solid var(--failed); border-radius: 8px; background: var(--failed-bg); }
 details.confirm[open] summary { border: 0; padding: 0; margin-bottom: 6px; }
 details.confirm p { margin: 0 0 10px; }
+.start { margin: 0 0 20px; padding: 16px 20px; border: 2px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.start-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin: 0 0 4px; }
+.start-head h2 { margin: 0; font-size: 18px; }
+.start-head .progress { color: var(--muted); font-size: 13px; }
+.start-head form { margin-left: auto; }
+.steps { margin: 12px 0 0; padding: 0; list-style: none; }
+.step { display: grid; grid-template-columns: 30px 1fr; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.step .step-mark { grid-row: 1 / span 2; width: 26px; height: 26px; }
+.step-title { font-weight: 700; }
+.step-body { grid-column: 2; }
+.step-body p { margin: 2px 0 8px; }
+.step-done .step-mark { color: var(--active); }
+.step-done .step-title { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.step-done .step-body { color: var(--muted); font-size: 13px; }
+.step-pending .step-mark { color: var(--pending); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.choice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.choice p { margin: 0 0 8px; font-size: 13px; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 400; text-decoration: underline; }
+.show-start { margin: 0 0 12px; text-align: right; font-size: 13px; }
 .notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 8px; border-left: 6px solid var(--active); background: var(--active-bg); }
 .notice.error { border-left-color: var(--failed); background: var(--failed-bg); }
 .card { margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }

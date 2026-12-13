@@ -2,7 +2,14 @@
 set -eu
 
 . /usr/local/lib/obrador/env.sh
-keep_env "$DEPLOYER_ENV"
+
+# The panel's getting-started guide shows whether the agent has a model
+# credential. The deployer gets only that fact, never the credential.
+if [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+  export OBRADOR_MODEL_CREDENTIAL=1
+fi
+
+keep_env "$DEPLOYER_ENV" OBRADOR_MODEL_CREDENTIAL
 
 export HOME=/home/obrador USER=obrador
 cd /opt/obrador/services/deployer
