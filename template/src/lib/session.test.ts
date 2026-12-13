@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { hasRole, parseSession, sessionLookupHeaders, toProfile } from "./session.ts";
+import {
+  accessRedirect,
+  hasRole,
+  landingPath,
+  parseSession,
+  sessionLookupHeaders,
+  toProfile,
+} from "./session.ts";
 
 const authServerAnswer = {
   session: { id: "s1", token: "secret-session-token", userId: "u1" },
@@ -95,5 +102,38 @@ describe("sessionLookupHeaders", () => {
     const headers = sessionLookupHeaders(new Headers());
 
     expect(headers.has("cookie")).toBe(false);
+  });
+});
+
+describe("accessRedirect", () => {
+  const user = { id: "u1", email: "ada@example.com", name: "Ada", role: "user" };
+
+  it("sends a request for /account without a session to the login page", () => {
+    expect(accessRedirect(null, "/account")).toEqual({
+      reason: "signed-out",
+      returnTo: "/account",
+    });
+  });
+
+  it("sends a user with an initial password to the change-password page", () => {
+    const session = { user: { ...user, mustChangePassword: true } };
+
+    expect(accessRedirect(session, "/account")).toEqual({
+      reason: "password-change",
+      href: "/_auth/change-password?redirect=%2Faccount",
+    });
+  });
+
+  it("lets a signed-in user through", () => {
+    const session = { user: { ...user, mustChangePassword: false } };
+
+    expect(accessRedirect(session, "/account")).toBeNull();
+  });
+});
+
+describe("landingPath", () => {
+  it("sends an admin to the admin page and everyone else to the account page", () => {
+    expect(landingPath({ role: "admin" })).toBe("/admin");
+    expect(landingPath({ role: "user" })).toBe("/account");
   });
 });

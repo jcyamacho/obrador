@@ -5,7 +5,7 @@ const placeholderOrigin = "http://app.invalid";
  * from the URL, so without this check a crafted link could send a user to another site after
  * sign-in.
  */
-export function safeRedirectPath(value: string | undefined, fallback = "/app"): string {
+export function safeRedirectPath(value: string | undefined, fallback: string): string {
   if (!value?.startsWith("/")) {
     return fallback;
   }

@@ -27,11 +27,11 @@ export function AppShell({ user, children }: AppShellProps) {
           </Link>
           <nav className="flex items-center gap-1">
             <Link
-              to="/app"
+              to="/account"
               className={navLinkClass}
               activeProps={{ className: activeNavLinkClass }}
             >
-              Notes
+              Account
             </Link>
             {isAdmin && (
               <Link

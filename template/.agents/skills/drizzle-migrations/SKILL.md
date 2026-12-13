@@ -119,8 +119,7 @@ line that contains only `--> statement-breakpoint`.
 
 ## Column types
 
-SQLite stores integers, reals, text and blobs. Use these forms, which are the ones the existing
-tables use:
+SQLite stores integers, reals, text and blobs. Use these forms:
 
 | Value | Column | In code |
 | --- | --- | --- |

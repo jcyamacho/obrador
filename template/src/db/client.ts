@@ -31,3 +31,5 @@ export function openDatabase(url: string) {
 
   return drizzle(sqlite, { schema });
 }
+
+export type AppDatabase = ReturnType<typeof openDatabase>;

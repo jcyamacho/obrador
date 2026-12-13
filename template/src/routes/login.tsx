@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { safeRedirectPath } from "@/lib/redirect";
+import { destinationAfterSignIn } from "@/lib/auth";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
 
@@ -19,7 +19,6 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const search = Route.useSearch();
-  const destination = safeRedirectPath(search.redirect);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -40,6 +39,7 @@ function LoginPage() {
     }
 
     // A full page load, so the server renders the destination with the new session cookie.
+    const destination = await destinationAfterSignIn(search.redirect);
     window.location.assign(destination);
   }
 

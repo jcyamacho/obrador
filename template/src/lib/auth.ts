@@ -5,9 +5,11 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
 import { env } from "@/env";
-import { changePasswordPath } from "@/lib/redirect";
+import { safeRedirectPath } from "@/lib/redirect";
 import {
+  accessRedirect,
   hasRole,
+  landingPath,
   parseSession,
   type Role,
   type Session,
@@ -79,18 +81,35 @@ export const getSession = createServerFn({ method: "GET" }).handler(
  * server's change-password page while the user still has an initial password. `returnTo` is the
  * path the user comes back to afterwards.
  */
-export async function requireSession(returnTo = "/app"): Promise<Session> {
+export async function requireSession(returnTo = "/account"): Promise<Session> {
   const session = await getSession();
+  const elsewhere = accessRedirect(session, returnTo);
 
-  if (!session) {
-    throw redirect({ to: "/login", search: { redirect: returnTo } });
+  if (elsewhere?.reason === "signed-out") {
+    throw redirect({ to: "/login", search: { redirect: elsewhere.returnTo } });
   }
 
-  if (session.user.mustChangePassword) {
-    throw redirect({ href: changePasswordPath(returnTo), reloadDocument: true });
+  // The change-password page is outside this app's router, so the browser loads it as a document.
+  if (elsewhere?.reason === "password-change") {
+    throw redirect({ href: elsewhere.href, reloadDocument: true });
+  }
+
+  if (!session) {
+    throw new Error("A request without a session was not redirected.");
   }
 
   return session;
+}
+
+/**
+ * Where the browser goes right after a sign-in: the path the URL asked for when it is a safe
+ * one, else the landing page for the user's role.
+ */
+export async function destinationAfterSignIn(requested: string | undefined): Promise<string> {
+  const session = await getSession();
+  const fallback = session ? landingPath(session.user) : "/account";
+
+  return safeRedirectPath(requested, fallback);
 }
 
 /** Like `requireSession`, and sends a signed-in user without `role` to `/forbidden`. */

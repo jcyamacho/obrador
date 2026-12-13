@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { safeRedirectPath } from "@/lib/redirect";
+import { destinationAfterSignIn } from "@/lib/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
@@ -27,7 +27,7 @@ function SignupPage() {
     return <SignupClosed />;
   }
 
-  return <SignupForm destination={safeRedirectPath(search.redirect)} />;
+  return <SignupForm requested={search.redirect} />;
 }
 
 function SignupClosed() {
@@ -49,7 +49,7 @@ function SignupClosed() {
   );
 }
 
-function SignupForm({ destination }: { destination: string }) {
+function SignupForm({ requested }: { requested: string | undefined }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [awaitingVerification, setAwaitingVerification] = useState(false);
@@ -78,6 +78,7 @@ function SignupForm({ destination }: { destination: string }) {
       return;
     }
 
+    const destination = await destinationAfterSignIn(requested);
     window.location.assign(destination);
   }
 
@@ -88,7 +89,7 @@ function SignupForm({ destination }: { destination: string }) {
           <MailCheck />
           <AlertDescription>
             Open the link we sent you to verify your address, then{" "}
-            <Link to="/login" search={{ redirect: destination }}>
+            <Link to="/login" search={{ redirect: requested }}>
               sign in
             </Link>
             .
@@ -133,7 +134,7 @@ function SignupForm({ destination }: { destination: string }) {
           Already have an account?{" "}
           <Link
             to="/login"
-            search={{ redirect: destination }}
+            search={{ redirect: requested }}
             className="underline-offset-4 hover:underline"
           >
             Sign in

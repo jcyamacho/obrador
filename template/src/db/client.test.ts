@@ -2,10 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
 import { databasePath, openDatabase } from "./client.ts";
 import { applyMigrations } from "./migrations.ts";
-import { notes, profiles } from "./schema.ts";
+import { profiles } from "./schema.ts";
 
 // These tests run against a real SQLite file with the committed migrations applied, so they
 // also fail when a migration no longer matches the schema.
@@ -56,14 +55,6 @@ describe("openDatabase", () => {
 
     expect(inTransaction).toEqual(expectedSettings);
   });
-
-  it("rejects a row that references a missing profile", async () => {
-    const insertOrphan = async () => {
-      await db.insert(notes).values({ ownerId: "nobody", title: "Orphan" });
-    };
-
-    await expect(insertOrphan()).rejects.toThrow();
-  });
 });
 
 describe("applyMigrations", () => {
@@ -113,30 +104,12 @@ describe("applyMigrations", () => {
 });
 
 describe("column types", () => {
-  it("stores ids, booleans and timestamps in the forms the code works with", async () => {
-    const before = Date.now();
-    const [created] = await db.insert(notes).values({ ownerId: "u1", title: "Types" }).returning();
+  it("reads a timestamp as a Date and stores it as whole milliseconds", async () => {
+    const [ada] = await db.select().from(profiles);
+    const stored = db.$client.query("select typeof(created_at) as kind from profiles").get();
 
-    expect(created?.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(created?.pinned).toBe(false);
-    expect(created?.createdAt).toBeInstanceOf(Date);
-    expect(created?.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
-    expect(created?.createdAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
-  });
-
-  it("writes the database default as whole milliseconds", () => {
-    const stored = db.$client.query("select typeof(created_at) as kind from notes limit 1").get();
-
+    expect(ada?.createdAt).toBeInstanceOf(Date);
+    expect(Math.abs((ada?.createdAt.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
     expect(stored).toEqual({ kind: "integer" });
-  });
-
-  it("removes a profile's notes with the profile", async () => {
-    await db.insert(profiles).values({ id: "u2", name: "Bo", email: "bo@example.com" });
-    await db.insert(notes).values({ ownerId: "u2", title: "Goes with Bo", pinned: true });
-
-    await db.delete(profiles).where(eq(profiles.id, "u2"));
-
-    const left = await db.select().from(notes).where(eq(notes.ownerId, "u2"));
-    expect(left).toEqual([]);
   });
 });

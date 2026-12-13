@@ -47,6 +47,9 @@ export const renameProject = createServerFn({ method: "POST" })
   takes no argument.
 - Start every handler that touches user data with `requireSession()` or `requireRole(role)`.
   Anyone can call a server function directly, whatever the route guards say.
+- Take the user id from the session, never from `data`. Let the Zod schema list only the
+  fields a user may set: Zod drops every other key. The account page (`/account`,
+  `src/server/account.ts`) shows the whole pattern.
 - Return plain data (objects, arrays, strings, numbers, `Date`). Return only the columns the
   page needs.
 - `throw notFound()` when a row does not exist or belongs to someone else.

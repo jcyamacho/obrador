@@ -15,8 +15,8 @@ function ForbiddenPage() {
         <p className="text-sm text-muted-foreground">
           That page is for administrators. Ask an administrator to change your role if you need it.
         </p>
-        <Link to="/app" className={buttonVariants({ variant: "outline" })}>
-          Back to the app
+        <Link to="/account" className={buttonVariants({ variant: "outline" })}>
+          Back to your account
         </Link>
       </section>
     </main>

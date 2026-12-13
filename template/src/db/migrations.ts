@@ -1,7 +1,5 @@
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import type { openDatabase } from "./client.ts";
-
-type AppDatabase = ReturnType<typeof openDatabase>;
+import type { AppDatabase } from "./client.ts";
 
 /**
  * Applies the SQL files in `migrationsFolder` that the database has not recorded yet.

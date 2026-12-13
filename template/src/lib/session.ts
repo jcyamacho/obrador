@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { changePasswordPath } from "./redirect.ts";
 
 export type Role = "admin" | "user";
 
@@ -54,6 +55,31 @@ export function parseSession(body: unknown): Session | null {
 export function hasRole(user: Pick<SessionUser, "role">, role: Role): boolean {
   const granted = user.role.split(",").map((name) => name.trim());
   return granted.includes(role);
+}
+
+/** Where a user lands after signing in when the URL names no destination. */
+export function landingPath(user: Pick<SessionUser, "role">): "/admin" | "/account" {
+  return hasRole(user, "admin") ? "/admin" : "/account";
+}
+
+export type AccessRedirect =
+  { reason: "signed-out"; returnTo: string } | { reason: "password-change"; href: string };
+
+/**
+ * Decides whether a request for a signed-in page has to go elsewhere first: to the login page
+ * when nobody is signed in, and to the auth server's change-password page while the user still
+ * has an initial password. `returnTo` is the path the user comes back to afterwards.
+ */
+export function accessRedirect(session: Session | null, returnTo: string): AccessRedirect | null {
+  if (!session) {
+    return { reason: "signed-out", returnTo };
+  }
+
+  if (session.user.mustChangePassword) {
+    return { reason: "password-change", href: changePasswordPath(returnTo) };
+  }
+
+  return null;
 }
 
 export function toProfile(user: SessionUser): { id: string; name: string; email: string } {

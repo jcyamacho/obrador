@@ -9,12 +9,12 @@ function Home() {
       <p className="text-sm font-medium text-muted-foreground">Obrador</p>
       <h1 className="text-4xl font-semibold tracking-tight text-balance">Your app is live.</h1>
       <p className="text-lg text-pretty text-muted-foreground">
-        This is the starting point. Sign in to try the example notes, or ask the agent to turn it
-        into the app you need.
+        This is the starting point. Sign in to see your account, or ask the agent to turn it into
+        the app you need.
       </p>
       <div className="flex flex-wrap gap-3">
-        <Link to="/app" className={buttonVariants({ size: "lg" })}>
-          Open the app
+        <Link to="/account" className={buttonVariants({ size: "lg" })}>
+          Sign in
         </Link>
         <Link to="/signup" className={buttonVariants({ variant: "outline", size: "lg" })}>
           Create an account

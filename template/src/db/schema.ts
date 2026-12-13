@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // SQLite stores a point in time as an integer. `timestamp_ms` keeps milliseconds since the epoch
 // in the database and gives the code a `Date`. The default lives in the database, so a row
@@ -15,26 +15,11 @@ const timestamps = {
 // app, so app tables reference `profiles.id` instead of the auth user table.
 export const profiles = sqliteTable("profiles", {
   id: text("id").primaryKey(),
+  // Copies of what the auth server holds, refreshed on every session lookup.
   name: text("name").notNull(),
   email: text("email").notNull(),
+  // Owned by the app. Placeholders: replace them with the fields this site needs.
+  bio: text("bio"),
+  phone: text("phone"),
   ...timestamps,
 });
-
-export const notes = sqliteTable(
-  "notes",
-  {
-    // SQLite has no UUID type or generator: the id is text and the code creates it.
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
-    ownerId: text("owner_id")
-      .notNull()
-      .references(() => profiles.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    body: text("body").notNull().default(""),
-    // SQLite has no boolean type: the column holds 0 or 1 and the code sees a boolean.
-    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-    ...timestamps,
-  },
-  (table) => [index("notes_owner_id_idx").on(table.ownerId)],
-);
