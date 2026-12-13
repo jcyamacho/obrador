@@ -121,6 +121,10 @@ one for production and one for development, in the Obrador panel. You can see th
 `obrador env list` but never the production values. If a declared variable has no production
 value, the deploy fails before the build and names it, so tell the user which variable to set.
 
+The appliance itself provides `NODE_ENV`, `DATABASE_URL`, `PORT`, `AUTH_INTERNAL_URL`,
+`APP_HOST`, `AGENT_HOST` and, only when the installation has a preview, `PREVIEW_HOST`. Nobody
+sets these in the panel, and code that reads `PREVIEW_HOST` must work without it.
+
 Variables reach the browser only through data that a server function returns. Never return a
 secret.
 

@@ -23,7 +23,11 @@ export async function renderEnvFiles(
   user: AppEnv,
   groups: EnvFileGroups,
 ): Promise<void> {
-  const hosts = { appHost: config.appHost, agentHost: config.agentHost };
+  const hosts = {
+    appHost: config.appHost,
+    agentHost: config.agentHost,
+    previewHost: config.previewHost,
+  };
   const prod = systemVariables("prod", { ...hosts, databaseUrl: fileUrl(config.paths.prodDb) });
   const dev = systemVariables("dev", { ...hosts, databaseUrl: fileUrl(config.paths.devDb) });
 

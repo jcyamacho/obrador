@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import {
@@ -12,6 +12,8 @@ import {
   validateVariable,
 } from "../src/app-env.ts";
 import { baseEnvironment, devEnvironment, releaseEnvironment } from "../src/process/child-env.ts";
+import { parseConfig } from "../src/config.ts";
+import { renderEnvFiles } from "../src/env-files.ts";
 import { tempDir } from "./helpers.ts";
 
 const tricky = {
@@ -133,4 +135,52 @@ test("the build environment overrides NODE_ENV but not the base variables", () =
 
   assert.equal(env.NODE_ENV, "production");
   assert.equal(env.HOME, "/data/agent");
+});
+
+test("PREVIEW_HOST is a system variable only when the installation has a preview host", () => {
+  const hosts = {
+    databaseUrl: "file:/db",
+    appHost: "app.example.com",
+    agentHost: "agent.example.com",
+  };
+
+  for (const kind of ["prod", "dev"] as const) {
+    const withPreview = systemVariables(kind, { ...hosts, previewHost: "preview.example.com" });
+    const withoutPreview = systemVariables(kind, { ...hosts, previewHost: undefined });
+
+    assert.equal(withPreview.PREVIEW_HOST, "preview.example.com");
+    assert.equal("PREVIEW_HOST" in withoutPreview, false);
+  }
+  assert.match(validateVariable("PREVIEW_HOST", "x") ?? "", /set by Obrador/);
+});
+
+test("both env files carry PREVIEW_HOST when it is set, and neither when it is not", async () => {
+  const filesFor = async (previewHost: string | undefined) => {
+    const root = tempDir();
+    const result = parseConfig({
+      APP_HOST: "app.example.com",
+      AGENT_HOST: "agent.example.com",
+      PREVIEW_HOST: previewHost,
+      OBRADOR_DATA_DIR: root,
+    });
+    assert.ok(result.ok);
+    mkdirSync(result.config.paths.envDir, { recursive: true });
+    // A value an admin saved under this name before it was reserved must not win.
+    const user = { prod: { PREVIEW_HOST: "evil.example" }, dev: {} };
+    await renderEnvFiles(result.config, user, { agent: undefined, app: undefined });
+    const { prodEnvFile, devEnvFile } = result.config.paths;
+    return [prodEnvFile, devEnvFile].map((file) => parseEnvFile(readFileSync(file, "utf8")));
+  };
+
+  const withPreview = await filesFor("preview.example.com");
+  const withoutPreview = await filesFor(undefined);
+
+  assert.deepEqual(
+    withPreview.map((variables) => variables.PREVIEW_HOST),
+    ["preview.example.com", "preview.example.com"],
+  );
+  assert.deepEqual(
+    withoutPreview.map((variables) => "PREVIEW_HOST" in variables),
+    [false, false],
+  );
 });

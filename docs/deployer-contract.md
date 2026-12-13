@@ -33,6 +33,7 @@ These variables are set for the release (production values) and for the preview 
 | `HOST`, `NITRO_HOST` | `127.0.0.1` | Not set |
 | `AUTH_INTERNAL_URL` | `http://127.0.0.1:4100` | Same |
 | `APP_HOST`, `AGENT_HOST` | The configured hosts | Same |
+| `PREVIEW_HOST` | The preview host, only when the installation has one | Same |
 
 App variables that an admin defines in the panel are added to these. The rendered files are `/data/env/app.prod.env` and `/data/env/app.dev.env`; the workspace's `.env` is a link to the development file.
 

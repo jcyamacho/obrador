@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/table";
 import { type AdminUser, listUsers, setSignupEnabled, setUserRole } from "@/lib/auth-admin";
 import { hasRole, type Role } from "@/lib/session";
-import { getAgentUrl } from "@/server/admin";
+import { getInstallationLinks } from "@/server/admin";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/_admin/admin/")({
@@ -31,20 +31,20 @@ export const Route = createFileRoute("/_admin/admin/")({
   // loader has to run in the browser.
   ssr: false,
   loader: async () => {
-    const [userList, settings, agentUrl] = await Promise.all([
+    const [userList, settings, links] = await Promise.all([
       listUsers(),
       getAuthSettings(),
-      getAgentUrl(),
+      getInstallationLinks(),
     ]);
 
-    return { userList, settings, agentUrl };
+    return { userList, settings, links };
   },
   pendingComponent: () => <p className="text-muted-foreground">Loading users…</p>,
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { userList, settings, agentUrl } = Route.useLoaderData();
+  const { userList, settings, links } = Route.useLoaderData();
   const { session } = Route.useRouteContext();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -71,10 +71,22 @@ function AdminPage() {
           <h1 className="text-2xl font-semibold">Admin</h1>
           <p className="text-muted-foreground">Manage who can use the app.</p>
         </div>
-        <a href={agentUrl} className={buttonVariants()}>
-          Open agent
-          <ExternalLink />
-        </a>
+        <nav aria-label="Installation" className="flex flex-wrap gap-2">
+          <a href={links.agentUrl} className={buttonVariants()}>
+            Open agent
+            <ExternalLink />
+          </a>
+          <a href={links.panelUrl} className={buttonVariants({ variant: "outline" })}>
+            Open panel
+            <ExternalLink />
+          </a>
+          {links.previewUrl && (
+            <a href={links.previewUrl} className={buttonVariants({ variant: "outline" })}>
+              Open preview
+              <ExternalLink />
+            </a>
+          )}
+        </nav>
       </header>
 
       {error && (

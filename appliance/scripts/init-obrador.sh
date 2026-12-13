@@ -48,3 +48,21 @@ if [ ! -d /data/workspace/.git ]; then
     exec s6-setuidgid agent /usr/local/lib/obrador/init-workspace.sh
   )
 fi
+
+# The scheme is known only when Traefik ends TLS itself; behind a platform
+# proxy it is usually https, and on *.localhost it is http.
+if [ "${TLS_MODE:-off}" = "acme" ]; then
+  scheme="https://"
+else
+  scheme="http(s)://"
+fi
+
+{
+  echo "obrador: this installation answers at"
+  echo "  App      ${scheme}${APP_HOST}/"
+  echo "  Agent    ${scheme}${AGENT_HOST}/"
+  echo "  Panel    ${scheme}${AGENT_HOST}/_obrador/"
+  if [ -n "${PREVIEW_HOST:-}" ]; then
+    echo "  Preview  ${scheme}${PREVIEW_HOST}/"
+  fi
+}

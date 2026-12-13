@@ -11,6 +11,8 @@ const schema = z.object({
   AUTH_INTERNAL_URL: z.url(),
   APP_HOST: z.string().min(1),
   AGENT_HOST: z.string().min(1),
+  // Set only when the installation has a preview.
+  PREVIEW_HOST: z.string().min(1).optional(),
 });
 
 const parsed = schema.safeParse(process.env);

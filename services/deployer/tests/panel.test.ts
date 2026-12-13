@@ -8,7 +8,9 @@ import { emptyStatus, fakeOperations, PROD_SECRET, SHA_A, SHA_B, SHA_C } from ".
 const TOKEN = "token-that-only-traefik-knows";
 
 const settings: PanelSettings = {
+  appHost: "app.example.com",
   agentHost: "agent.example.com",
+  previewHost: "preview.example.com",
   agentGate: "session",
   tlsMode: "off",
   proxyToken: TOKEN,
@@ -468,4 +470,91 @@ test("the html tag escapes interpolated text and keeps nested markup", () => {
   const outer = html`<p title="${'"quoted"'}">${inner}${["<i>", 3]}</p>`;
 
   assert.equal(outer.markup, '<p title="&quot;quoted&quot;"><b>a &amp; b</b>&lt;i&gt;3</p>');
+});
+
+function placeLinks(page: string): Array<[string, string, string, string]> {
+  const bar = /<nav class="places"[^>]*>(.*?)<\/nav>/s.exec(page)?.[1] ?? "";
+  const link =
+    /<a href="([^"]*)" aria-current="([^"]*)"><span class="place-name">([^<]*)<\/span><span class="place-host">([^<]*)<\/span><\/a>/g;
+  return [...bar.matchAll(link)].map((match) => [
+    match[3] as string,
+    match[4] as string,
+    match[1] as string,
+    match[2] as string,
+  ]);
+}
+
+async function placesWith(
+  overrides: Partial<PanelSettings>,
+  forwardedProto: string | null,
+  path = "/_obrador/",
+): Promise<string> {
+  const handler = createPanelHandler(fakeOperations(), { ...settings, ...overrides });
+  const incoming = request(path);
+  if (forwardedProto !== null) incoming.headers.set("x-forwarded-proto", forwardedProto);
+  const response = await handler(incoming);
+  return response.text();
+}
+
+test("every page links to the app, the agent, the preview and the panel, with their hosts", async () => {
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups", "/_obrador/nope"]) {
+    const page = await placesWith({}, "https", path);
+
+    assert.deepEqual(
+      placeLinks(page),
+      [
+        ["App", "app.example.com", "https://app.example.com/", "false"],
+        ["Agent", "agent.example.com", "https://agent.example.com/", "false"],
+        ["Preview", "preview.example.com", "https://preview.example.com/", "false"],
+        ["Panel", "agent.example.com", "https://agent.example.com/_obrador/", "true"],
+      ],
+      path,
+    );
+    assert.equal(page.includes('target="_blank"'), false);
+  }
+});
+
+test("without a preview host the bar has no preview link", async () => {
+  const page = await placesWith({ previewHost: undefined }, "https");
+
+  assert.deepEqual(
+    placeLinks(page).map(([name]) => name),
+    ["App", "Agent", "Panel"],
+  );
+});
+
+test("the links use the scheme of the request", async () => {
+  const hosts = { appHost: "app.localhost:8080", agentHost: "agent.localhost:8080" };
+  const local = createPanelHandler(fakeOperations(), {
+    ...settings,
+    ...hosts,
+    previewHost: undefined,
+  });
+  const localRequest = request("/_obrador/", { host: "agent.localhost:8080" });
+  localRequest.headers.set("x-forwarded-proto", "http");
+  const localResponse = await local(localRequest);
+  const overHttp = await localResponse.text();
+  const noHeader = await placesWith({}, null);
+  const noHeaderWithAcme = await placesWith({ tlsMode: "acme" }, null);
+  const oddHeader = await placesWith({}, "javascript");
+
+  assert.deepEqual(
+    placeLinks(overHttp).map(([, , href]) => href),
+    [
+      "http://app.localhost:8080/",
+      "http://agent.localhost:8080/",
+      "http://agent.localhost:8080/_obrador/",
+    ],
+  );
+  assert.equal(placeLinks(noHeader)[0]?.[2], "http://app.example.com/");
+  assert.equal(placeLinks(noHeaderWithAcme)[0]?.[2], "https://app.example.com/");
+  assert.equal(placeLinks(oddHeader)[0]?.[2], "http://app.example.com/");
+});
+
+test("host names in the bar are escaped", async () => {
+  const hostile = 'app.example.com"><script>alert(1)</script>';
+  const page = await placesWith({ appHost: hostile }, "https");
+
+  assert.equal(page.includes("<script>"), false);
+  assert.equal(page.includes(escapeHtml(hostile)), true);
 });

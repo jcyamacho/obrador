@@ -5,8 +5,12 @@ export type Visual = "active" | "healthy" | "failed" | "pending";
 
 export type Notice = { kind: "ok" | "error"; message: string };
 
+// One part of the installation, as a link in the bar at the top of every page.
+export type Place = { name: string; host: string; href: string; current: boolean };
+
 export type Shell = {
   title: string;
+  places: readonly Place[];
   deployMode: DeployMode;
   current: "releases" | "approvals" | "logs" | "variables" | "backups" | "pair";
   warnings: readonly string[];
@@ -61,6 +65,11 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 syst
 a { color: var(--accent); }
 header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 header.top strong { font-size: 17px; letter-spacing: .02em; }
+.places { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.places a { display: flex; flex-direction: column; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); text-decoration: none; line-height: 1.3; }
+.places .place-name { font-weight: 700; font-size: 13px; }
+.places .place-host { font: 12px ui-monospace, monospace; color: var(--muted); }
+.places a[aria-current="true"] { border: 2px solid var(--text); box-shadow: inset 0 -4px 0 var(--text); }
 nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav a { padding: 6px 12px; border-radius: 6px; color: var(--text); text-decoration: none; }
 nav a[aria-current="page"] { background: var(--text); color: var(--surface); font-weight: 600; }
@@ -181,6 +190,10 @@ export function page(shell: Shell, body: Html): Html {
     const count = key === "approvals" && shell.pendingCount > 0;
     return html`<a href="${href}" ${key === shell.current ? html`aria-current="page"` : ""}>${label}${count ? html`<span class="count">${shell.pendingCount}</span>` : ""}</a>`;
   });
+  const places = shell.places.map(
+    (place) =>
+      html`<a href="${place.href}" aria-current="${place.current ? "true" : "false"}"><span class="place-name">${place.name}</span><span class="place-host">${place.host}</span></a>`,
+  );
   const warnings = shell.warnings.map(
     (warning) => html`<p class="warning" role="alert">${WARNING_ICON}<span>${warning}</span></p>`,
   );
@@ -204,7 +217,8 @@ ${refresh}
 <style>${STYLES}</style>
 </head>
 <body>
-<header class="top"><strong>Obrador</strong><nav aria-label="Panel">${links}</nav><a href="/">Open agent</a></header>
+<nav class="places" aria-label="Parts of this installation">${places}</nav>
+<header class="top"><strong>Obrador</strong><nav aria-label="Panel">${links}</nav></header>
 <main>
 ${deployModeBlock(shell.deployMode)}
 ${warnings}

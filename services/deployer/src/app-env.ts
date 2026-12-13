@@ -17,6 +17,7 @@ export const RESERVED_NAMES: readonly string[] = [
   "AUTH_INTERNAL_URL",
   "APP_HOST",
   "AGENT_HOST",
+  "PREVIEW_HOST",
   "HOST",
   "NITRO_HOST",
 ];
@@ -35,7 +36,13 @@ export function validateVariable(name: string, value: string): string | null {
   return null;
 }
 
-export type SystemInput = { databaseUrl: string; appHost: string; agentHost: string };
+export type SystemInput = {
+  databaseUrl: string;
+  appHost: string;
+  agentHost: string;
+  // Present only when the installation has a preview host.
+  previewHost?: string | undefined;
+};
 
 export function systemVariables(kind: EnvKind, input: SystemInput): Variables {
   return {
@@ -44,6 +51,7 @@ export function systemVariables(kind: EnvKind, input: SystemInput): Variables {
     AUTH_INTERNAL_URL,
     APP_HOST: input.appHost,
     AGENT_HOST: input.agentHost,
+    ...(input.previewHost === undefined ? {} : { PREVIEW_HOST: input.previewHost }),
   };
 }
 

@@ -208,7 +208,9 @@ async function main(): Promise<void> {
   const panelServer = createServer(
     toNodeListener(
       createPanelHandler(deployer, {
+        appHost: config.appHost,
         agentHost: config.agentHost,
+        previewHost: config.previewHost,
         agentGate: config.agentGate,
         tlsMode: config.tlsMode,
         proxyToken: panelToken,
