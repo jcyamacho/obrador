@@ -184,6 +184,12 @@ the previous release during a deploy and the deployer all open the same file.
 - Production variables, the production database file, the auth database, the proxy, the auth
   server and the deployer are out of reach by design. If a task seems to need one of them, tell
   the user what is needed. Do not look for a way around it.
+- Keep the build version guard: the build id that `vite.config.ts` defines, the `/build-id`
+  route, `src/lib/build-version.ts`, the guard mounted in the root route, and the `fetch` and
+  the cross-site check registered in `src/start.ts`. After a deploy it makes a tab that still
+  runs the previous build load the new one, where it would otherwise fail on renamed files and
+  server functions. Do not remove it, and do not call server functions around it. After a
+  change to it or to the Vite configuration, run `bun run test:build`.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
   allowed, and no fixed HMR host or port is set.

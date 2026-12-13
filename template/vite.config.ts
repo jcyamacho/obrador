@@ -4,8 +4,13 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+// One id per `vite build`, compiled into the browser and the server code alike. An open tab
+// compares its id with the server's to notice a deploy. Development has no id.
+const buildId = `build-${crypto.randomUUID()}`;
+
+export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
+  define: command === "build" ? { __BUILD_ID__: JSON.stringify(buildId) } : {},
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -16,7 +21,12 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackStart(),
-    nitro({ preset: "bun", plugins: ["./src/startup.ts"] }),
+    nitro({
+      preset: "bun",
+      plugins: ["./src/startup.ts"],
+      // The build test writes to its own directory. Everything else uses `.output`.
+      output: { dir: process.env.BUILD_OUTPUT_DIR ?? ".output" },
+    }),
     viteReact(),
   ],
-});
+}));

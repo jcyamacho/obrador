@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Link, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { BuildVersionGuard } from "@/components/build-version-guard";
 import { buttonVariants } from "@/components/ui/button";
 import appCss from "../styles/app.css?url";
 
@@ -27,6 +28,7 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <BuildVersionGuard />
         <Scripts />
       </body>
     </html>
