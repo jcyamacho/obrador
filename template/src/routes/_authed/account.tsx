@@ -1,12 +1,11 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Lock } from "lucide-react";
+import type { ReactNode } from "react";
 import { DetailsForm } from "@/components/account/details-form";
 import { NameForm } from "@/components/account/name-form";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
 import type { ProfileDetailsInput } from "@/lib/account";
 import { getProfileDetails, updateProfileDetails } from "@/server/account";
 
@@ -28,56 +27,68 @@ function AccountPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Account</h1>
+    <div className="flex flex-col gap-10">
+      <header className="flex flex-col gap-1.5">
+        <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
         <p className="text-muted-foreground">Only you can see and change what is on this page.</p>
       </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Sign-in identity</CardTitle>
-          <CardDescription>Your name and email, as the sign-in service holds them.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+      <div className="flex flex-col divide-y divide-border">
+        <AccountSection
+          title="Sign-in"
+          description="The name people see, and the email you sign in with."
+        >
           <NameForm name={session.user.name} onSaved={() => router.invalidate()} />
           <div className="flex flex-col gap-2">
-            <Label htmlFor="account-email">Email</Label>
-            <Input id="account-email" value={session.user.email} readOnly disabled />
+            <span className="text-sm font-medium">Email</span>
+            <p className="flex items-center gap-2 rounded-md border border-dashed bg-muted px-3 py-2 text-sm">
+              <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
+              {session.user.email}
+            </p>
             <p className="text-sm text-muted-foreground">
-              The email cannot be changed here. Changing it needs a verification step that the
-              sign-in service of this installation does not offer.
+              This installation cannot verify a new address, so the email stays as it is.
             </p>
           </div>
-        </CardContent>
-      </Card>
+        </AccountSection>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>About you</CardTitle>
-          <CardDescription>Details this site keeps with your account.</CardDescription>
-        </CardHeader>
-        <CardContent>
+        <AccountSection title="About you" description="Details this site keeps with your account.">
           <DetailsForm details={details} onSubmit={handleDetails} />
-        </CardContent>
-      </Card>
+        </AccountSection>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Password</CardTitle>
-          <CardDescription>You choose a new one and come back here.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            to="/change-password"
-            search={{ redirect: "/account" }}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <KeyRound />
-            Change password
-          </Link>
-        </CardContent>
-      </Card>
+        <AccountSection title="Password" description="Choose a new one; you come back here after.">
+          <div>
+            <Link
+              to="/change-password"
+              search={{ redirect: "/account" }}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <KeyRound />
+              Change password
+            </Link>
+          </div>
+        </AccountSection>
+      </div>
     </div>
+  );
+}
+
+interface AccountSectionProps {
+  title: string;
+  description: string;
+  children: ReactNode;
+}
+
+/** A settings row: what the section is on the left, its controls on a card on the right. */
+function AccountSection({ title, description, children }: AccountSectionProps) {
+  return (
+    <section className="grid gap-4 py-8 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:gap-10">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Card>
+        <CardContent className="flex flex-col gap-6">{children}</CardContent>
+      </Card>
+    </section>
   );
 }

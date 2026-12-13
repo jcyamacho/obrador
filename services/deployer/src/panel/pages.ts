@@ -20,6 +20,11 @@ function releaseId(id: string): Html {
   return html`<code title="${id}">${shortId(id)}</code>`;
 }
 
+// The owner reads versions, not commit hashes: the image's own release has a name.
+function versionName(id: string): Html {
+  return id === "seed" ? html`Starting version` : html`Version ${releaseId(id)}`;
+}
+
 function releaseRow(release: ReleaseRecord): Html {
   const visual: Visual = release.status;
   const failure =
@@ -31,7 +36,7 @@ function releaseRow(release: ReleaseRecord): Html {
       ? postForm(
           "/_obrador/rollback",
           { release: release.id },
-          html`<button>Roll back to this</button>`,
+          html`<button>Go back to this version</button>`,
         )
       : "";
   const releaseLog =
@@ -41,19 +46,21 @@ function releaseRow(release: ReleaseRecord): Html {
 
   return html`<tr class="row-${visual}">
 <td>${stateBadge(visual)}</td>
-<td>${releaseId(release.id)}${failure}</td>
+<td>${versionName(release.id)}${failure}</td>
 <td>${formatTime(release.createdAt)}</td>
-<td>${release.migrations.length === 0 ? "none" : release.migrations.join(", ")}</td>
-<td>${release.port ?? "—"}</td>
-<td><a href="/_obrador/logs?kind=deploy&amp;release=${release.id}">Deploy log</a> ${releaseLog} ${rollback}</td>
+<td class="row-actions">${rollback}<a href="/_obrador/logs?kind=deploy&amp;release=${release.id}">Build log</a> ${releaseLog}</td>
 </tr>`;
 }
 
 // A filled disc with a check for a finished step, an open dashed ring for one still to do.
 const STEP_MARKS = {
   done: html`<svg class="step-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="var(--surface)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  pending: html`<svg class="step-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg>`,
 };
+
+// An open ring with the step's number, so the order reads without the titles.
+function pendingMark(position: number): Html {
+  return html`<svg class="step-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="12" y="16.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor">${String(position)}</text></svg>`;
+}
 
 export type OnboardingContext = {
   places: readonly Place[];
@@ -119,13 +126,20 @@ export function onboardingBlock(onboarding: Onboarding, context: OnboardingConte
   }
 
   const done = onboarding.steps.filter((step) => step.done).length;
-  const steps = onboarding.steps.map((step) => {
+  const next = onboarding.steps.findIndex((step) => !step.done);
+  const steps = onboarding.steps.map((step, index) => {
     const state = step.done ? "done" : "pending";
-    return html`<li class="step step-${state}">${STEP_MARKS[state]}<span class="step-title">${step.title}</span><div class="step-body">${stepBody(step, context)}</div></li>`;
+    const mark = step.done ? STEP_MARKS.done : pendingMark(index + 1);
+    const nextClass = index === next ? " step-next" : "";
+    return html`<li class="step step-${state}${nextClass}">${mark}<span class="step-title">${step.title}</span><div class="step-body">${stepBody(step, context)}</div></li>`;
   });
+  const meter = onboarding.steps.map(
+    (step) => html`<span class="${step.done ? "on" : ""}"></span>`,
+  );
 
   return html`<section class="start" aria-label="Getting started">
 <div class="start-head"><h2>Getting started</h2><span class="progress">${done} of ${onboarding.steps.length} done</span>${postForm("/_obrador/start/hide", {}, html`<button class="link">Hide</button>`)}</div>
+<div class="meter" aria-hidden="true">${meter}</div>
 <ol class="steps">${steps}</ol>
 </section>`;
 }
@@ -135,11 +149,11 @@ export function releasesPage(status: Status, start: Html | string = ""): Html {
   const active = status.active;
   const preview = status.preview.enabled ? status.preview.state : "off";
 
+  // The live version is the signed sheet: framed by crop marks and stamped OK.
   const hero =
     active === null
-      ? html`<section class="card hero none">${stateBadge("failed", "No release is serving")}<span>Visitors see the maintenance page.</span></section>`
-      : html`<section class="card hero">${stateBadge("active")}<span class="id" title="${active.id}">${shortId(active.id)}</span>
-<dl class="facts"><div><dt>Since</dt><dd>${formatTime(active.createdAt)}</dd></div><div><dt>Port</dt><dd>${active.port ?? "—"}</dd></div></dl></section>`;
+      ? html`<div class="sheet-frame"><section class="sheet none"><span class="stamp-big void">Off</span><div class="sheet-main"><p class="sheet-title">Your website is not serving</p><p class="sheet-sub">Visitors see the maintenance page. Go back to a version that worked from the list below.</p></div></section></div>`
+      : html`<div class="sheet-frame"><section class="sheet"><span class="stamp-big">Live</span><div class="sheet-main"><p class="sheet-title">${versionName(active.id)}</p><p class="sheet-sub">On your website since ${formatTime(active.createdAt)}</p></div></section></div>`;
 
   const running =
     status.running === null
@@ -157,12 +171,12 @@ export function releasesPage(status: Status, start: Html | string = ""): Html {
   const table =
     newestFirst.length === 0
       ? html`<p class="empty">No release yet.</p>`
-      : html`<table><thead><tr><th>State</th><th>Release</th><th>Deployed</th><th>Migrations</th><th>Port</th><th>Actions</th></tr></thead><tbody>${newestFirst.map(releaseRow)}</tbody></table>`;
+      : html`<table><thead><tr><th>State</th><th>Version</th><th>Published</th><th></th></tr></thead><tbody>${newestFirst.map(releaseRow)}</tbody></table>`;
 
-  return html`${start}<h1>Releases</h1>
+  return html`${start}<h1>On your website</h1>
 ${hero}${running}${pending}
-<dl class="facts"><div><dt>Deploy mode</dt><dd>${status.deployMode}</dd></div><div><dt>Last deploy</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div></dl>
-<h2>History</h2>
+<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div></dl>
+<h2>All versions</h2>
 ${table}`;
 }
 

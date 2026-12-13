@@ -1,55 +1,130 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { hasRole } from "@/lib/session";
+import { getInstallationLinks } from "@/server/admin";
 
 export const Route = createFileRoute("/")({
-  loader: () => getSession(),
+  loader: async () => {
+    const session = await getSession();
+    const isAdmin = session !== null && hasRole(session.user, "admin");
+    const links = isAdmin ? await getInstallationLinks() : null;
+    return { session, links };
+  },
   component: Home,
 });
 
+const STEPS = [
+  { title: "Ask the agent", body: "Describe the change in your own words, in the agent's chat." },
+  { title: "Look at it", body: "The preview shows the change as it is being made." },
+  { title: "Say “publish”", body: "Nothing reaches your website until you ask for it." },
+];
+
 function Home() {
-  const session = Route.useLoaderData();
+  const { session, links } = Route.useLoaderData();
   const user = session?.user;
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-6 px-6 py-16">
-      <p className="text-sm font-medium text-muted-foreground">Obrador</p>
-      <h1 className="text-4xl font-semibold tracking-tight text-balance">Your app is live.</h1>
-
-      {user ? (
-        <>
-          <p className="text-lg text-pretty text-muted-foreground">
-            Signed in as <span className="font-medium text-foreground">{user.name}</span>. Ask the
-            agent to turn this starting point into the app you need.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link to="/account" className={buttonVariants({ size: "lg" })}>
-              Your account
-            </Link>
-            {hasRole(user, "admin") && (
-              <Link to="/admin" className={buttonVariants({ variant: "outline", size: "lg" })}>
-                Admin
+    <div className="min-h-svh">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4 sm:px-6">
+          <span className="flex items-center gap-2.5 font-bold tracking-tight">
+            <BrandMark className="size-5.5" />
+            Obrador
+          </span>
+          <nav className="ml-auto flex items-center gap-2 text-sm">
+            {user ? (
+              <Link to="/account" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                {user.name}
               </Link>
+            ) : (
+              <>
+                <Link to="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  Sign in
+                </Link>
+                <Link to="/signup" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Create an account
+                </Link>
+              </>
             )}
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto flex max-w-5xl flex-col gap-14 px-4 py-14 sm:px-6 sm:py-20">
+        <section className="crop-marks p-3.5">
+          <div className="flex flex-col gap-8 bg-card px-6 py-10 shadow-sm sm:flex-row sm:items-center sm:px-10 sm:py-14">
+            <span className="inline-flex w-fit -rotate-4 items-center rounded-sm border-2 border-ok px-4 py-1.5 text-lg font-extrabold tracking-[0.16em] text-ok uppercase outline outline-1 outline-offset-2 outline-ok">
+              Live
+            </span>
+            <div className="flex flex-col gap-3">
+              <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+                Your website is up.
+              </h1>
+              <p className="max-w-xl text-lg text-pretty text-muted-foreground">
+                This page is the starting point. Tell the agent what your website is for, and it
+                turns this into it.
+              </p>
+              {links ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <a href={links.agentUrl} className={buttonVariants({ size: "lg" })}>
+                    Open the agent
+                    <ArrowRight />
+                  </a>
+                  {links.previewUrl && (
+                    <a
+                      href={links.previewUrl}
+                      className={buttonVariants({ variant: "outline", size: "lg" })}
+                    >
+                      Open the preview
+                    </a>
+                  )}
+                  <a
+                    href={links.panelUrl}
+                    className={buttonVariants({ variant: "outline", size: "lg" })}
+                  >
+                    Open the panel
+                  </a>
+                </div>
+              ) : (
+                !user && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Link to="/login" className={buttonVariants({ size: "lg" })}>
+                      Sign in to start
+                      <ArrowRight />
+                    </Link>
+                    <p className="text-sm text-muted-foreground">
+                      The owner of this website signs in to reach the agent.
+                    </p>
+                  </div>
+                )
+              )}
+            </div>
           </div>
-        </>
-      ) : (
-        <>
-          <p className="text-lg text-pretty text-muted-foreground">
-            This is the starting point. Sign in to see your account, or ask the agent to turn it
-            into the app you need.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link to="/login" className={buttonVariants({ size: "lg" })}>
-              Sign in
-            </Link>
-            <Link to="/signup" className={buttonVariants({ variant: "outline", size: "lg" })}>
-              Create an account
-            </Link>
-          </div>
-        </>
-      )}
-    </main>
+        </section>
+
+        <section className="flex flex-col gap-6">
+          <h2 className="text-lg font-semibold">How a change gets made</h2>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {STEPS.map((step, index) => (
+              <li key={step.title} className="flex gap-4 rounded-lg border bg-card p-5">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full border border-waiting text-sm font-bold text-waiting"
+                >
+                  {index + 1}
+                </span>
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-semibold">{step.title}</h3>
+                  <p className="text-sm text-muted-foreground">{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </main>
+    </div>
   );
 }

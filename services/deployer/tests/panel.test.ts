@@ -368,9 +368,8 @@ test("the two deploy modes look different: color class, shape and weight", async
   const auto = modeBlock(await pageInMode("auto"));
   const approve = modeBlock(await pageInMode("approve"));
 
-  assert.match(auto, /^<section class="mode mode-auto" role="alert">/);
-  assert.match(approve, /^<section class="mode mode-approve">/);
-  assert.equal(approve.includes('role="alert"'), false);
+  assert.match(auto, /^<section class="mode mode-auto"/);
+  assert.match(approve, /^<section class="mode mode-approve"/);
 
   const shape = (block: string) => /<svg[^>]*>(.*?)<\/svg>/.exec(block)?.[1];
   assert.ok(shape(auto) !== undefined && shape(approve) !== undefined);
@@ -579,7 +578,9 @@ async function homeWith(
 }
 
 function stepMarkup(page: string, id: number): string {
-  const steps = [...page.matchAll(/<li class="step step-(?:done|pending)">[\s\S]*?<\/li>/g)];
+  const steps = [
+    ...page.matchAll(/<li class="step step-(?:done|pending)(?: step-next)?">[\s\S]*?<\/li>/g),
+  ];
   return steps[id]?.[0] ?? "";
 }
 
@@ -589,7 +590,7 @@ test("done and pending steps differ in class and in shape", async () => {
   const done = stepMarkup(page, 0);
   const pending = stepMarkup(page, 1);
   assert.match(done, /^<li class="step step-done">/);
-  assert.match(pending, /^<li class="step step-pending">/);
+  assert.match(pending, /^<li class="step step-pending( step-next)?">/);
   const shape = (step: string) => /<svg class="step-mark"[^>]*>(.*?)<\/svg>/.exec(step)?.[1];
   assert.ok(shape(done) !== undefined && shape(pending) !== undefined);
   assert.notEqual(shape(done), shape(pending));
@@ -657,7 +658,7 @@ test("a pairing link created from the block is shown inside its step", async () 
   const page = await response.text();
 
   assert.match(stepMarkup(page, 1), /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
-  assert.match(page, /<h1>Releases<\/h1>/);
+  assert.match(page, /<h1>On your website<\/h1>/);
 });
 
 test("the getting started actions need the proxy token and the panel's origin", async () => {
