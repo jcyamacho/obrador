@@ -6,14 +6,14 @@ import { createGzip } from "node:zlib";
 import { isReleaseId } from "../release-id.ts";
 import { withDatabase } from "./sqlite.ts";
 
-export type BackedUpDatabase = "app_prod" | "auth";
+export type BackedUpDatabase = "app_prod" | "auth" | "media_prod";
 
 export type BackupName =
   | { kind: "pre-migration"; release: string }
   | { kind: "daily"; database: BackedUpDatabase; date: string };
 
 const PRE_MIGRATION = /^pre-([0-9a-z]+)\.db\.gz$/;
-const DAILY = /^daily\/(app_prod|auth)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.db\.gz$/;
+const DAILY = /^daily\/(app_prod|auth|media_prod)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.db\.gz$/;
 
 export function preMigrationBackupName(release: string): string {
   return `pre-${release}.db.gz`;
@@ -126,7 +126,7 @@ export async function runDailyBackups(options: DailyBackupOptions): Promise<stri
   const existing = await namesIn(join(options.backupsDir, "daily"), "daily/");
   const created: string[] = [];
 
-  for (const database of ["app_prod", "auth"] as const) {
+  for (const database of ["app_prod", "auth", "media_prod"] as const) {
     const name = dailyBackupName(database, today);
     const source = options.databases[database];
     if (existing.includes(name) || !existsSync(source)) continue;

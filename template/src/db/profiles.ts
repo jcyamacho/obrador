@@ -32,3 +32,29 @@ export async function saveProfileDetails(
 
   return updated.length > 0;
 }
+
+/**
+ * Sets or clears the user's avatar and returns the id it replaced, so that the caller can have
+ * the old image deleted. Returns undefined when the user has no profile row.
+ */
+export async function saveAvatar(
+  db: AppDatabase,
+  userId: string,
+  imageId: string | null,
+): Promise<{ previousImageId: string | null } | undefined> {
+  const [before] = await db
+    .select({ previousImageId: profiles.avatarImageId })
+    .from(profiles)
+    .where(eq(profiles.id, userId));
+
+  if (!before) {
+    return undefined;
+  }
+
+  await db
+    .update(profiles)
+    .set({ avatarImageId: imageId, updatedAt: new Date() })
+    .where(eq(profiles.id, userId));
+
+  return before;
+}

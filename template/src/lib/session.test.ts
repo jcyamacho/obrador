@@ -36,6 +36,7 @@ describe("parseSession", () => {
         role: "admin",
         mustChangePassword: true,
       },
+      avatarImageId: null,
     });
     expect(JSON.stringify(session)).not.toContain("secret-session-token");
   });

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Avatar } from "@/components/avatar";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -12,11 +13,12 @@ const activeNavLinkClass = "border-foreground font-semibold text-foreground";
 
 interface AppShellProps {
   user: SessionUser;
+  avatarImageId: string | null;
   children: ReactNode;
 }
 
 /** The frame of every signed-in page: navigation, the current user and sign-out. */
-export function AppShell({ user, children }: AppShellProps) {
+export function AppShell({ user, avatarImageId, children }: AppShellProps) {
   const isAdmin = hasRole(user, "admin");
 
   return (
@@ -46,6 +48,7 @@ export function AppShell({ user, children }: AppShellProps) {
             )}
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            <Avatar name={user.name} imageId={avatarImageId} size={28} />
             <span className="hidden text-sm font-medium sm:inline">{user.name}</span>
             <SignOutButton />
           </div>

@@ -9,6 +9,8 @@ const schema = z.object({
     .string()
     .regex(/^file:.+/, "must be a file: URL such as file:/data/db/dev/app.db"),
   AUTH_INTERNAL_URL: z.url(),
+  // The media service on this machine. The appliance runs it on this port.
+  MEDIA_INTERNAL_URL: z.url().default("http://127.0.0.1:4400"),
   APP_HOST: z.string().min(1),
   AGENT_HOST: z.string().min(1),
   // Set only when the installation has a preview.

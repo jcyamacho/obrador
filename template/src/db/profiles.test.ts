@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { profileDetailsSchema } from "../lib/account.ts";
 import { type AppDatabase, openDatabase } from "./client.ts";
 import { applyMigrations } from "./migrations.ts";
-import { findProfileDetails, saveProfileDetails } from "./profiles.ts";
+import { findProfileDetails, saveAvatar, saveProfileDetails } from "./profiles.ts";
 import { profiles } from "./schema.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "obrador-app-profiles-"));
@@ -68,5 +68,23 @@ describe("saveProfileDetails", () => {
 
   it("reports a user without a profile row", async () => {
     expect(await saveProfileDetails(db, "nobody", { bio: null, phone: null })).toBe(false);
+  });
+});
+
+describe("saveAvatar", () => {
+  it("sets the caller's avatar, reports the one it replaced and leaves other rows alone", async () => {
+    const first = await saveAvatar(db, "ada", "image-one-0000000000");
+    const second = await saveAvatar(db, "ada", "image-two-0000000000");
+    const cleared = await saveAvatar(db, "ada", null);
+
+    expect(first).toEqual({ previousImageId: null });
+    expect(second).toEqual({ previousImageId: "image-one-0000000000" });
+    expect(cleared).toEqual({ previousImageId: "image-two-0000000000" });
+    expect(await row("ada")).toMatchObject({ avatarImageId: null });
+    expect(await row("bo")).toMatchObject({ avatarImageId: null });
+  });
+
+  it("reports a user without a profile row", async () => {
+    expect(await saveAvatar(db, "nobody", "image-one-0000000000")).toBeUndefined();
   });
 });

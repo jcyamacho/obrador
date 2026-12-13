@@ -2,12 +2,13 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, Lock } from "lucide-react";
 import type { ReactNode } from "react";
+import { AvatarEditor } from "@/components/account/avatar-editor";
 import { DetailsForm } from "@/components/account/details-form";
 import { NameForm } from "@/components/account/name-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ProfileDetailsInput } from "@/lib/account";
-import { getProfileDetails, updateProfileDetails } from "@/server/account";
+import { getProfileDetails, updateAvatar, updateProfileDetails } from "@/server/account";
 
 export const Route = createFileRoute("/_authed/account")({
   loader: () => getProfileDetails(),
@@ -19,11 +20,19 @@ function AccountPage() {
   const { session } = Route.useRouteContext();
   const router = useRouter();
   const saveDetails = useServerFn(updateProfileDetails);
+  const saveAvatar = useServerFn(updateAvatar);
 
   // After a change the route loads again, so the page shows what the servers hold.
   async function handleDetails(input: ProfileDetailsInput) {
     await saveDetails({ data: input });
     await router.invalidate();
+  }
+
+  async function handleAvatar(imageId: string | null) {
+    const replaced = await saveAvatar({ data: { imageId } });
+    await router.invalidate();
+
+    return replaced;
   }
 
   return (
@@ -49,6 +58,14 @@ function AccountPage() {
               This installation cannot verify a new address, so the email stays as it is.
             </p>
           </div>
+        </AccountSection>
+
+        <AccountSection title="Photo" description="Shown next to your name across the site.">
+          <AvatarEditor
+            name={session.user.name}
+            imageId={session.avatarImageId}
+            onSave={handleAvatar}
+          />
         </AccountSection>
 
         <AccountSection title="About you" description="Details this site keeps with your account.">

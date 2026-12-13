@@ -149,7 +149,8 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
         pairing,
       });
       const refreshSeconds = status.running === null ? undefined : 5;
-      return render("releases", "Releases", releasesPage(status, start), {
+      const media = await operations.mediaUsage();
+      return render("releases", "Releases", releasesPage(status, start, media), {
         ...(notice === undefined ? {} : { notice }),
         ...(refreshSeconds === undefined ? {} : { refreshSeconds }),
       });

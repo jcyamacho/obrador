@@ -26,6 +26,7 @@ import {
   pendingMigrations,
   pendingTags,
 } from "../src/db/migrations.ts";
+import { readMediaUsage } from "../src/db/media.ts";
 import { createProdDatabase } from "../src/db/prod.ts";
 import { RestoreError, restoreDatabase } from "../src/db/restore.ts";
 import { ensureSecrets } from "../src/db/secrets.ts";
@@ -318,7 +319,7 @@ test("daily backups cover the databases that exist and never create a missing on
   const backupsDir = join(tempDir(), "backups");
   const options = {
     backupsDir,
-    databases: { app_prod: prod, auth: missingAuth },
+    databases: { app_prod: prod, auth: missingAuth, media_prod: databasePath("media.db") },
     now: new Date("2026-03-10T08:00:00Z"),
     keepDays: 7,
   };
@@ -331,7 +332,7 @@ test("daily backups cover the databases that exist and never create a missing on
   assert.equal(existsSync(missingAuth), false);
 
   const auth = await databaseWithNotes(["auth row"]);
-  const third = await runDailyBackups({ ...options, databases: { app_prod: prod, auth } });
+  const third = await runDailyBackups({ ...options, databases: { ...options.databases, auth } });
   assert.deepEqual(third, ["daily/auth-2026-03-10.db.gz"]);
   const copy = await unpackedBackup(join(backupsDir, "daily", "auth-2026-03-10.db.gz"));
   assert.deepEqual(values(copy, "SELECT body FROM notes"), ["auth row"]);
@@ -351,7 +352,11 @@ test("daily backups past seven days are deleted; other backups stay", async () =
 
   await runDailyBackups({
     backupsDir,
-    databases: { app_prod: prod, auth: databasePath("auth.db") },
+    databases: {
+      app_prod: prod,
+      auth: databasePath("auth.db"),
+      media_prod: databasePath("media.db"),
+    },
     now: new Date("2026-03-10T08:00:00Z"),
     keepDays: 7,
   });
@@ -523,4 +528,72 @@ test("the auth secret is generated once and kept across boots", async () => {
   assert.deepEqual(second, first);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, "utf8"))), ["authSecret"]);
   assert.equal(statSync(file).mode & 0o777, 0o600);
+});
+
+function mediaDatabase(rows: Array<[string, number, string | null]>): string {
+  const database = databasePath("media.db");
+  withDatabase(database, (connection) => {
+    connection.run(
+      "CREATE TABLE images (id text PRIMARY KEY, owner text, type text, width integer, height integer, bytes integer NOT NULL, created text, deleted text)",
+    );
+    for (const row of rows) {
+      connection.query("INSERT INTO images (id, bytes, deleted) VALUES (?, ?, ?)").run(...row);
+    }
+  });
+  return database;
+}
+
+test("the daily backup includes the production media database when it exists", async () => {
+  const prod = await databaseWithNotes(["row"]);
+  const media = mediaDatabase([["a", 100, null]]);
+  const backupsDir = join(tempDir(), "backups");
+  const options = {
+    backupsDir,
+    now: new Date("2026-03-10T08:00:00Z"),
+    keepDays: 7,
+  };
+  const missing = databasePath("missing.db");
+
+  const without = await runDailyBackups({
+    ...options,
+    databases: { app_prod: prod, auth: missing, media_prod: missing },
+  });
+  const withMedia = await runDailyBackups({
+    ...options,
+    databases: { app_prod: prod, auth: missing, media_prod: media },
+  });
+
+  assert.deepEqual(without, ["daily/app_prod-2026-03-10.db.gz"]);
+  assert.equal(existsSync(missing), false);
+  assert.deepEqual(withMedia, ["daily/media_prod-2026-03-10.db.gz"]);
+  const copy = await unpackedBackup(join(backupsDir, "daily", "media_prod-2026-03-10.db.gz"));
+  assert.deepEqual(values(copy, "SELECT bytes FROM images"), [100]);
+  assert.equal(isRestorable("daily/media_prod-2026-03-10.db.gz"), false);
+  assert.deepEqual(expiredDailyBackups(["daily/media_prod-2026-03-01.db.gz"], "2026-03-10", 7), [
+    "daily/media_prod-2026-03-01.db.gz",
+  ]);
+});
+
+test("media usage counts the images that are not deleted", () => {
+  const media = mediaDatabase([
+    ["a", 1000, null],
+    ["b", 2500, null],
+    ["c", 999999, "2026-03-01T00:00:00Z"],
+  ]);
+
+  assert.deepEqual(readMediaUsage(media), { images: 2, bytes: 3500 });
+  assert.deepEqual(readMediaUsage(mediaDatabase([])), { images: 0, bytes: 0 });
+});
+
+test("media usage is zero without a database and unknown when it cannot be read", () => {
+  const missing = databasePath("media.db");
+  const broken = databasePath("broken.db");
+  writeFileSync(broken, "this is not a database");
+  const otherSchema = databasePath("other.db");
+  withDatabase(otherSchema, (connection) => connection.run("CREATE TABLE t (id integer)"));
+
+  assert.deepEqual(readMediaUsage(missing), { images: 0, bytes: 0 });
+  assert.equal(existsSync(missing), false);
+  assert.equal(readMediaUsage(broken), null);
+  assert.equal(readMediaUsage(otherSchema), null);
 });

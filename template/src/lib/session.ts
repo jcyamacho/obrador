@@ -12,6 +12,8 @@ export interface SessionUser {
 
 export interface Session {
   user: SessionUser;
+  /** The user's photo in the media service. It comes from `profiles`, not from the auth server. */
+  avatarImageId: string | null;
 }
 
 const sessionResponseSchema = z
@@ -47,6 +49,7 @@ export function parseSession(body: unknown): Session | null {
       role: role ?? "user",
       mustChangePassword: mustChangePassword ?? false,
     },
+    avatarImageId: null,
   };
 }
 
@@ -71,7 +74,7 @@ export type AccessRedirect =
  * itself passes `allowInitialPassword`, or it would send the user to itself.
  */
 export function accessRedirect(
-  session: Session | null,
+  session: Pick<Session, "user"> | null,
   returnTo: string,
   options: { allowInitialPassword?: boolean } = {},
 ): AccessRedirect | null {

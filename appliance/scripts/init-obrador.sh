@@ -30,6 +30,11 @@ install -d -o agent -g agent -m 0755 /data/db/dev
 # a member of group `app`) both write the production database.
 install -d -o app -g app -m 2770 /data/db/prod
 
+# Uploaded images, one store for the website and one for the preview. Only the
+# media service (`obrador`) reads or writes them; everyone else goes through HTTP.
+install -d -o obrador -g obrador -m 0755 /data/media
+install -d -o obrador -g obrador -m 0700 /data/media/prod /data/media/dev
+
 # setgid, so the deployer socket is created with group `agent`.
 install -d -o obrador -g agent -m 2750 /run/obrador
 install -d -o obrador -g obrador -m 0755 /run/obrador/traefik /run/obrador/static

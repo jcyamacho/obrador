@@ -46,6 +46,7 @@ export type DynamicConfig = {
 const AUTH_URL = "http://127.0.0.1:4100";
 const T3CODE_URL = "http://127.0.0.1:4300";
 const PREVIEW_URL = "http://127.0.0.1:5173";
+const MEDIA_URL = "http://127.0.0.1:4400";
 const ADMIN_ONLY = ["noindex", "admin-only"];
 export const PROXY_TOKEN_HEADER = "X-Obrador-Proxy-Token";
 
@@ -66,6 +67,10 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     state.tlsMode === "acme" ? { entryPoints: ["websecure"], tls: { certResolver: "le" } } : {};
   const agentMiddlewares = state.agentGate === "pairing" ? {} : { middlewares: ADMIN_ONLY };
 
+  const mediaHosts = hasPreview
+    ? `(${hostRule(state.appHost)} || ${hostRule(state.previewHost as string)})`
+    : hostRule(state.appHost);
+
   const routers: Record<string, Router> = {
     "auth-verify": {
       rule: "PathPrefix(`/_auth/verify`)",
@@ -75,6 +80,14 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
       ...tls,
     },
     auth: { rule: "PathPrefix(`/_auth`)", priority: 900, service: "auth", ...tls },
+    // Uploads and images for the app and the preview. The media service authorizes each request
+    // itself, so this router has no admin check: images are public and any signed-in user uploads.
+    media: {
+      rule: `${mediaHosts} && PathPrefix(\`/_media\`)`,
+      priority: 850,
+      service: "media",
+      ...tls,
+    },
     panel: {
       rule: `${hostRule(state.agentHost)} && PathPrefix(\`/_obrador\`)`,
       priority: 800,
@@ -120,6 +133,7 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     auth: server(AUTH_URL),
     deployer: server(deployerUrl),
     t3code: server(T3CODE_URL),
+    media: server(MEDIA_URL),
     ...(hasPreview ? { preview: server(PREVIEW_URL) } : {}),
     maintenance: server(deployerUrl),
     ...(hasRelease

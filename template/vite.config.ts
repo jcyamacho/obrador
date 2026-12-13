@@ -3,6 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
+import { stableServiceProxy } from "./scripts/dev-proxy.ts";
 
 // One id per `vite build`, compiled into the browser and the server code alike. An open tab
 // compares its id with the server's to notice a deploy. Development has no id.
@@ -17,6 +18,7 @@ export default defineConfig(({ command }) => ({
     // The preview is served through a reverse proxy under another host name. `hmr` stays unset on
     // purpose: the HMR client then connects to the origin that served the page.
     allowedHosts: true,
+    proxy: stableServiceProxy(process.env.PREVIEW_HOST),
   },
   plugins: [
     tailwindcss(),

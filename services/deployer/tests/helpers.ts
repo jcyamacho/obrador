@@ -10,6 +10,7 @@ import type { DeployEvent, PipelineDeps } from "../src/pipeline/context.ts";
 import type { ChildEnv } from "../src/process/child-env.ts";
 import type { ReleaseProcesses } from "../src/process/releases.ts";
 import type { CommandResult, CommandSpec, ProcessRunner } from "../src/process/runner.ts";
+import type { MediaUsage } from "../src/db/media.ts";
 import type { Onboarding } from "../src/onboarding.ts";
 import { createMemoryStateStore, EMPTY_STATE, type State, type StateStore } from "../src/state.ts";
 
@@ -313,6 +314,7 @@ export type FakeOperationData = {
   devVariables?: Variables;
   userVariables?: AppEnv;
   onboarding?: Onboarding;
+  mediaUsage?: MediaUsage | null;
 };
 
 export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
@@ -361,6 +363,8 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     restoreBackup: (name, actor) => done("restoreBackup", [name, actor]),
     setDeployMode: (mode, actor) => done("setDeployMode", [mode, actor]),
     onboarding: async () => data.onboarding ?? { visible: false, steps: [] },
+    mediaUsage: async () =>
+      data.mediaUsage === undefined ? { images: 0, bytes: 0 } : data.mediaUsage,
     setOnboardingVisibility: (visibility, actor) =>
       done("setOnboardingVisibility", [visibility, actor]),
     confirmModelCredential: (actor) => done("confirmModelCredential", [actor]),

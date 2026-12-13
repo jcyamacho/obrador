@@ -1,5 +1,6 @@
 import { type AppEnv, RESERVED_NAMES, type Variables } from "../app-env.ts";
 import type { BackupInfo } from "../db/backup.ts";
+import type { MediaUsage } from "../db/media.ts";
 import type { EnvListing, LogKind, Status } from "../deployer.ts";
 import type { Diff } from "../git/mirror.ts";
 import { shortId } from "../release-id.ts";
@@ -144,7 +145,21 @@ export function onboardingBlock(onboarding: Onboarding, context: OnboardingConte
 </section>`;
 }
 
-export function releasesPage(status: Status, start: Html | string = ""): Html {
+function megabytes(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function mediaUsageLine(usage: MediaUsage | null): Html | string {
+  if (usage === null) return "";
+  const images = usage.images === 1 ? "1 image" : `${usage.images} images`;
+  return html`<div><dt>Images</dt><dd>${images}, ${megabytes(usage.bytes)}</dd></div>`;
+}
+
+export function releasesPage(
+  status: Status,
+  start: Html | string = "",
+  media: MediaUsage | null = null,
+): Html {
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
   const preview = status.preview.enabled ? status.preview.state : "off";
@@ -175,7 +190,7 @@ export function releasesPage(status: Status, start: Html | string = ""): Html {
 
   return html`${start}<h1>On your website</h1>
 ${hero}${running}${pending}
-<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div></dl>
+<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div>${mediaUsageLine(media)}</dl>
 <h2>All versions</h2>
 ${table}`;
 }
@@ -342,7 +357,7 @@ function backupRow(backup: BackupInfo): Html {
 <input type="hidden" name="name" value="${backup.name}">
 <label class="check"><input type="checkbox" name="confirm" value="yes" required> Replace production data with this backup</label>
 <button class="danger">Restore</button></form>`
-    : "Users and sessions: not restorable from here";
+    : "Not restorable from here";
   return html`<tr><td><code>${backup.name}</code></td><td>${formatTime(backup.modifiedAt)}</td><td>${size(backup.bytes)}</td><td>${restore}</td></tr>`;
 }
 
@@ -354,6 +369,7 @@ export function backupsPage(backups: readonly BackupInfo[]): Html {
 
   return html`<h1>Backups</h1>
 <p class="lead">A restore replaces the production database with the backup. Data written after the backup is lost. The release restarts.</p>
+<p class="lead">Backups hold the image records, not the image files. A deleted image can be recovered for 30 days.</p>
 ${table}`;
 }
 

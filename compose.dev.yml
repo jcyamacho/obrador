@@ -15,3 +15,4 @@ services:
       - ./services/auth/drizzle:/opt/obrador/services/auth/drizzle:ro
       - ./services/deployer/src:/opt/obrador/services/deployer/src:ro
       - ./services/deployer/cli:/opt/obrador/services/deployer/cli:ro
+      - ./services/media/src:/opt/obrador/services/media/src:ro

@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `avatar_image_id` text;

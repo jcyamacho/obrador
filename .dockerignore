@@ -7,6 +7,7 @@ docs
 services/deployer/tests
 railway
 **/node_modules
+services/*/src/**/*.test.ts
 **/.output
 **/.nitro
 **/.tanstack

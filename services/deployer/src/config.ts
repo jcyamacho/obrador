@@ -56,6 +56,8 @@ export type Paths = {
   prodDb: string;
   devDbDir: string;
   devDb: string;
+  mediaDir: string;
+  mediaProdDb: string;
   backups: string;
   dailyBackups: string;
   deployLogs: string;
@@ -125,6 +127,8 @@ export function resolvePaths(dataDir: string, runDir: string, seedRelease: strin
     prodDb: join(prodDbDir, "app.db"),
     devDbDir,
     devDb: join(devDbDir, "app.db"),
+    mediaDir: join(dataDir, "media"),
+    mediaProdDb: join(dataDir, "media", "prod", "media.db"),
     backups,
     dailyBackups: join(backups, "daily"),
     deployLogs: join(logs, "deploys"),

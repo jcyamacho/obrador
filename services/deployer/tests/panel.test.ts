@@ -688,3 +688,31 @@ test("the getting started actions need the proxy token and the panel's origin", 
     { name: "confirmModelCredential", args: ["admin@example.com"] },
   ]);
 });
+
+test("the home page shows the production image usage, and nothing when it is unknown", async () => {
+  const home = async (mediaUsage: { images: number; bytes: number } | null) => {
+    const handler = createPanelHandler(fakeOperations({ mediaUsage }), settings);
+    const response = await handler(request("/_obrador/"));
+    return response.text();
+  };
+
+  const used = await home({ images: 12, bytes: 5 * 1024 * 1024 });
+  const one = await home({ images: 1, bytes: 0 });
+  const empty = await home({ images: 0, bytes: 0 });
+  const unknown = await home(null);
+
+  assert.match(used, /<dt>Images<\/dt><dd>12 images, 5\.0 MB<\/dd>/);
+  assert.match(one, /<dd>1 image, 0\.0 MB<\/dd>/);
+  assert.match(empty, /<dd>0 images, 0\.0 MB<\/dd>/);
+  assert.equal(unknown.includes("<dt>Images</dt>"), false);
+  assert.match(unknown, /<dl class="facts">/);
+});
+
+test("the backups page says image files are not in backups", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+  const response = await handler(request("/_obrador/backups"));
+  const page = await response.text();
+
+  assert.match(page, /not the image files/);
+  assert.match(page, /recovered for 30 days/);
+});

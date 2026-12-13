@@ -16,7 +16,7 @@ function AdminLayout() {
   const { session } = Route.useRouteContext();
 
   return (
-    <AppShell user={session.user}>
+    <AppShell user={session.user} avatarImageId={session.avatarImageId}>
       <Outlet />
     </AppShell>
   );

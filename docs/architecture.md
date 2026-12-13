@@ -12,7 +12,7 @@ Inside the appliance there are two planes.
 
 | Plane | Processes | The agent can write to it |
 | --- | --- | --- |
-| Stable | Traefik, auth server, deployer | No |
+| Stable | Traefik, auth server, media service, deployer | No |
 | Mutable | T3 Code (the agent), live preview, app releases | Only the workspace and its own home |
 
 ## Processes
@@ -23,6 +23,7 @@ s6-overlay starts and supervises the fixed processes. The deployer starts and st
 | --- | --- | --- | --- |
 | Traefik | `obrador` | `0.0.0.0:8080`, the only public port | Nothing |
 | Auth server | `obrador` | `127.0.0.1:4100` | The auth database |
+| Media service | `obrador` | `127.0.0.1:4400` | `/data/media` |
 | Deployer | `obrador` | `127.0.0.1:4200` and `/run/obrador/deployer.sock` | `/data/releases`, `/data/state`, the Traefik dynamic config |
 | T3 Code | `agent` | `127.0.0.1:4300` | `/data/workspace`, `/data/agent` |
 | Live preview (`vite dev`) | `agent` | `127.0.0.1:5173` | `/data/workspace`, the development database |
@@ -117,6 +118,7 @@ The volume must be a local disk. SQLite's locking is not reliable on a network f
 ├── current -> releases/<id>
 ├── state/                release records, app variables, deploy lock
 ├── db/                   SQLite databases: auth, prod, dev
+├── media/                uploaded images: prod, dev
 ├── secrets/              the generated auth secret
 ├── env/                  rendered environment files for production and development
 ├── backups/              pre-migration and daily database copies

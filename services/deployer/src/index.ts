@@ -230,7 +230,7 @@ async function main(): Promise<void> {
     try {
       const created = await runDailyBackups({
         backupsDir: paths.backups,
-        databases: { app_prod: paths.prodDb, auth: paths.authDb },
+        databases: { app_prod: paths.prodDb, auth: paths.authDb, media_prod: paths.mediaProdDb },
         now: new Date(),
         keepDays: DAILY_BACKUP_DAYS,
       });

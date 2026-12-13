@@ -60,6 +60,7 @@ Read the skill before you start the work it covers:
 | add or change a route, a server function, a server route or route protection | `.agents/skills/tanstack-start/SKILL.md` |
 | change the database schema in any way | `.agents/skills/drizzle-migrations/SKILL.md` |
 | add a UI component or build UI from the existing ones | `.agents/skills/shadcn-components/SKILL.md` |
+| add an image that users upload, or an upload control, to any feature | `.agents/skills/images/SKILL.md` |
 
 ## Commands
 
@@ -152,6 +153,17 @@ the previous release during a deploy and the deployer all open the same file.
 - In app code, reach the database only through the `db` object that `src/db/index.ts`
   exports. It applies the connection settings that sharing the file requires.
 
+## Images
+
+- Images that users upload go to the appliance's media service under `/_media`, never to this
+  app. No server function or server route may receive a file, and no uploaded file may be
+  stored in the database or the repository.
+- A table stores only the id of an image. A server function that stores an id it received
+  must first confirm with the media service that the image belongs to the caller.
+- Pages show an image through the picture helper in `src/components/picture.tsx`.
+- The media service, its limits and its storage are out of reach, like the auth server. Read
+  the images skill before you add an image to a feature.
+
 ## Authentication
 
 - Better Auth runs as a separate service under `/_auth` on the same origin. Do not install or
@@ -200,4 +212,6 @@ the previous release during a deploy and the deployer all open the same file.
   change to it or to the Vite configuration, run `bun run test:build`.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
-  allowed, and no fixed HMR host or port is set.
+  allowed, and no fixed HMR host or port is set. Keep its proxy for `/_auth` and `/_media`
+  as it is too: it presents every request to those services as a request for the preview,
+  which is what keeps the live site's images and sign-in apart from the preview's.

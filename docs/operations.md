@@ -62,6 +62,12 @@ The agent has no command to restore.
 
 There is no panel action for the auth database. Stop the appliance, unpack the daily backup over `/data/db/auth/auth.db`, remove `auth.db-wal` and `auth.db-shm` if they exist, keep the file owned by `obrador` with mode 0600, and start the appliance again.
 
+## Images
+
+Uploaded images live in `/data/media/prod` (the website) and `/data/media/dev` (the preview), each with its own `media.db` index. Any signed-in user can upload, within a quota of 200 MB per user and 2 GB per admin; a file can be up to 20 MB. A deleted image stops being served at once and its files are removed after 30 days.
+
+The daily backup copies the production `media.db`, not the image files. To protect the images, copy `/data/media/prod` elsewhere or use your platform's volume backups.
+
 ## Rolling back
 
 `obrador rollback` from the agent, or the Releases page, points traffic at the previous release. Pass a release id to choose another one that is still on disk. A rollback does not undo migrations, which is why every migration must keep the previous release working.

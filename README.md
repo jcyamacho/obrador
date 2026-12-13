@@ -96,6 +96,10 @@ The starting website already has sign-up, sign-in, password recovery and an acco
 
 From there on the website is yours to shape: ask the agent for pages, forms, data and design, and it keeps all of this working.
 
+### Images
+
+Product photos, avatars and the like are uploaded through a media service that is part of Obrador, not of your website's code. Any signed-in user can upload JPEG, PNG, WebP, GIF or AVIF images up to 20 MB, within a quota (200 MB per user, 2 GB per admin). Each upload is cleaned of camera data such as location, and served in three sizes so pages stay fast on phones. A deleted image can be recovered for 30 days. Images uploaded in the preview stay separate from the live website's.
+
 ## Configuration
 
 Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The rest has a default or is generated at the first start.
@@ -137,6 +141,7 @@ One container with one volume. Inside, separate Unix users keep the agent away f
 | --- | --- |
 | Proxy | Traefik |
 | Sign-in | Better Auth, as its own service |
+| Images | The Obrador media service, with sharp for resizing |
 | Agent | T3 Code with Claude Code |
 | Publishing | The Obrador deployer, its `obrador` CLI and the panel |
 | Starting website | TanStack Start, Tailwind CSS v4, shadcn/ui |
@@ -153,6 +158,7 @@ Each part is an independent Bun package. Bun 1.4.5 runs the code, installs, type
 appliance/          the image: Dockerfile, s6 services, Traefik config, init scripts
 services/auth/      sign-in server
 services/deployer/  deployer, `obrador` CLI and panel
+services/media/     image upload and serving
 template/           starting website, copied into a new installation
 railway/            Railway notes and config
 docs/               architecture, security, operations, deployer contract
@@ -161,6 +167,7 @@ docs/               architecture, security, operations, deployer contract
 ```sh
 cd services/auth && bun install && bun run check
 cd services/deployer && bun install && bun run check
+cd services/media && bun install && bun run check
 cd template && bun install && bun run check && bun run build
 ```
 

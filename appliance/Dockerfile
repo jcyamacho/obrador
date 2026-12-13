@@ -15,8 +15,12 @@ RUN cd auth && bun install --frozen-lockfile --production
 COPY services/deployer/package.json services/deployer/bun.lock deployer/
 RUN cd deployer && bun install --frozen-lockfile --production
 
+COPY services/media/package.json services/media/bun.lock media/
+RUN cd media && bun install --frozen-lockfile --production
+
 COPY services/auth/ auth/
 COPY services/deployer/ deployer/
+COPY services/media/ media/
 
 
 # The seed release lets a new installation serve the app before any deploy.

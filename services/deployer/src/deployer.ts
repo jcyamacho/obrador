@@ -10,6 +10,7 @@ import {
   withVariable,
 } from "./app-env.ts";
 import { type BackupInfo, isRestorable, listBackups } from "./db/backup.ts";
+import { type MediaUsage, readMediaUsage } from "./db/media.ts";
 import { sidecarFiles } from "./db/sqlite.ts";
 import type { Diff } from "./git/mirror.ts";
 import { errorMessage, moduleLogger } from "./logging.ts";
@@ -86,6 +87,8 @@ export interface PanelOperations extends SocketOperations {
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
   onboarding(): Promise<Onboarding>;
+  // Images in the production media store, or null when the figure cannot be read.
+  mediaUsage(): Promise<MediaUsage | null>;
   setOnboardingVisibility(visibility: "hidden" | "shown", actor: string): Promise<Result>;
   confirmModelCredential(actor: string): Promise<Result>;
   // Only the panel can change the mode; there is no socket route for it.
@@ -370,6 +373,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     },
 
     backups: () => listBackups(paths.backups),
+    mediaUsage: async () => readMediaUsage(paths.mediaProdDb),
 
     async restoreBackup(name, actor) {
       const file = join(paths.backups, name);

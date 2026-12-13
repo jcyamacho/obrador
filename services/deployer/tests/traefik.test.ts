@@ -47,7 +47,15 @@ test("routers are ordered auth-verify, auth, panel, agent, preview, app", () => 
     .sort(([, a], [, b]) => b.priority - a.priority)
     .map(([name]) => name);
 
-  assert.deepEqual(byPriority, ["auth-verify", "auth", "panel", "agent", "preview", "app"]);
+  assert.deepEqual(byPriority, [
+    "auth-verify",
+    "auth",
+    "media",
+    "panel",
+    "agent",
+    "preview",
+    "app",
+  ]);
 });
 
 test("the verify endpoint is only reachable from the machine itself", () => {
@@ -171,4 +179,43 @@ test("the token appears once in the rendered file, in the panel middleware", () 
 
   assert.equal(text.split("panel-token-value").length - 1, 1);
   assert.match(text, /X-Obrador-Proxy-Token: panel-token-value/);
+});
+
+test("the media router serves the app and preview hosts without the admin check, in every mode", () => {
+  const both = "(Host(`app.example.com`) || Host(`preview.example.com`)) && PathPrefix(`/_media`)";
+  const modes: Array<[string, Partial<ProxyState>, string]> = [
+    ["session", {}, both],
+    ["pairing", { agentGate: "pairing" }, both],
+    ["acme", { tlsMode: "acme" }, both],
+    ["no preview", { previewHost: undefined }, "Host(`app.example.com`) && PathPrefix(`/_media`)"],
+    ["no release", { activePort: null }, both],
+  ];
+
+  for (const [mode, change, rule] of modes) {
+    const state = { ...base, ...change };
+    const { routers, services } = buildDynamicConfig(state).http;
+    const media = routers.media;
+
+    assert.equal(media?.rule, rule, mode);
+    assert.equal(media?.service, "media", mode);
+    assert.equal(media?.middlewares, undefined, mode);
+    assert.deepEqual(
+      services.media,
+      { loadBalancer: { servers: [{ url: "http://127.0.0.1:4400" }] } },
+      mode,
+    );
+
+    const priority = (name: string) => routers[name]?.priority ?? Number.NaN;
+    assert.ok(priority("media") < priority("auth"), mode);
+    assert.ok(priority("media") > priority("app"), mode);
+    if (state.previewHost !== undefined) assert.ok(priority("media") > priority("preview"), mode);
+
+    const expectedTls = state.tlsMode === "acme" ? { certResolver: "le" } : undefined;
+    assert.deepEqual(media?.tls, expectedTls, mode);
+    assert.deepEqual(
+      media?.entryPoints,
+      state.tlsMode === "acme" ? ["websecure"] : undefined,
+      mode,
+    );
+  }
 });

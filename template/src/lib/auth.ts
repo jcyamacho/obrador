@@ -36,17 +36,19 @@ async function lookUpSession(incoming: Headers): Promise<Session | null> {
 }
 
 // SQLite allows one writer at a time, and this runs on every session lookup. Reading first
-// keeps requests with an unchanged profile from taking the write lock at all.
-async function syncProfile(user: SessionUser): Promise<void> {
+// keeps requests with an unchanged profile from taking the write lock at all. The read also
+// brings the avatar, which every signed-in page shows in its header.
+async function syncProfile(user: SessionUser): Promise<string | null> {
   const profile = toProfile(user);
 
   const [stored] = await db
-    .select({ name: profiles.name, email: profiles.email })
+    .select({ name: profiles.name, email: profiles.email, avatar: profiles.avatarImageId })
     .from(profiles)
     .where(eq(profiles.id, profile.id));
+  const avatarImageId = stored?.avatar ?? null;
 
   if (stored?.name === profile.name && stored.email === profile.email) {
-    return;
+    return avatarImageId;
   }
 
   await db
@@ -56,6 +58,8 @@ async function syncProfile(user: SessionUser): Promise<void> {
       target: profiles.id,
       set: { name: profile.name, email: profile.email, updatedAt: new Date() },
     });
+
+  return avatarImageId;
 }
 
 /**
@@ -68,11 +72,13 @@ export const getSession = createServerFn({ method: "GET" }).handler(
     const incoming = getRequestHeaders();
     const session = await lookUpSession(incoming);
 
-    if (session) {
-      await syncProfile(session.user);
+    if (!session) {
+      return null;
     }
 
-    return session;
+    const avatarImageId = await syncProfile(session.user);
+
+    return { ...session, avatarImageId };
   },
 );
 

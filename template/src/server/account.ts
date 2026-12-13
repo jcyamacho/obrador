@@ -1,9 +1,15 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
+import { getRequestHeaders } from "@tanstack/react-start/server";
+import { z } from "zod";
 import { db } from "@/db";
-import { findProfileDetails, saveProfileDetails } from "@/db/profiles";
+import { findProfileDetails, saveAvatar, saveProfileDetails } from "@/db/profiles";
+import { env } from "@/env";
 import { requireSession } from "@/lib/auth";
 import { profileDetailsSchema } from "@/lib/account";
+import { imageIdSchema } from "@/lib/media";
+import { callerOwnsImage } from "@/lib/media-ownership";
+import { sessionLookupHeaders } from "@/lib/session";
 
 // The user id always comes from the session. The input never names a user, so one user cannot
 // read or change the profile of another.
@@ -28,4 +34,37 @@ export const updateProfileDetails = createServerFn({ method: "POST" })
     if (!saved) {
       throw notFound();
     }
+  });
+
+const avatarSchema = z.object({ imageId: imageIdSchema.nullable() });
+
+/**
+ * Sets the caller's avatar to an image they uploaded, or clears it with null. An id is only
+ * text until the media service confirms that the image is the caller's: without that check a
+ * user could point their profile at any image whose id they have seen.
+ */
+export const updateAvatar = createServerFn({ method: "POST" })
+  .validator(avatarSchema)
+  .handler(async ({ data }) => {
+    const { user } = await requireSession();
+
+    if (data.imageId) {
+      const owned = await callerOwnsImage({
+        imageId: data.imageId,
+        mediaUrl: env.MEDIA_INTERNAL_URL,
+        headers: sessionLookupHeaders(getRequestHeaders()),
+      });
+
+      if (!owned) {
+        throw new Error("That image is not one of your uploads.");
+      }
+    }
+
+    const saved = await saveAvatar(db, user.id, data.imageId);
+
+    if (!saved) {
+      throw notFound();
+    }
+
+    return saved;
   });

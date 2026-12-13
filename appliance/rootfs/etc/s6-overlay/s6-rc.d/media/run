@@ -1,0 +1,10 @@
+#!/command/with-contenv sh
+set -eu
+
+. /usr/local/lib/obrador/env.sh
+keep_env "$MEDIA_ENV"
+
+export HOME=/home/obrador USER=obrador MEDIA_DIR=/data/media
+cd /opt/obrador/services/media
+
+exec s6-setuidgid obrador bun src/index.ts
