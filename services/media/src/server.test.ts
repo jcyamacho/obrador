@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { MAX_FILE_BYTES, MAX_UPLOAD_BODY_BYTES } from "./limits.ts";
+import { DEFAULT_LIMITS, uploadBodyCap } from "./limits.ts";
+
+const MAX_FILE_BYTES = DEFAULT_LIMITS.maxFileBytes;
+const MAX_UPLOAD_BODY_BYTES = uploadBodyCap(MAX_FILE_BYTES);
 import { serveOptions } from "./server.ts";
 
 function options() {
@@ -10,7 +13,11 @@ function options() {
     handled.push(new URL(request.url).pathname);
     return new Response("handled");
   };
-  return { handled, errors, serve: serveOptions(4400, handle, (error) => errors.push(error)) };
+  return {
+    handled,
+    errors,
+    serve: serveOptions(4400, MAX_FILE_BYTES, handle, (error) => errors.push(error)),
+  };
 }
 
 function post(headers: Record<string, string>): Request {

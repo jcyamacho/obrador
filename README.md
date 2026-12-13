@@ -1,18 +1,18 @@
 # Obrador
 
-Your own website, changed by an AI agent when you ask for it. You run one container; you get a working website with sign-in, a chat with a coding agent that edits it, a live preview of every change, and a panel to publish or go back. No terminal, no CI, no hosting setup beyond the container.
+Your own website, changed by an AI agent when you ask for it. You run one container and get a working website with sign-in, a chat with a coding agent that edits the website, a live preview of every change, and a panel to publish changes or go back to an earlier version. You need no terminal, no CI pipeline and no hosting setup beyond the container.
 
 ![The starting website of a new installation](docs/images/app.png)
 
 ## How it works
 
 1. **Ask the agent.** Describe the change in your own words in the agent's chat: "add an opening hours section", "make the menu a page".
-2. **Look at it.** The preview shows the change while the agent makes it, with example data, before anything reaches your visitors.
-3. **Publish.** Tell the agent to publish, or approve it in the panel. The new version only replaces the old one after it starts and answers correctly.
+2. **Look at it.** While the agent works, the preview shows the change with example data. Your visitors do not see it yet.
+3. **Publish.** Tell the agent to publish, or approve the change in the panel. The new version replaces the old one only after it has started and answers correctly.
 
-If a published version misbehaves, one click in the panel puts the previous one back. Your data is backed up before every change to its structure and every day.
+If a published version has problems, one click in the panel puts the previous version back. Your data is backed up every day and before every change to its structure.
 
-The agent cannot touch the pieces that let you recover from its mistakes: the sign-in, the panel, the publishing machinery and your production data. A broken website never locks you out.
+The agent cannot change the parts that let you recover from its mistakes: the sign-in, the panel, the publishing system and your production data. A broken website never locks you out.
 
 ## Run it
 
@@ -29,9 +29,9 @@ docker run -d --name obrador -p 80:8080 -v obrador-data:/data --shm-size=1g \
   ghcr.io/jcyamacho/obrador:latest
 ```
 
-Then open `http://agent.localhost/`. Browsers resolve `*.localhost` to your own machine, so this works without DNS changes.
+Then open `http://agent.localhost/`. Browsers send every `*.localhost` address to your own machine, so this works without DNS changes.
 
-Everything lives in the `obrador-data` volume: your website's code, its versions, the databases and the backups. Keep that volume and you keep the installation.
+Everything is stored in the `obrador-data` volume: your website's code, its versions, the databases, the uploaded images and the backups. If you keep that volume, you keep the installation.
 
 <details>
 <summary>The same with Docker Compose</summary>
@@ -61,7 +61,7 @@ To run it on Railway, see [railway/README.md](railway/README.md).
 
 ### On your own domain
 
-Point `app`, `agent` and `preview` subdomains (or a wildcard, `*.example.com`) at the server, and set:
+Point the `app`, `agent` and `preview` subdomains (or a wildcard, `*.example.com`) at the server, and set:
 
 ```sh
 APP_HOST=example.com          # or app.example.com
@@ -70,19 +70,20 @@ PREVIEW_HOST=preview.example.com
 COOKIE_DOMAIN=example.com     # one sign-in for all three
 ```
 
-Behind a platform or proxy that handles HTTPS, that is all. To let Obrador get certificates itself, add `TLS_MODE=acme` and `ACME_EMAIL`, and publish ports 80 and 443 to the container's 8080 and 8443.
+If a platform or proxy in front of Obrador handles HTTPS, you need nothing else. To let Obrador get HTTPS certificates itself, add `TLS_MODE=acme` and `ACME_EMAIL`, and map the server's ports 80 and 443 to the container's ports 8080 and 8443.
 
 ## First setup
 
-Sign in on the agent's address with the admin email and password, and choose your own password. You land on the panel, whose getting-started guide walks you through the rest: link your browser to the agent, check the model credential, and choose whether changes publish at once or wait for your approval.
+Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: link your browser to the agent, check the model credential, and choose whether changes publish at once or wait for your approval.
 
 ![The panel with its getting-started guide](docs/images/panel.png)
 
-The panel is where you look after the website:
+You manage the website in the panel:
 
-- **Releases**: what is live now, every earlier version, and "go back to this version".
-- **Approvals**: when publishing needs your approval, the agent's changes wait here with what they change.
-- **Variables**: keys your website needs, such as a payments key, with one value for the live site and one for the preview. The agent never sees the live values.
+- **Releases**: the version that is live now, every earlier version, and "go back to this version".
+- **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
+- **Logs**: the build log of each publish and the output of each version.
+- **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values.
 - **Backups**: restore the data from before a change or from any of the last seven days.
 - **Link this browser**: pair another browser or device with the agent.
 
@@ -90,19 +91,21 @@ The menu on the Obrador logo takes you to the website, the agent and the preview
 
 ## Your website's users
 
-The starting website already has sign-up, sign-in, password recovery and an account page for each user. As admin, you see everyone who signed up, make other people admins, and close sign-up when you want to.
+The starting website already has sign-up, sign-in, password recovery and an account page for each user. As admin, you see everyone who signed up, can make other people admins, and can close sign-up.
 
 ![The admin page of the starting website](docs/images/admin.png)
 
-From there on the website is yours to shape: ask the agent for pages, forms, data and design, and it keeps all of this working.
+After that, you decide what the website becomes: ask the agent for pages, forms, data and design, and it keeps these features working.
 
 ### Images
 
-Product photos, avatars and the like are uploaded through a media service that is part of Obrador, not of your website's code. Any signed-in user can upload JPEG, PNG, WebP, GIF or AVIF images up to 20 MB, within a quota (200 MB per user, 2 GB per admin). Each upload is cleaned of camera data such as location, and served in three sizes so pages stay fast on phones. A deleted image can be recovered for 30 days. Images uploaded in the preview stay separate from the live website's.
+Product photos, avatars and other images are uploaded through a media service that is part of Obrador, not of your website's code. Any signed-in user can upload JPEG, PNG, WebP, GIF or AVIF images. By default, each file can be up to 20 MB, and each user can store 200 MB of images (2 GB for an admin). You can change these limits with the `MEDIA_` settings in [Configuration](#configuration).
+
+The media service removes camera data, such as the location, from each upload. It also stores three resized copies of each image, up to 320, 800 and 1600 pixels wide, so pages load quickly on phones. A deleted image disappears from the website at once, and its files are removed 30 days later. Images uploaded in the preview are kept apart from the live website's images.
 
 ## Configuration
 
-Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The rest has a default or is generated at the first start.
+Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Every other value has a default or is generated at the first start.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -112,15 +115,17 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | First admin; the password must be changed at the first sign-in |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Sign in from the agent | The agent's model credential |
 | `COOKIE_DOMAIN` | One sign-in per address | Parent domain for a single sign-in across addresses |
-| `DEPLOY_MODE` | `auto` | Starting publishing mode: `auto` or `approve`. Change it later in the panel. |
+| `DEPLOY_MODE` | `auto` | Starting publishing mode: `auto` or `approve`. You can change it later in the panel. |
 | `SMTP_URL`, `MAIL_FROM` | No email | Email verification and password recovery for your users |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Off | Sign in with GitHub |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Off | Sign in with Google |
 | `GIT_REMOTE_URL`, `GIT_REMOTE_TOKEN` | No copy | Pushes every published version to a Git repository you own |
 | `TLS_MODE`, `ACME_EMAIL` | `off` | `acme` makes Obrador request HTTPS certificates itself |
-| `AGENT_GATE` | `session` | `pairing` drops the admin sign-in in front of the agent so its native apps can connect |
+| `AGENT_GATE` | `session` | `pairing` removes the admin sign-in in front of the agent so that its native apps can connect |
 | `RELEASES_KEEP` | `5` | Versions kept for going back |
 | `DEPLOY_HEALTH_TIMEOUT` | `60` | Seconds a new version has to start answering |
+| `MEDIA_MAX_FILE_MB` | `20` | Largest image file a user can upload, in MB (at most 1024) |
+| `MEDIA_USER_QUOTA_MB`, `MEDIA_ADMIN_QUOTA_MB` | `200`, `2048` | Image storage per user and per admin, in MB |
 | `AUTH_SECRET` | Generated | Signs sessions |
 | `PORT` | `8080` | Port the container listens on |
 
@@ -135,7 +140,7 @@ Updating the image updates Obrador itself. Your website, its versions and its da
 
 ## Under the hood
 
-One container with one volume. Inside, separate Unix users keep the agent away from what it must not touch.
+One container with one volume. Inside it, separate Unix users keep the agent away from the parts it must not change.
 
 | Part | Built with |
 | --- | --- |
@@ -145,14 +150,14 @@ One container with one volume. Inside, separate Unix users keep the agent away f
 | Agent | T3 Code with Claude Code |
 | Publishing | The Obrador deployer, its `obrador` CLI and the panel |
 | Starting website | TanStack Start, Tailwind CSS v4, shadcn/ui |
-| Data | SQLite with Drizzle: separate files for the live site, the preview and sign-in |
+| Data | SQLite with Drizzle: separate files for the live website, the preview and sign-in |
 | Runtime | Bun |
 
-More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md) and the [deployer contract](docs/deployer-contract.md) the website must keep.
+More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md) and the [deployer contract](docs/deployer-contract.md) that the website must keep.
 
 ## Contributing
 
-Each part is an independent Bun package. Bun 1.4.5 runs the code, installs, type checks, formats and tests; Biome lints.
+Each part is an independent Bun package. Bun 1.4.5 runs the code and installs, type checks, formats and tests each package. Biome lints it.
 
 ```text
 appliance/          the image: Dockerfile, s6 services, Traefik config, init scripts
@@ -171,11 +176,11 @@ cd services/media && bun install && bun run check
 cd template && bun install && bun run check && bun run build
 ```
 
-To run the stack from source, put `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the model credential in a `.env` file next to `compose.yml`, then:
+To run the stack from source, put `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the model credential in a `.env` file next to `compose.yml`, then run:
 
 ```sh
 docker compose up --build                                  # build the image from source
 docker compose -f compose.yml -f compose.dev.yml up --build  # also mount the service sources
 ```
 
-The image is published to `ghcr.io/jcyamacho/obrador` by [GitHub Actions](.github/workflows/image.yml) on every push to `main` and every `vX.Y.Z` tag.
+[GitHub Actions](.github/workflows/image.yml) publishes the image to `ghcr.io/jcyamacho/obrador` on every push to `main` and every `vX.Y.Z` tag.

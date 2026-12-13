@@ -18,21 +18,16 @@ The appliance has no Node.js, npm or pnpm: use the Bun commands below and nothin
    tell the user the change is ready to review in the preview. Never publish on your own. Run
    `obrador deploy` only when the user asks you to publish. A deploy publishes the last commit
    of `main` and refuses a working tree with uncommitted changes.
-2. Change the database schema only in `src/db/schema.ts`, then run `bun run db:generate` and
-   commit the files it writes. Never edit, rename or delete a file in `drizzle/` by hand.
-3. Write every migration so that the code of the previous release still works after it runs.
-   The migration is applied before the new code starts, and a rollback goes back to the old
-   code without undoing the migration. Add first and remove later: a destructive change takes
-   two deploys. This holds for the table rebuilds that SQLite needs too.
-4. Keep the contract with the deployer:
+2. Change the database schema only by following the `drizzle-migrations` skill. A deploy
+   migrates the production database while the previous release still serves it, and a
+   rollback does not undo a migration, so a change in the wrong order breaks the live site.
+3. Keep the contract with the deployer:
    - `GET /healthz` answers 200 only when the server and the database respond, else 503.
    - The `build`, `start` and `check` scripts keep their names and meaning. `build` writes
      `.output/`, and `start` runs `.output/server/index.mjs` with Bun.
    - The server listens on the port in `PORT` and the address in `HOST`.
-5. Add UI components with the shadcn CLI (`bun --bun shadcn add <name>`). Do not write or paste
-   their code yourself.
-6. When `obrador deploy` fails, read `obrador logs` and fix the cause before you deploy again.
-   Do not retry without a change.
+4. When `obrador deploy` fails, read its log with `obrador logs --deploy` and fix the cause
+   before you deploy again. Do not retry without a change.
 
 ## Review before publishing
 
@@ -42,25 +37,14 @@ The user reviews every change in the preview and decides when it goes to product
   edits there as you make them, before any commit.
 - Inside the appliance the preview answers at `http://localhost:5173`. Open that address in the
   built-in browser to show a change to the user and to check it yourself.
-- That address skips the proxy, so nothing answers under `/_auth` there: public pages work, but
-  sign-in, sign-up and pages that need a session do not. To review those, the user opens the
-  installation's preview host in their own browser.
-- After a schema change, run `bun run db:migrate` so the preview's database has it.
+- That address skips the appliance's proxy. The dev server forwards `/_auth` and `/_media` to
+  the services itself, as requests for the preview, so sign-in, pages that need a session and
+  image uploads work there too. The user can also open the installation's preview host in
+  their own browser.
 - `obrador status` says whether the preview is on. When it is off, tell the user that the
   change cannot be seen before it is published, and ask whether to publish.
 - When the user asks to publish, run `obrador deploy` and report the result. One request
   publishes once: later changes wait for a new request.
-
-## Skills
-
-Read the skill before you start the work it covers:
-
-| Before you | Read |
-| --- | --- |
-| add or change a route, a server function, a server route or route protection | `.agents/skills/tanstack-start/SKILL.md` |
-| change the database schema in any way | `.agents/skills/drizzle-migrations/SKILL.md` |
-| add a UI component or build UI from the existing ones | `.agents/skills/shadcn-components/SKILL.md` |
-| add an image that users upload, or an upload control, to any feature | `.agents/skills/images/SKILL.md` |
 
 ## Commands
 
@@ -88,28 +72,30 @@ script, call the type checker and the formatter as `bun check --no-script` and
 | Command | Effect |
 | --- | --- |
 | `obrador deploy` | Publishes the current commit of `main`. |
-| `obrador status` | Active release, state of the last deploy, preview. |
-| `obrador logs [--release <sha>]` | Logs of the build, the release or the preview. |
-| `obrador rollback [<sha>]` | Goes back to an earlier release. It changes the code, not the data. |
+| `obrador status` | Shows the active release, the state of the last deploy and the preview. |
+| `obrador logs [--deploy] [--preview] [--release <sha>]` | Prints the active release's log, the last deploy's log with `--deploy`, or the preview server's log with `--preview`. |
+| `obrador rollback [<sha>]` | Goes back to the previous release, or to the given one. It changes the code, not the data. |
 | `obrador preview restart` | Restarts the preview server. |
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and loads the seed. |
-| `obrador env list` | Names of the app's variables, without production values. |
+| `obrador env list` | Lists the names of the app's variables, with values for development only. |
 
 ## Where things go
 
 - `src/routes/`: file-based routes. Routes under `_authed/` need a session, routes under
   `_admin/` need the admin role, and the rest are public. `src/routeTree.gen.ts` is generated
   and not committed. Never edit it.
-- `src/server/`: server functions, one file per feature. All database access happens here or in
-  server routes, never in components or route loaders.
+- `src/server/`: server functions, one file per feature. All database access and every read of
+  `env` happens here or in server routes, never in components or route loaders: a component or
+  loader that imports the database breaks the browser build.
 - `src/db/<table>.ts`: the queries on one table, as functions that take the database and the
   id of the user they act for. Server functions call them, and tests run them against a
   temporary file.
 - `src/lib/`: code shared by the browser and the server. Put the Zod input schemas and the pure
   logic of a feature in a file here that imports neither the database nor `src/env.ts`, so that
   forms and tests can import it.
-- `src/db/` also holds the schema, the connection, the migration runner and the seed. The deploy loads `src/env.ts` on
-  its own before the build, so that file imports nothing from the rest of the app.
+- `src/db/` also holds the schema, the connection, the migration runner and the seed.
+- `src/env.ts`: the environment variables. The deploy loads this file on its own before the
+  build, so it must import only `zod` and nothing from the rest of the app.
 - `src/components/ui/`: generated by shadcn and skipped by the linter and the formatter. Your
   own components go in `src/components/`.
 - `src/styles/app.css`: the Tailwind theme. There is no `tailwind.config`.
@@ -137,11 +123,7 @@ secret.
 The database is a single SQLite file, and `DATABASE_URL` is a `file:` URL. The running release,
 the previous release during a deploy and the deployer all open the same file.
 
-- SQLite has no boolean, date or UUID types and almost no `ALTER TABLE`. Use the column forms
-  and the migration rules in the migrations skill. Postgres syntax does not work.
-- Adding a table, an index, a nullable column or a column with a constant default is a change
-  in place. Changing an existing column makes drizzle-kit rebuild the whole table, and removing
-  or renaming a column breaks the previous release. Read the skill before any of these.
+- SQLite and Postgres differ: Postgres types, functions and syntax do not work here.
 - The driver is `bun:sqlite`, which is synchronous: a statement blocks the whole server while
   it runs. Keep queries small and indexed. Only one process writes at a time, and a writer that
   waits more than five seconds fails, so keep a write transaction to a few statements.
@@ -153,18 +135,12 @@ the previous release during a deploy and the deployer all open the same file.
 - In app code, reach the database only through the `db` object that `src/db/index.ts`
   exports. It applies the connection settings that sharing the file requires.
 
-## Images
+## Files that users upload
 
-- Images that users upload go to the appliance's media service under `/_media`, never to this
-  app. No server function or server route may receive a file, and no uploaded file may be
-  stored in the database or the repository.
-- A table stores only the id of an image. A server function that stores an id it received
-  must first confirm with the media service that the caller may use the image, unless the row
-  already stores that same id. A user may use their own uploads, and an admin may use any
-  image, so the admins of a site can share one pool of images.
-- Pages show an image through the picture helper in `src/components/picture.tsx`.
-- The media service, its limits and its storage are out of reach, like the auth server. Read
-  the images skill before you add an image to a feature.
+Server functions and server routes must not receive a file, and a file that a user uploads must
+not be stored in the database, in `public/` or anywhere in the repository. Images go to the
+appliance's media service, as the `images` skill describes. Files in the repository are only
+for images that are part of the design.
 
 ## Authentication
 
@@ -176,7 +152,7 @@ the previous release during a deploy and the deployer all open the same file.
   call the auth server's API under `/_auth/api` through the auth client.
 - The pages the auth server itself serves under `/_auth/` (its own login, change password and
   recovery pages) are the administrator's fallback for when the app is broken. You cannot
-  change them, and no link in the app may lead a user to them.
+  change them. Do not link to them from the app.
 - A user who still has an initial password is sent to `/change-password` by every other
   signed-in page. That page lies outside `_authed/` for this reason. Keep that redirect.
 - In the browser, sign-in, sign-up, sign-out and user administration go through the client
@@ -187,7 +163,7 @@ the previous release during a deploy and the deployer all open the same file.
   `requireRole()` itself and filter its queries by the user it gets back. A route guard only
   decides what the browser shows, and anyone can call a server function directly.
 - A server function never takes a user id from its input. The id comes from the session, and
-  the input schema lists only the fields a user may set, so a request cannot reach another
+  the input schema lists only the fields a user can set, so a request cannot reach another
   user's row or a column that is not meant to be edited.
 - The account page at `/account` is the worked example of data that belongs to one user. Read
   its route, `src/server/account.ts`, `src/lib/account.ts` and `src/db/profiles.ts` before
@@ -204,13 +180,14 @@ the previous release during a deploy and the deployer all open the same file.
   rule is yours to keep: never run `drizzle-kit push`, and never run `CREATE`, `ALTER` or
   `DROP` from app code.
 - Production variables, the production database file, the auth database, the proxy, the auth
-  server and the deployer are out of reach by design. If a task seems to need one of them, tell
+  server, the media service and the deployer are out of reach by design. If a task seems to need one of them, tell
   the user what is needed. Do not look for a way around it.
 - Keep the build version guard: the build id that `vite.config.ts` defines, the `/build-id`
-  route, `src/lib/build-version.ts`, the guard mounted in the root route, and the `fetch` and
-  the cross-site check registered in `src/start.ts`. After a deploy it makes a tab that still
-  runs the previous build load the new one, where it would otherwise fail on renamed files and
-  server functions. Do not remove it, and do not call server functions around it. After a
+  route, `src/lib/build-version.ts`, the `BuildVersionGuard` component from
+  `src/components/build-version-guard.tsx` that the root route mounts, and the `fetch` and the
+  cross-site check registered in `src/start.ts`. After a deploy, the guard makes a tab that
+  still runs the previous build load the new one. Without it, that tab would fail on renamed
+  files and server functions. Do not remove it, and do not call server functions around it. After a
   change to it or to the Vite configuration, run `bun run test:build`.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is

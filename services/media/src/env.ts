@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+import { DEFAULT_LIMITS, type Limits, MB } from "./limits.ts";
 
 const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 
@@ -11,6 +12,19 @@ const host = z
   .toLowerCase()
   .transform((value) => value.replace(/:\d{1,5}$/, ""))
   .refine((value) => HOST_PATTERN.test(value), "must be a host name such as app.example.com");
+
+// Bun holds a whole upload in memory while it is read, so the file limit has a ceiling.
+const MAX_FILE_MB_CEILING = 1024;
+
+function megabytes(max: number, fallbackBytes: number) {
+  const message = `must be a whole number of megabytes from 1 to ${max}`;
+  return z.coerce
+    .number(message)
+    .int(message)
+    .min(1, message)
+    .max(max, message)
+    .default(fallbackBytes / MB);
+}
 
 const schema = z
   .object({
@@ -26,6 +40,9 @@ const schema = z
       .min(1, "must be a port number")
       .max(65535, "must be a port number")
       .default(4400),
+    MEDIA_MAX_FILE_MB: megabytes(MAX_FILE_MB_CEILING, DEFAULT_LIMITS.maxFileBytes),
+    MEDIA_USER_QUOTA_MB: megabytes(Number.MAX_SAFE_INTEGER / MB, DEFAULT_LIMITS.userQuotaBytes),
+    MEDIA_ADMIN_QUOTA_MB: megabytes(Number.MAX_SAFE_INTEGER / MB, DEFAULT_LIMITS.adminQuotaBytes),
   })
   .refine((value) => value.PREVIEW_HOST !== value.APP_HOST, {
     path: ["PREVIEW_HOST"],
@@ -37,6 +54,7 @@ export type Env = {
   previewHost: string | undefined;
   mediaDir: string;
   port: number;
+  limits: Limits;
 };
 
 export class EnvError extends Error {}
@@ -68,5 +86,10 @@ export function parseEnv(source: EnvSource): Env {
     previewHost: value.PREVIEW_HOST,
     mediaDir: value.MEDIA_DIR,
     port: value.MEDIA_PORT,
+    limits: {
+      maxFileBytes: value.MEDIA_MAX_FILE_MB * MB,
+      userQuotaBytes: value.MEDIA_USER_QUOTA_MB * MB,
+      adminQuotaBytes: value.MEDIA_ADMIN_QUOTA_MB * MB,
+    },
   };
 }

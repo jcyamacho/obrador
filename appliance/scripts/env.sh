@@ -8,7 +8,7 @@ AUTH_ENV="PATH TZ APP_HOST AGENT_HOST PREVIEW_HOST COOKIE_DOMAIN ADMIN_EMAIL ADM
 
 AGENT_ENV="PATH TZ ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN"
 
-MEDIA_ENV="PATH TZ APP_HOST PREVIEW_HOST"
+MEDIA_ENV="PATH TZ APP_HOST PREVIEW_HOST MEDIA_MAX_FILE_MB MEDIA_USER_QUOTA_MB MEDIA_ADMIN_QUOTA_MB"
 
 # Unsets every exported variable whose name is not in the arguments. Unsetting
 # in the shell, instead of passing NAME=value to env(1), keeps the values out of

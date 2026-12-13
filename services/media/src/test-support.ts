@@ -7,6 +7,7 @@ import type { SessionUser } from "./session.ts";
 import { openStore } from "./stores.ts";
 import { createRouter } from "./router.ts";
 import { newImageId } from "./ids.ts";
+import { DEFAULT_LIMITS, type Limits } from "./limits.ts";
 
 export const APP_HOST = "app.example.com";
 export const PREVIEW_HOST = "preview.example.com";
@@ -56,7 +57,10 @@ export const NEWBIE: TestUser = {
 const USERS = [ALICE, BOB, ADMIN, NEWBIE];
 
 /** For tests: both stores in a temporary media directory and a router over them. */
-export async function openTestMedia(now: () => Date = () => new Date()) {
+export async function openTestMedia(
+  now: () => Date = () => new Date(),
+  limits: Limits = DEFAULT_LIMITS,
+) {
   const mediaDir = await mkdtemp(join(tmpdir(), "obrador-media-"));
   const prod = await openStore(mediaDir, "prod");
   const dev = await openStore(mediaDir, "dev");
@@ -73,6 +77,7 @@ export async function openTestMedia(now: () => Date = () => new Date()) {
         ? null
         : { id: user.id, isAdmin: user.isAdmin, mustChangePassword: user.mustChangePassword };
     },
+    limits,
     now,
     newId: newImageId,
   });

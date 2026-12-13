@@ -1,15 +1,15 @@
 # Operations
 
-Day-to-day tasks for whoever runs an Obrador installation. Most of them happen in the panel at `https://<AGENT_HOST>/_obrador/`, which requires an admin sign-in.
+Day-to-day tasks for the person who runs an Obrador installation. Most of them happen in the panel at `https://<AGENT_HOST>/_obrador/`, which requires an admin sign-in.
 
 ## The panel
 
 | Page | What it does |
 | --- | --- |
-| Releases | Lists releases with their state, marks the active one, rolls back, restarts the active release |
+| Releases | Lists releases with their state, marks the active one and rolls back. Also shows how many images the website stores and their total size. |
 | Logs | Build log of each deploy and output of each release |
 | Approvals | In `approve` mode: shows the diff of each requested deploy and approves or rejects it |
-| Variables | App variables for production and development. Production values are write-only. |
+| Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
 | Backups | Lists database backups and restores one |
 | Link this browser | Creates a one-time T3 Code pairing link for the current browser |
 
@@ -17,60 +17,74 @@ Day-to-day tasks for whoever runs an Obrador installation. Most of them happen i
 
 1. The init step creates the directories, generates the auth secret in `/data/secrets`, and creates the workspace from the seed app.
 2. The deployer starts the seed release built into the image, so the app answers at once.
-3. Sign in on the agent host with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. You are sent to change the password before anything else.
-4. Open the panel and press "Link this browser", then follow the link to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a project on the first start. If it is missing, add that directory as a project from T3 Code.
+3. Sign in on the agent host with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. You must change the password before you can do anything else.
+4. Open the panel, press "Link this browser" and follow the link to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
 
-If the admin account is lost (for example, the last admin removed its own role), restart the appliance: when no admin exists, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and must change it at the next sign-in.
+If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in.
 
 ## Deploy mode
 
 The panel shows the current deploy mode and a control to change it.
 
 - `auto`: `obrador deploy` publishes at once.
-- `approve`: `obrador deploy` records a request, and an admin approves or rejects it on the Approvals page after reading the diff.
+- `approve`: `obrador deploy` records a request. An admin reads the diff on the Approvals page and approves or rejects the request.
 
-The change applies to the next deploy request, without a restart. Switching to `auto` publishes nothing by itself: requests that were waiting still need an approval or a rejection.
+A change of mode applies to the next deploy request, without a restart. Switching to `auto` publishes nothing by itself: requests that were already waiting still need an approval or a rejection.
 
-`DEPLOY_MODE` only sets the mode of a new installation. After the first change in the panel, the stored choice wins, also when the variable says otherwise. The agent has no command to change the mode.
+`DEPLOY_MODE` only sets the mode of a new installation. After the first change in the panel, the stored choice applies, even when the variable has a different value. The agent has no command to change the mode.
 
 ## App variables
 
-Keys the app needs, such as third-party API keys, are managed on the Variables page with one value for production and one for development.
+Keys that the app needs, such as third-party API keys, are managed on the Variables page, with one value for production and one for development.
 
-- The agent can read development values and the names of production variables, never production values.
-- A production variable takes effect when a release starts: at the next deploy, rollback or restart of the active release. A development variable restarts the preview at once.
-- A variable that the app declares as required in `src/env.ts` and that has no production value stops the next deploy before the build, with a message that names it.
+- The agent can read development values and the names of production variables, but never production values.
+- A production variable takes effect when a release starts: at the next deploy, at a rollback, or when you restart the active release. A change to a development variable restarts the preview at once.
+- If the app declares a variable as required in `src/env.ts` and the variable has no production value, the next deploy stops before the build, with a message that names the variable.
 
 ## Backups
 
 | Backup | When | Where | Kept |
 | --- | --- | --- | --- |
 | Before a migration | Before each deploy that has pending migrations | `/data/backups/pre-<release>.db.gz` | As long as its release is kept (`RELEASES_KEEP`) |
-| Daily | Once a day, the production and auth databases | `/data/backups/daily/app_prod-<date>.db.gz`, `/data/backups/daily/auth-<date>.db.gz` | 7 days |
+| Daily | Once a day: the production app database, the auth database and the production image index (`media.db`) | `/data/backups/daily/app_prod-<date>.db.gz`, `/data/backups/daily/auth-<date>.db.gz`, `/data/backups/daily/media_prod-<date>.db.gz` | 7 days |
 
-A backup is a gzip-compressed copy of the SQLite file, taken with `VACUUM INTO` so it is consistent while the app is running. Backups live on the same volume as the databases: copy `/data/backups` elsewhere, or use your platform's volume backups, to survive the loss of the volume.
+A backup is a gzip-compressed copy of the SQLite file. It is taken with `VACUUM INTO`, so it is consistent while the app is running. Backups are stored on the same volume as the databases. To survive the loss of the volume, copy `/data/backups` elsewhere or use your platform's volume backups.
 
 ### Restoring production
 
-Use the Backups page. The deployer unpacks the backup, checks its integrity, stops the active release, replaces the production database file and starts the release again. A backup that fails the check leaves the current data untouched.
+Use the Backups page. The deployer unpacks the backup and checks its integrity. It then stops the active release, replaces the production database file and starts the release again. If a backup fails the check, the current data stays unchanged.
 
-A restore loses everything written after the backup was taken. It changes data, not code: if the current release needs a newer schema than the backup has, roll back to the matching release as well.
+A restore loses everything written after the backup was taken. It changes data, not code: if the current release needs a newer schema than the backup has, also roll back to the matching release.
 
-The agent has no command to restore.
+The agent has no command to restore a backup.
 
 ### Restoring the auth database
 
-There is no panel action for the auth database. Stop the appliance, unpack the daily backup over `/data/db/auth/auth.db`, remove `auth.db-wal` and `auth.db-shm` if they exist, keep the file owned by `obrador` with mode 0600, and start the appliance again.
+The panel has no action for the auth database. To restore it:
+
+1. Stop the appliance.
+2. Unpack the daily backup over `/data/db/auth/auth.db`.
+3. Remove `auth.db-wal` and `auth.db-shm` if they exist.
+4. Make sure that the file is owned by `obrador` and has mode 0600.
+5. Start the appliance again.
 
 ## Images
 
-Uploaded images live in `/data/media/prod` (the website) and `/data/media/dev` (the preview), each with its own `media.db` index. Any signed-in user can upload, within a quota of 200 MB per user and 2 GB per admin; a file can be up to 20 MB. Every image is public to view; a user manages their own uploads, and an admin can use and delete any image. A deleted image stops being served at once and its files are removed after 30 days.
+Uploaded images are stored in `/data/media/prod` (the website) and `/data/media/dev` (the preview). Each directory has its own `media.db` index.
+
+Every image is public to view. Any signed-in user can upload images and manage their own uploads, and an admin can use and delete any image. A deleted image stops being served at once, and the media service removes its files 30 days later. Neither the panel nor the agent can restore a deleted image.
+
+By default, a file can be up to 20 MB, and each user can store 200 MB of images (2 GB for an admin). The quota counts every stored file of an image: the cleaned original and its three resized copies. Deleted images do not count. The website and the preview each count the quota separately.
+
+To change the limits, set `MEDIA_MAX_FILE_MB`, `MEDIA_USER_QUOTA_MB` and `MEDIA_ADMIN_QUOTA_MB` and restart the appliance. Each value must be a whole number of megabytes, at least 1. `MEDIA_MAX_FILE_MB` can be at most 1024. If a value is invalid, the media service does not start, and the container log names the variable. A new quota also applies to images that are already stored. If you lower a quota below what a user already stores, that user cannot upload until they delete enough images.
+
+`GET /_media/api/limits` returns the current file limit (`maxFileBytes`) and the largest number of pixels an image can have (`maxPixels`). It needs no sign-in. The starting website uses it to check a file before uploading it. A website created from an older image can still check for 20 MB in its own code. If you raise `MEDIA_MAX_FILE_MB` for such a website, ask the agent to read the limit from this route.
 
 The daily backup copies the production `media.db`, not the image files. To protect the images, copy `/data/media/prod` elsewhere or use your platform's volume backups.
 
 ## Rolling back
 
-`obrador rollback` from the agent, or the Releases page, points traffic at the previous release. Pass a release id to choose another one that is still on disk. A rollback does not undo migrations, which is why every migration must keep the previous release working.
+`obrador rollback` from the agent, or the Releases page, sends traffic to the previous release. Pass a release id to choose another release that is still on disk. A rollback does not undo migrations, so every migration must keep the previous release working.
 
 ## Logs
 
@@ -79,39 +93,39 @@ The daily backup copies the production `media.db`, not the image files. To prote
 | Deploy (build) | `/data/logs/deploys/<release>.log` | Panel, or `obrador logs --deploy [--release <id>]` |
 | Release output | `/data/logs/releases/<release>.log` | Panel, or `obrador logs [--release <id>]` |
 | Preview | `/data/logs/preview.log` | `obrador logs --preview` |
-| Traefik, auth server, deployer, T3 Code | Container output | `docker compose logs appliance` or the platform's log viewer |
+| Traefik, auth server, deployer, media service, T3 Code | Container output | `docker compose logs appliance` or the platform's log viewer |
 
-Log files are rotated by size.
+When a log file reaches its size limit, it is rotated.
 
 ## Updating the appliance
 
-The image is published to `ghcr.io/jcyamacho/obrador` by GitHub Actions: `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation so an update happens when you choose it. Pulling a new image updates Traefik, the auth server, the deployer, T3 Code and Claude Code. It does not touch `/data`.
+GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation, so that updates happen only when you choose. A new image updates Traefik, the auth server, the deployer, the media service, T3 Code and Claude Code. It does not change `/data`.
 
-- Migrations of the `auth` database are applied by the auth server when it starts.
-- The seed app is copied only on a new installation. Later improvements to it do not reach existing installations, whose code has already diverged.
-- On Railway, an image update is a redeploy of a service with a volume, so it has a short outage. Deploys made by the agent do not.
+- The auth server and the media service apply the migrations of their own databases when they start.
+- The seed app is copied only into a new installation. Later improvements to it do not reach existing installations, whose code has already changed.
+- On Railway, an image update is a redeploy of a service with a volume, so the installation is unavailable for a short time. Deploys made by the agent do not cause this.
 
 ## Off-machine copy of the code
 
-Set `GIT_REMOTE_URL` (and `GIT_REMOTE_TOKEN` for an HTTPS remote that needs one) to push every published release to `main` of a remote repository. A failed push is logged and does not fail the deploy.
+Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a remote repository. For an HTTPS remote that needs a token, also set `GIT_REMOTE_TOKEN`. A failed push is logged and does not fail the deploy.
 
 ## The agent's built-in browser
 
 T3 Code runs its browser inside the appliance and streams it to the web interface. The agent opens the preview there at `http://localhost:5173`.
 
-Known limits of this web mode:
+This web mode has these known limits:
 
-- **No annotation tools.** T3 Code offers "Annotate preview" (marking elements, regions and drawings to send to the chat) only when its desktop app loads the page in a local view. It hides the control for a tab that runs on the server and is streamed, and no setting turns it on. Using the desktop app would need `AGENT_GATE=pairing`, which removes the admin sign-in in front of the agent.
-- **No sign-in on `localhost:5173`.** That address skips the proxy, so `/_auth` is not served there. Public pages work; pages that need a session do not. Open the preview host in your own browser to review those.
+- **No annotation tools.** T3 Code offers "Annotate preview" (marking elements, regions and drawings to send to the chat) only when its desktop app loads the page in a local view. It hides the control for a tab that runs on the server and is streamed, and no setting turns it on. The desktop app would need `AGENT_GATE=pairing`, which removes the admin sign-in in front of the agent.
+- **No sign-in on `localhost:5173`.** That address does not go through the proxy, so `/_auth` is not served there. Public pages work; pages that need a session do not. To review those pages, open the preview host in your own browser.
 - **No Chrome sandbox.** See [security.md](security.md).
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| The app host shows the maintenance page | No release is healthy. Read the release log on the panel; roll back or ask the agent to fix it. The agent and the panel keep working. |
+| The app host shows the maintenance page | No release is healthy. Read the release log on the panel, then roll back or ask the agent to fix the app. The agent and the panel keep working. |
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
-| The agent host redirects to sign-in in a loop | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
+| The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | Sign-in fails for everyone behind a platform proxy | The auth server's rate limit may be counting all clients as one address. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |
-| Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time: keep write transactions short. |
+| Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time, so keep write transactions short. |

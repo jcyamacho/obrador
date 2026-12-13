@@ -1,5 +1,6 @@
 import { type Env, EnvError, parseEnv } from "./env.ts";
 import { newImageId } from "./ids.ts";
+import { MB } from "./limits.ts";
 import { configureLogging, moduleLogger } from "./logging.ts";
 import { purgeStore } from "./purge.ts";
 import { createRouter } from "./router.ts";
@@ -47,18 +48,27 @@ async function start(env: Env): Promise<void> {
   const dev = await openStore(env.mediaDir, "dev");
   const stores = [prod, dev];
   log.info("Media stores are ready in {mediaDir}", { mediaDir: env.mediaDir });
+  log.info(
+    "Limits: {maxFileMb} MB per file, {userQuotaMb} MB per user, {adminQuotaMb} MB per admin",
+    {
+      maxFileMb: env.limits.maxFileBytes / MB,
+      userQuotaMb: env.limits.userQuotaBytes / MB,
+      adminQuotaMb: env.limits.adminQuotaBytes / MB,
+    },
+  );
 
   const handle = createRouter({
     hosts: { app: env.appHost, preview: env.previewHost },
     stores: { prod, dev },
     lookUpSession: createSessionLookup(),
+    limits: env.limits,
     now: () => new Date(),
     newId: newImageId,
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.
   const server = Bun.serve(
-    serveOptions(env.port, handle, (error) => {
+    serveOptions(env.port, env.limits.maxFileBytes, handle, (error) => {
       log.error("Unhandled error in the HTTP server: {error}", { error });
     }),
   );

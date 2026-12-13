@@ -1,26 +1,35 @@
-const MB = 1024 * 1024;
+export const MB = 1024 * 1024;
 
-/** Largest file a user can upload. */
-export const MAX_FILE_BYTES = 20 * MB;
+/** The limits an installation can set through the environment. */
+export type Limits = {
+  /** Largest file a user can upload. */
+  maxFileBytes: number;
+  /** Stored bytes per user, counting the original and its variants. */
+  userQuotaBytes: number;
+  adminQuotaBytes: number;
+};
+
+export const DEFAULT_LIMITS: Limits = {
+  maxFileBytes: 20 * MB,
+  userQuotaBytes: 200 * MB,
+  adminQuotaBytes: 2048 * MB,
+};
 
 /**
  * Room for the multipart boundaries and part headers around the file. The
- * upload body is read up to `MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES` and no
- * further.
+ * upload body is read up to the file limit plus this, and no further.
  */
-export const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
-export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES;
+export function uploadBodyCap(maxFileBytes: number): number {
+  return maxFileBytes + MULTIPART_OVERHEAD_BYTES;
+}
 
 /**
  * Largest decoded image, counted over every frame of an animation. Checked
  * from the header before the pixels are decoded, against decompression bombs.
  */
 export const MAX_PIXELS = 40_000_000;
-
-/** Stored bytes per user, counting the original and its variants. */
-export const USER_QUOTA_BYTES = 200 * MB;
-export const ADMIN_QUOTA_BYTES = 2048 * MB;
 
 /** How long a deleted image keeps its files before the purge removes them. */
 export const DELETED_RETENTION_DAYS = 30;

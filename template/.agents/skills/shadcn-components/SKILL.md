@@ -16,14 +16,17 @@ bun fmt
   project. Code copied from documentation or from memory is usually the Radix variant and does
   not compile here.
 - The CLI version is pinned in `package.json`, so use `bun --bun shadcn`, not `bunx shadcn@latest`.
+- The CLI downloads each component from the shadcn registry. If `add` fails, for example because
+  the registry cannot be reached, do not run another CLI version, even when its error message
+  suggests one, and do not write the component yourself. Tell the user the command and its
+  error, and continue only with work that does not need the component.
 - Run `bun fmt` afterwards: the CLI can touch `src/styles/app.css`, which the format check covers.
 - Commit the new files in `src/components/ui/` and any change to `package.json`,
   `bun.lock` and `src/styles/app.css`.
 - To see what exists, run `bun --bun shadcn search @shadcn`. To see how a component is used,
   run `bun --bun shadcn docs <name>`.
 
-Files in `src/components/ui/` are generated, and the linter and the formatter skip them. Do not
-restyle them for one screen: pass `className` from the place where you use the component, or
+Do not restyle the generated files in `src/components/ui/` for one screen: pass `className` from the place where you use the component, or
 build your own component around them in `src/components/`. Change a generated file only when
 the change should apply to every use.
 
@@ -50,16 +53,20 @@ Most examples online are written for Radix. The differences that matter:
 - Event props follow Base UI: `onCheckedChange(checked)`, `onOpenChange(open)`,
   `onValueChange(value)`.
 
-When unsure about a prop, read the generated file in `src/components/ui/` and the types of
-`@base-ui/react`. `bun run check` catches a wrong prop.
+When unsure about a prop, read the generated file in `src/components/ui/` and the Base UI page
+for the component in `node_modules/@base-ui/react/docs/react/components/<name>.md`. These pages
+match the installed version and need no network. `bun run check` catches a wrong prop.
 
 ## Styling
 
-- Tailwind CSS v4 is configured in `src/styles/app.css`. There is no `tailwind.config` file. Add
-  design tokens there with `@theme`, not in a JavaScript config.
+- Add design tokens to `src/styles/app.css` with `@theme`, not in a JavaScript config.
 - Use the semantic color tokens (`bg-background`, `text-foreground`, `text-muted-foreground`,
-  `bg-primary`, `text-destructive`, `border-border`) so that light and dark themes both work.
-  Use a fixed palette color only when the color itself carries the meaning.
+  `bg-primary`, `text-destructive`, `border-border`) so that every color follows the theme in
+  `src/styles/app.css`. The theme is light only, so do not add `dark:` classes: nothing turns
+  them on.
+- For status, use the project tokens: `ok` and `ok-tint` for what is live or succeeded,
+  `waiting` and `waiting-tint` for what waits on the user, and `destructive` for what failed.
+  Use a fixed palette color only when the color itself carries a meaning that no token covers.
 - Merge class names with `cn` from `@/lib/utils`.
 - Icons come from `lucide-react`.
 

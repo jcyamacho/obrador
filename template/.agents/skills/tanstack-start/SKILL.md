@@ -29,6 +29,7 @@ the same import works in loaders, `beforeLoad`, components and other server func
 ```ts
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSession } from "@/lib/auth";
 
 const renameSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 
@@ -42,19 +43,14 @@ export const renameProject = createServerFn({ method: "POST" })
 
 - Use `method: "GET"` to read and `method: "POST"` to change data.
 - Give every function that takes input a Zod schema through `.validator()`. Keep the schema in
-  `src/lib/`, in a file without database imports, so the form can use the same schema.
+  `src/lib/`, so the form can use the same schema.
 - Call it with one object: `renameProject({ data: { id, name } })`. A function without input
   takes no argument.
-- Start every handler that touches user data with `requireSession()` or `requireRole(role)`.
-  Anyone can call a server function directly, whatever the route guards say.
-- Take the user id from the session, never from `data`. Let the Zod schema list only the
-  fields a user may set: Zod drops every other key. The account page (`/account`,
-  `src/server/account.ts`) shows the whole pattern.
+- Let the Zod schema list only the fields a user can set: Zod drops every other key.
 - Return plain data (objects, arrays, strings, numbers, `Date`). Return only the columns the
   page needs.
-- `throw notFound()` when a row does not exist or belongs to someone else.
-- Database code and `env` belong inside handlers or in modules that only handlers import. A
-  component or loader that imports the database directly breaks the browser build.
+- `throw notFound()`, imported from `@tanstack/react-router`, when a row does not exist or
+  belongs to someone else.
 
 ## Calling server functions
 
@@ -88,23 +84,22 @@ async function handleRename(input: RenameInput) {
 ## Routes
 
 - A route is a file in `src/routes/` that exports `Route = createFileRoute("<path>")({...})`.
-  The path string must match the file location. The dev server and `bun run check` regenerate
-  `src/routeTree.gen.ts`; never edit that file.
+  The path string must match the file location. The dev server, `bun run build` and
+  `bun run check` regenerate `src/routeTree.gen.ts` from these files.
 - A directory or file that starts with `_` is a layout without a URL segment:
   `src/routes/_authed/projects/index.tsx` is served at `/projects`.
 - Validate search parameters with a Zod schema: `validateSearch: z.object({ page: z.number().optional() })`,
   then read them with `Route.useSearch()`.
 - Use `<Link to="/projects">` and `useNavigate()` for routes of this app. Use a plain `<a href>`
-  for paths outside the router, such as the links to the agent and the panel on the admin page.
+  for addresses outside the router, such as links to the agent or the panel.
 - Set the page title with the route's `head: () => ({ meta: [{ title: "Projects" }] })`.
 - A loader that can only work in the browser (it needs browser cookies for another service, or
   browser APIs) needs `ssr: false` on its route.
 
 ## Route protection
 
-Put a route under `src/routes/_authed/` when it needs a signed-in user and under
-`src/routes/_admin/` when it needs the admin role. The layout route of each directory runs the
-check in `beforeLoad` before any child loader, and passes the session down:
+The layout routes `_authed` and `_admin` run their check in `beforeLoad` before any child
+loader, and pass the session down:
 
 ```tsx
 export const Route = createFileRoute("/_authed")({
@@ -117,7 +112,7 @@ export const Route = createFileRoute("/_authed")({
 
 Child routes read it with `Route.useRouteContext()`. To protect a new group of routes by
 another rule, add a layout route with its own `beforeLoad` and `throw redirect({ to: "..." })`
-when the rule fails.
+when the rule fails. `redirect` comes from `@tanstack/react-router`.
 
 ## Server routes (HTTP endpoints)
 
@@ -141,7 +136,10 @@ export const Route = createFileRoute("/api/webhooks/billing")({
 ```
 
 A handler gets the standard `Request` and returns a standard `Response`. Validate the body with
-Zod, and check the caller's identity (a signature, or `requireSession()`) in the handler.
+Zod, and check the caller's identity (a signature, or the session) in the handler.
+`requireSession()` answers a signed-out caller with a redirect to `/login`. When the caller is a
+program rather than a browser, call `getSession()` from `src/lib/auth.ts` instead and return a
+401 response when it returns `null`.
 
 ## Forms
 

@@ -1,5 +1,7 @@
 .git
 **/.claude
+# The seed app's skills, linked for Claude Code; the rest of any .claude stays local.
+!template/.claude/skills
 .env
 .env.*
 !.env.example

@@ -1,66 +1,73 @@
 # Security
 
-The agent's interface is remote code execution by design: whoever gets in can change the app and publish it. Obrador limits that with three barriers.
+The agent's interface gives remote code execution by design: whoever gets in can change the app and publish it. Obrador limits that risk with three barriers.
 
 1. Only admins reach the agent.
-2. The agent cannot reach the stable plane (proxy, auth server, deployer) or the production data.
+2. The agent cannot reach the stable plane (the proxy, the auth server, the media service and the deployer) or the production data.
 3. Everything the agent publishes goes through the deployer.
 
 ## Threats and mitigations
 
 | Threat | Mitigation | What remains |
 | --- | --- | --- |
-| A stranger reaches the agent | Traefik `forwardAuth` requires role `admin`, and T3 Code has its own device pairing | A compromised admin account controls the app |
-| The agent changes the proxy, the auth server or the deployer | Separate Unix users; their code and configuration belong to `root` or `obrador`; the `obrador` CLI is the only way in | They share a kernel and a container: a local privilege escalation breaks the barrier |
-| The agent reads production secrets or data | Separate environment files and database files owned by other Unix users; the agent can only open the development database | The code it writes does run in production with access to that data |
-| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode there is no human review |
-| The agent follows instructions hidden in a web page or a package | The same barriers; the damage is limited to the workspace and what it publishes | There is no outbound network filter |
-| A migration destroys data | Automatic backup before migrating, the backward-compatibility rule, restore from the panel | A restore loses the data written after the backup |
-| A broken release takes the site down | Health check before the traffic switch; the previous release stays up; rollback | Errors that the health check does not detect |
-| A broken app locks the admin out | The auth server and the agent do not depend on the app; the maintenance page links to the agent | None known |
+| A stranger reaches the agent | Traefik's `forwardAuth` requires role `admin`, and T3 Code has its own device pairing | A compromised admin account controls the app |
+| The agent changes the proxy, the auth server, the media service or the deployer | Separate Unix users. Their code and configuration belong to `root` or `obrador`. The `obrador` CLI is the only way in. | They share a kernel and a container, so a local privilege escalation breaks the barrier |
+| The agent reads production secrets or data | The environment files and database files belong to other Unix users. The agent can only open the development database. | The code that the agent writes runs in production with access to that data |
+| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode, no person reviews the change |
+| The agent follows instructions hidden in a web page or a package | The same barriers. The damage is limited to the workspace and to what the agent publishes. | There is no filter on outbound network traffic |
+| A migration destroys data | Automatic backup before migrating, the backward-compatibility rule, and restore from the panel | A restore loses the data written after the backup |
+| A broken release takes the site down | Health check before the traffic switch, the previous release stays up, and rollback | Errors that the health check does not detect |
+| A broken app locks the admin out | The auth server and the agent do not depend on the app, and the maintenance page links to the agent | None known |
 | A normal user becomes admin | Roles live in the auth database, out of reach of the app and the agent | An admin can promote anyone |
 
 ## How the barriers are built
 
-**Unix users.** Traefik, the auth server and the deployer run as `obrador`. The agent, its builds and the live preview run as `agent`. Releases run as `app`. Only `obrador` can use `sudo`, and only to run commands as `app` or `agent`.
+**Unix users.** Traefik, the auth server, the media service and the deployer run as `obrador`. The agent, its builds and the live preview run as `agent`. Releases run as `app`. Only `obrador` can use `sudo`, and only to run commands as `app` or `agent`.
 
-**Agent code never runs as the deployer.** Install, quality gate and build run as `agent` with the development environment. The release, the production variable check and the migrations run as `app`. Migration SQL is written by the agent, and SQLite's `ATTACH` would let it open any file its process can read, so it runs as a user that reaches only the production database. The deployer itself only copies files and runs its own fixed statements (pending check, backup, integrity check).
+**Agent code never runs as the deployer.** Install, quality gate and build run as `agent` with the development environment. The release, the production variable check and the migrations run as `app`. The agent writes the migration SQL, and SQLite's `ATTACH` would let that SQL open any file that its process can read. So migrations run as a user that can reach only the production database. The deployer itself runs only its own fixed statements: the pending-migration check, backups, the integrity check of a restore and a read-only count of stored images.
 
-**The build directory is untrusted input.** Packaging does not follow symbolic links, and a release with a symbolic link under `drizzle/` is rejected, so a build cannot make the deployer read a secret file.
+**The build directory is untrusted input.** The deployer never reads the build directory itself, because the agent could replace a file with a symbolic link to a secret between a check and the read. Instead, the agent's own `tar` packs `.output` and `drizzle`, and the deployer unpacks only that archive. It accepts nothing else, never follows symbolic links, refuses any link under `drizzle/`, and sets every file mode itself.
 
-**Secrets stay out of process arguments.** Any user in the container can read `/proc/<pid>/cmdline`. The token for `git push` travels in environment variables, and each service is started with only the variables it needs. The agent's process does not inherit the admin password, the auth secret or the git token.
+**Secrets stay out of process arguments.** Any user in the container can read `/proc/<pid>/cmdline`. So the token for `git push` travels in environment variables, and each service starts with only the variables that it needs. The agent's process does not inherit the admin password, the auth secret or the git token.
 
-**Database files.** Each database is a SQLite file in its own directory. The auth database belongs to `obrador`, the production database to `app` (with `obrador` in its group), and the development database to `agent`. The agent cannot open the first two. Migrations reach production only through a deploy.
+**Database files.** Each database is a SQLite file in its own directory. The auth database belongs to `obrador`, the production database to `app` (with `obrador` in its group), and the development database to `agent`. The media indexes belong to `obrador`. The agent cannot open any of them except the development database. Migrations reach production only through a deploy.
 
 **Network.** Every internal server listens on `127.0.0.1`. Only Traefik listens on the public interface. `/_auth/verify` is reachable only from inside the container.
 
-**Deployer socket.** `/run/obrador/deployer.sock` accepts connections from `obrador` and `agent` only, exposes only the commands of the `obrador` CLI, and logs each call. It never returns production values.
+**Deployer socket.** `/run/obrador/deployer.sock` accepts connections from `obrador` and `agent` only. It offers only the commands of the `obrador` CLI and logs each call. It never returns production values.
 
-**Panel.** Reached only through Traefik behind the admin check. Every process in the container can reach the panel's loopback port, so the panel does not trust `Host` or `Origin` alone: Traefik adds a header with a random token that only it and the deployer know, and the panel refuses any request without it. State-changing requests must be `POST` with an `Origin` that matches `AGENT_HOST`. The panel shows a permanent warning while the deploy mode is `auto` and when `AGENT_GATE` is `pairing`. Only the panel can change the deploy mode; the agent's CLI cannot.
+**Panel.** The panel is reached only through Traefik, behind the admin check. Every process in the container can connect to the panel's loopback port, so the panel does not trust `Host` or `Origin` alone. After the admin check, Traefik adds a header with a random token that only Traefik and the deployer know, and the panel refuses any request without it. The deployer creates a new token at each start and writes it only to the Traefik dynamic configuration, which other users cannot read. State-changing requests must use `POST` with an `Origin` that matches `AGENT_HOST`. The panel always shows the deploy mode, with a caution sign while it is `auto`, and shows a warning while `AGENT_GATE` is `pairing`. Only the panel can change the deploy mode. The agent's CLI cannot.
 
-**Agent and preview hosts** send `X-Robots-Tag: noindex`.
+**Media service.** Traefik sends `/_media` on the app and preview hosts to the media service without an admin check, so the media service checks each request itself:
 
-**First admin.** The initial password from `ADMIN_PASSWORD` must be changed at the first sign-in; until then the agent host redirects to the change-password page.
+- Image files and `GET /_media/api/limits` are public. This is true on the preview host too, even though the rest of the preview needs an admin.
+- Listing images, uploading, reading one image's record (`GET /_media/api/images/:id`) and deleting need a session from the auth server. Uploads and deletes must also come from a page of the same origin. A user who must still change the password cannot upload.
+- Users manage only their own images. An admin can read the record of any image, use any image in the app, and delete any image. Only an admin can list the images of all users.
+- The app host uses the production store and the preview host the development store. Any other host is refused, so preview uploads never reach the website.
+
+**Agent and preview hosts** send `X-Robots-Tag: noindex`, and so does the panel. With `AGENT_GATE=pairing`, the agent host does not send it.
+
+**First admin.** The admin must change the initial password from `ADMIN_PASSWORD` at the first sign-in. Until then, the agent host redirects to the change-password page.
 
 ## Choices that weaken the defaults
 
 | Setting | Effect |
 | --- | --- |
-| Deploy mode `auto` (default) | Nothing stops the agent from publishing. Its guide tells it to publish only when the admin asks, but that is an instruction, not a barrier. Switch to `approve` in the panel when the app has real users. |
-| `AGENT_GATE=pairing` | Removes the admin sign-in in front of T3 Code so its native apps can connect. Only T3 Code's pairing protects the agent. |
-| `TLS_MODE=off` (default) | Traefik trusts the `X-Forwarded-*` headers it receives, because a platform proxy is expected in front. Do not expose port 8080 directly to the internet in this mode. |
+| Deploy mode `auto` (default) | Nothing stops the agent from publishing. Its guide tells it to publish only when the admin asks, but that is an instruction that the agent can ignore. Switch to `approve` in the panel when the app has real users. |
+| `AGENT_GATE=pairing` | Removes the admin sign-in in front of T3 Code so that T3 Code's native apps can connect. Only T3 Code's pairing protects the agent. |
+| `TLS_MODE=off` (default) | Traefik trusts the `X-Forwarded-*` headers that it receives, because it expects a platform proxy in front of it. Do not expose port 8080 directly to the internet in this mode. |
 
 ## Known limits
 
-- The auth server rate-limits sign-in attempts per client address. Behind a platform proxy that forwards a chain of addresses, clients can end up sharing one bucket.
-- The sign-up switch covers email sign-up and first social sign-in. Users that an admin creates are not affected.
-- There is no outbound network filter for the agent.
-- Uploaded images are handled by the media service, not by the app. It decides the type from the file's bytes, accepts only raster images, re-encodes every upload (dropping metadata such as location), and serves files with `nosniff` and a sandboxing content security policy, so an upload cannot run script on the website's origin. Image files are not in the backups; only the media index is.
-- All Unix users share the container's loopback interface, and nothing stops `agent` from listening on a port. If the auth server or the deployer is down, the agent could take its port (4100 or 4200) and answer in its place; it could also take a release port (5000 to 5099) and receive the app's traffic. The services are not authenticated to Traefik.
-- The agent's built-in browser runs without Chrome's sandbox, because a container does not grant the user namespaces it needs. A page that exploits the browser gets what the agent already has: code execution as `agent`.
-- SQLite has no roles: the release can change the production schema, because whoever can write the file controls it. Migrations are the supported way to change it, but nothing enforces that against code the agent wrote.
-- Backups are on the same volume as the databases. Losing the volume loses both unless you copy `/data/backups` elsewhere.
+- The auth server limits sign-in attempts for each client address. Behind a platform proxy that forwards a chain of addresses, several clients can end up sharing one limit.
+- The sign-up switch covers email sign-up and the first sign-in with a social account. It does not affect users that an admin creates.
+- There is no filter on the agent's outbound network traffic.
+- The media service, not the app, handles uploaded images. It decides the type from the file's bytes, accepts only raster images (JPEG, PNG, WebP, GIF and AVIF), and re-encodes every upload, which drops metadata such as location. It serves files with `nosniff` and a sandboxing content security policy, so an upload cannot run script on the website's origin. The backups contain the media index of the website but not the image files.
+- All Unix users share the container's loopback interface, and nothing stops `agent` from listening on a port. If the auth server, the deployer or the media service is down, the agent could take its port (4100, 4200 or 4400) and answer in its place. It could also take a release port (5000 to 5099) and receive the app's traffic. The services do not prove their identity to Traefik.
+- The agent's built-in browser runs without Chrome's sandbox, because a container does not grant the user namespaces that the sandbox needs. A page that exploits the browser gets what the agent already has: code execution as `agent`.
+- SQLite has no roles. Whoever can write the file controls it, so the release can change the production schema. Migrations are the supported way to change it, but nothing enforces that against code that the agent wrote.
+- Backups are on the same volume as the databases. If you lose the volume, you lose both, unless you copy `/data/backups` elsewhere.
 
 ## What this design does not promise
 
-The appliance is not a strong sandbox. An agent with a privilege-escalation vulnerability could reach the stable plane. If you need that level of isolation, the agent and the app must run in separate containers, which only works on hosts with Docker and is not part of this version.
+The appliance is not a strong sandbox. An agent that exploits a privilege-escalation vulnerability could reach the stable plane. For that level of isolation, the agent and the app must run in separate containers. That works only on hosts with Docker and is not part of this version.

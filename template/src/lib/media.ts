@@ -10,8 +10,7 @@ export type ImageVariant = (typeof imageVariants)[number] | "original";
 /** The widest each variant can be, in pixels. A smaller upload is never enlarged. */
 const variantMaxWidth = { sm: 320, md: 800, lg: 1600 } as const;
 
-/** The largest file the service accepts. Checked here too, to answer before the upload. */
-export const maxUploadBytes = 20 * 1024 * 1024;
+const megabyte = 1024 * 1024;
 
 /** What the file picker offers. The service decides the real type from the file's bytes. */
 export const acceptedImageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -46,7 +45,7 @@ export interface UploadProblem {
 }
 
 const problems: Record<UploadProblemKind, string> = {
-  "too-large": "This file is larger than 20 MB. Choose a smaller image.",
+  "too-large": "This file is too large. Choose a smaller image.",
   "unsupported-type": "This file is not a JPEG, PNG, WebP, GIF or AVIF image.",
   unreadable: "This image is damaged or too large in pixels to open. Try another one.",
   quota: "Your image storage is full. Remove images you no longer use, then try again.",
@@ -71,14 +70,76 @@ export function uploadProblem(status: number): UploadProblem {
   return { kind, message: problems[kind] };
 }
 
+/** A size limit in the unit the installation sets it in, for texts like "up to 20 MB". */
+export function formatMegabytes(bytes: number): string {
+  return `${Math.floor(bytes / megabyte)} MB`;
+}
+
+function tooLargeProblem(maxFileBytes: number | null): UploadProblem {
+  if (maxFileBytes === null) {
+    return uploadProblem(413);
+  }
+
+  const limit = formatMegabytes(maxFileBytes);
+  return {
+    kind: "too-large",
+    message: `This file is larger than ${limit}. Choose a smaller image.`,
+  };
+}
+
+const limitsSchema = z.object({ maxFileBytes: z.number().int().positive() });
+
+let maxFileBytesRequest: Promise<number | null> | undefined;
+
+async function requestMaxFileBytes(): Promise<number | null> {
+  try {
+    const response = await fetch("/_media/api/limits");
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const limits = limitsSchema.safeParse(await response.json());
+    return limits.success ? limits.data.maxFileBytes : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The largest file the media service accepts, as the installation configured it. Asked once
+ * per page load. Null when the service did not answer; the upload then finds out by itself.
+ */
+export function fetchMaxFileBytes(): Promise<number | null> {
+  maxFileBytesRequest ??= requestMaxFileBytes();
+  return maxFileBytesRequest;
+}
+
+const tooManyPixelsSchema = z.object({ error: z.literal("too_many_pixels") });
+
+// The service answers 413 both for a file over the size limit and for an image with too many
+// pixels. The body says which.
+async function readTooLarge(response: Response): Promise<UploadProblem> {
+  const body = await response.json().catch(() => null);
+
+  if (tooManyPixelsSchema.safeParse(body).success) {
+    return uploadProblem(422);
+  }
+
+  const limits = limitsSchema.safeParse(body);
+  return tooLargeProblem(limits.success ? limits.data.maxFileBytes : null);
+}
+
 const uploadedImageSchema = z.object({ id: imageIdSchema });
 
 export type UploadResult = { ok: true; imageId: string } | { ok: false; problem: UploadProblem };
 
 /** Sends one file to the media service. It never throws: a failure is a result with a problem. */
 export async function uploadImage(file: File): Promise<UploadResult> {
-  if (file.size > maxUploadBytes) {
-    return { ok: false, problem: uploadProblem(413) };
+  const maxFileBytes = await fetchMaxFileBytes();
+
+  if (maxFileBytes !== null && file.size > maxFileBytes) {
+    return { ok: false, problem: tooLargeProblem(maxFileBytes) };
   }
 
   const body = new FormData();
@@ -86,6 +147,10 @@ export async function uploadImage(file: File): Promise<UploadResult> {
 
   try {
     const response = await fetch("/_media/api/images", { method: "POST", body });
+
+    if (response.status === 413) {
+      return { ok: false, problem: await readTooLarge(response) };
+    }
 
     if (!response.ok) {
       return { ok: false, problem: uploadProblem(response.status) };

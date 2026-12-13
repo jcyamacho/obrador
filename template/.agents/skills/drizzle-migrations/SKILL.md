@@ -24,15 +24,18 @@ migration. So after every migration, the code of the previous release must still
 3. Read the generated SQL. Check it against the two tables below.
 4. Run `bun run db:migrate`. It applies the migration to the development database, which holds
    rows from the seed. Several SQLite errors only appear on a table that has rows, so this step
-   is the test. A failed migration is rolled back as a whole.
+   is the test. A migration that fails with a SQL error is rolled back as a whole. If instead
+   it reports that rows now reference a row that does not exist, the migration was applied
+   and broke foreign keys. A deploy would apply it too and only warn. Discard the migration
+   as described below, run `obrador db reset-dev`, and fix those rows in an earlier data
+   migration before you generate the change again.
 5. Commit `src/db/schema.ts` and everything new in `drizzle/` together.
 
-Never do these:
+The one exception is the step that stops using a column before it is dropped: it changes
+`src/db/schema.ts` without generating, as "Removing or renaming over several deploys" describes.
 
-- Edit, rename or delete a file in `drizzle/`, including `drizzle/meta/`. To correct a
-  migration that was committed, add a new one.
-- Run `drizzle-kit push`. It changes a database without a migration file.
-- Change the schema from app code.
+Never edit, rename or delete a file in `drizzle/`, including `drizzle/meta/`. To correct a
+migration that was committed, add a new one.
 
 If a migration you just generated is wrong and not committed yet, discard it with git instead
 of editing it, then fix the schema and generate again:
@@ -57,8 +60,8 @@ the new one.
 | New nullable column | `ALTER TABLE … ADD` | None. |
 | New `NOT NULL` column with a constant default | `ALTER TABLE … ADD` | The default must be a constant (`0`, `''`, `false`). An expression default, such as the timestamp default of this schema, fails on a table with rows. |
 | New `NOT NULL` column without a default | `ALTER TABLE … ADD` | Fails on a table with rows. Give it a default or make it nullable. |
-| Drop a column | `ALTER TABLE … DROP COLUMN` | SQLite refuses while an index, a foreign key, a unique constraint or the primary key uses the column. Remove its index from the schema in the same change, and drizzle-kit drops the index first. |
-| Change a column's type, default or nullability; add or change a foreign key or the primary key | Table rebuild | See below. |
+| Drop a column | `ALTER TABLE … DROP COLUMN` | Remove the column's indexes from the schema in the same change. drizzle-kit drops them, and a `.unique()` index, before the column. A column with a foreign key is dropped by a table rebuild instead. |
+| Change a column's type, default or nullability; add a foreign key to an existing column; change a foreign key or the primary key | Table rebuild | See below. |
 
 ### Table rebuilds
 
@@ -79,8 +82,8 @@ the new one.
 
 If one change removes a column and adds another in the same table, drizzle-kit asks whether it
 is a rename and fails with `Interactive prompts require a TTY terminal`. Do not try to answer
-it. Split the change: add the new column and generate, then remove the old column in a later
-change and generate again. That is also the order the two-deploy rule needs.
+it. Split the change: add the new column now, and remove the old one in later deploys, as
+"Removing or renaming over several deploys" describes.
 
 ## What is safe in one deploy
 
@@ -89,21 +92,48 @@ change and generate again. That is also the order the two-deploy rule needs.
 | New table | Yes | |
 | New column that is nullable or has a constant default | Yes | The old code ignores it. |
 | New index | Yes | |
-| Drop a column or table | No | Deploy 1: stop reading and writing it. Deploy 2: drop it. |
-| Rename a column or table | No | Add the new one, copy the data, switch the code, drop the old one in a later deploy. |
-| Change a column type | No | Add a new column, copy the data, switch the code, drop the old column later. |
+| Drop a column or table | No | Stop using it in one deploy, drop it in a later one. See below. |
+| Rename a column or table | No | Add the new one and copy the data, stop using the old one, then drop it. See below. |
+| Change a column type | No | Rename it through a new column of the new type. See below. |
 | Make a column `NOT NULL`, add a unique index or a foreign key to existing data | Only when the old code already satisfies it | Fill or fix the existing rows in an earlier migration. |
-| Make a column nullable, remove a constraint, change a default | Yes | It is a rebuild, so mind the write lock on large tables. |
+| Make a column nullable, remove a constraint, change a default | Yes | It is a rebuild, so it holds the write lock while it copies a large table. |
 
-## Removing or renaming in two deploys
+## Removing or renaming over several deploys
 
-Deploy 1 (expand): add the new column, write to both columns, read from the new one, and copy
-existing rows in a data migration. Tell the user this step must be published before the next
-one can be written.
+Drizzle names every column of `src/db/schema.ts` in each insert, and in each select that does
+not list its columns. So code stops using a column only when the column is gone from
+`src/db/schema.ts`, and a migration that drops a column breaks the previous release while that
+release's schema still has it.
 
-Deploy 2 (contract), only after deploy 1 is live: remove the old column from
-`src/db/schema.ts` and generate the migration. Once it is published, no running code uses the
-old column.
+Each step below is its own deploy. Write a step only after the previous one is live, and tell
+the user that each step must be published before the next one can be written.
+
+To drop a column:
+
+1. If the column is `NOT NULL` without a default, make it nullable and publish that change.
+   Otherwise the inserts of the next step fail, because they leave the column out.
+2. Remove the column from `src/db/schema.ts` and from the code. Do not run
+   `bun run db:generate` in this step, and make no other schema change in it, because
+   generating now would write the drop. The database keeps the column, and the snapshot in
+   `drizzle/meta/` still has it.
+3. Run `bun run db:generate --name drop_<table>_<column>`. It writes the drop.
+
+To rename a column, or to change its type through a new column:
+
+1. Add the new column, nullable or with a constant default. If the old column is `NOT NULL`
+   without a default, make it nullable in the same change. Write both columns, read the new
+   one and fall back to the old one when the new one is empty, and copy existing rows in a
+   data migration.
+2. Remove the old column from `src/db/schema.ts` and from the code, as in step 2 above. In this
+   step you can add a data migration with `--custom` that copies the rows the previous release
+   wrote during the last deploy: it leaves the snapshot as it was. Run no other
+   `bun run db:generate`.
+3. Run `bun run db:generate` to write the drop, as in step 3 above.
+
+A table that no code uses can stay in `src/db/schema.ts`, because Drizzle only names it in the
+queries that use it. To drop a table, remove the code that uses it in one deploy, then remove
+it from `src/db/schema.ts` and generate the drop in a later deploy. Rename a table like a
+column: add the new table, write both, then drop the old one.
 
 ## Data migrations
 
@@ -132,10 +162,10 @@ SQLite stores integers, reals, text and blobs. Use these forms:
 
 ## Conventions for tables
 
-- Tables that belong to a user have an `owner_id` (or similar) column that references
-  `profiles.id`. The auth database cannot be joined or referenced.
+- In a table that belongs to a user, name the column that references `profiles.id`
+  `owner_id`, or a name as clear.
 - Use `snake_case` names in the database and `camelCase` property names in the schema.
-- Foreign keys are enforced. Say what happens on delete (`onDelete: "cascade"` or
+- Say what happens on delete (`onDelete: "cascade"` or
   `"restrict"`) for every reference.
 - Add an index for every column you filter or join on. SQLite does not index a foreign key
   column by itself.

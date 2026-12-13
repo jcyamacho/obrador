@@ -1,5 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { imageIdSchema, imageSrcSet, imageUrl, uploadProblem } from "./media.ts";
+import { afterEach, describe, expect, it } from "bun:test";
+import { imageIdSchema, imageSrcSet, imageUrl, uploadImage, uploadProblem } from "./media.ts";
 
 const id = "Zx3k9_Qw-7LmN2pR8sT1uV";
 
@@ -45,5 +45,59 @@ describe("uploadProblem", () => {
 
     expect(problem.kind).toBe(kind);
     expect(problem.message).not.toContain(String(status));
+  });
+});
+
+describe("uploadImage", () => {
+  const realFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("names the installation's file limit when the service refuses a file as too large", async () => {
+    const answer = async (input: string | URL | Request) => {
+      const url = String(input);
+
+      if (url.endsWith("/limits")) {
+        return new Response("down", { status: 503 });
+      }
+
+      return Response.json(
+        { error: "too_large", message: "The file is larger than 5 MB.", maxFileBytes: 5242880 },
+        { status: 413 },
+      );
+    };
+    globalThis.fetch = answer as typeof fetch;
+
+    const result = await uploadImage(new File(["x"], "photo.jpg"));
+
+    expect(result).toEqual({
+      ok: false,
+      problem: {
+        kind: "too-large",
+        message: "This file is larger than 5 MB. Choose a smaller image.",
+      },
+    });
+  });
+
+  it("tells an image with too many pixels apart from a file that is too large", async () => {
+    const answer = async (input: string | URL | Request) => {
+      const url = String(input);
+
+      if (url.endsWith("/limits")) {
+        return new Response("down", { status: 503 });
+      }
+
+      return Response.json(
+        { error: "too_many_pixels", message: "The image is larger than 40 megapixels." },
+        { status: 413 },
+      );
+    };
+    globalThis.fetch = answer as typeof fetch;
+
+    const result = await uploadImage(new File(["x"], "photo.png"));
+
+    expect(result.ok ? null : result.problem.kind).toBe("unreadable");
   });
 });

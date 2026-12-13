@@ -1,5 +1,6 @@
 import { declaresTooLarge } from "./body.ts";
-import { MAX_UPLOAD_BODY_BYTES } from "./limits.ts";
+import { tooLargeResponse } from "./errors.ts";
+import { uploadBodyCap } from "./limits.ts";
 
 const HOST = "127.0.0.1";
 
@@ -24,23 +25,22 @@ function plainText(message: string, status: number): Response {
  */
 export function serveOptions(
   port: number,
+  maxFileBytes: number,
   handle: (request: Request) => Promise<Response>,
   onError: (error: unknown) => void,
 ) {
+  const bodyCap = uploadBodyCap(maxFileBytes);
   return {
     hostname: HOST,
     port,
-    maxRequestBodySize: MAX_UPLOAD_BODY_BYTES,
+    maxRequestBodySize: bodyCap,
     idleTimeout: IDLE_TIMEOUT_SECONDS,
     development: false,
     async fetch(request: Request): Promise<Response> {
       // `maxRequestBodySize` is what bounds the body, whatever its framing.
       // This answers 413 for a declared length without reading any of it.
-      if (declaresTooLarge(request.headers, MAX_UPLOAD_BODY_BYTES)) {
-        return Response.json(
-          { error: "too_large", message: "The upload is too large." },
-          { status: 413, headers: { "cache-control": "no-store" } },
-        );
+      if (declaresTooLarge(request.headers, bodyCap)) {
+        return tooLargeResponse(maxFileBytes);
       }
       return handle(request);
     },

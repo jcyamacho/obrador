@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES, MAX_PIXELS } from "./limits.ts";
+import { MAX_PIXELS, MB } from "./limits.ts";
 
 export type ErrorKind =
   | "bad_request"
@@ -13,8 +13,6 @@ export type ErrorKind =
   | "unsupported_type"
   | "undecodable"
   | "quota_exceeded";
-
-const MB = 1024 * 1024;
 
 const STATUS: Record<ErrorKind, number> = {
   bad_request: 400,
@@ -40,7 +38,7 @@ const MESSAGES: Record<ErrorKind, string> = {
   password_change_required: "Change your password before uploading images.",
   forbidden: "Only the owner of this image or an admin can do that.",
   not_found: "Image not found.",
-  too_large: `The file is larger than ${MAX_FILE_BYTES / MB} MB.`,
+  too_large: "The file is too large.",
   too_many_pixels: `The image is larger than ${MAX_PIXELS / 1_000_000} megapixels.`,
   unsupported_type: "Only JPEG, PNG, WebP, GIF and AVIF images are supported.",
   undecodable: "The image could not be read. It may be damaged.",
@@ -60,6 +58,22 @@ export function errorBody(kind: ErrorKind): ErrorBody {
 export function errorResponse(kind: ErrorKind): Response {
   return Response.json(errorBody(kind), {
     status: errorStatus(kind),
+    headers: { "cache-control": "no-store" },
+  });
+}
+
+/**
+ * The 413 of an upload. It names the limit and carries it as `maxFileBytes`, so a page can
+ * tell the user what fits.
+ */
+export function tooLargeResponse(maxFileBytes: number): Response {
+  const body = {
+    error: "too_large",
+    message: `The file is larger than ${maxFileBytes / MB} MB.`,
+    maxFileBytes,
+  };
+  return Response.json(body, {
+    status: errorStatus("too_large"),
     headers: { "cache-control": "no-store" },
   });
 }

@@ -1,7 +1,7 @@
-import { ADMIN_QUOTA_BYTES, USER_QUOTA_BYTES } from "./limits.ts";
+import type { Limits } from "./limits.ts";
 
-export function quotaFor(isAdmin: boolean): number {
-  return isAdmin ? ADMIN_QUOTA_BYTES : USER_QUOTA_BYTES;
+export function quotaFor(limits: Limits, isAdmin: boolean): number {
+  return isAdmin ? limits.adminQuotaBytes : limits.userQuotaBytes;
 }
 
 /** True when storing `incoming` more bytes keeps the user within the quota. */

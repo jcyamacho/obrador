@@ -3,7 +3,7 @@ import type { ErrorKind } from "./errors.ts";
 import { MediaError } from "./errors.ts";
 import { RESIZED_VARIANTS } from "./ids.ts";
 import { detectImageType } from "./image-type.ts";
-import { MAX_FILE_BYTES, MAX_UPLOAD_BODY_BYTES } from "./limits.ts";
+import { uploadBodyCap } from "./limits.ts";
 import { processImage, type ProcessedImage } from "./image.ts";
 import { variantFileName } from "./files.ts";
 
@@ -14,16 +14,17 @@ export type UploadOutcome = { kind: "ok"; image: ProcessedImage } | { kind: Erro
  * re-encoded image. The type comes from the bytes only; the part's file name
  * and content type are ignored.
  */
-export async function readUpload(request: Request): Promise<UploadOutcome> {
+export async function readUpload(request: Request, maxFileBytes: number): Promise<UploadOutcome> {
+  const bodyCap = uploadBodyCap(maxFileBytes);
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
     return { kind: "bad_request" };
   }
-  if (declaresTooLarge(request.headers, MAX_UPLOAD_BODY_BYTES)) {
+  if (declaresTooLarge(request.headers, bodyCap)) {
     return { kind: "too_large" };
   }
 
-  const body = await readCappedBody(request.body, MAX_UPLOAD_BODY_BYTES);
+  const body = await readCappedBody(request.body, bodyCap);
   if (body.kind === "too_large") {
     return { kind: "too_large" };
   }
@@ -35,7 +36,7 @@ export async function readUpload(request: Request): Promise<UploadOutcome> {
   if (!(file instanceof Blob)) {
     return { kind: "bad_request" };
   }
-  if (file.size > MAX_FILE_BYTES) {
+  if (file.size > maxFileBytes) {
     return { kind: "too_large" };
   }
 

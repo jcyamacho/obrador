@@ -1,8 +1,14 @@
 import { ImageUp, LoaderCircle, Trash2, TriangleAlert } from "lucide-react";
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
-import { acceptedImageTypes, deleteImage, uploadImage } from "@/lib/media";
+import {
+  acceptedImageTypes,
+  deleteImage,
+  fetchMaxFileBytes,
+  formatMegabytes,
+  uploadImage,
+} from "@/lib/media";
 
 type Status =
   | { kind: "idle" }
@@ -24,9 +30,25 @@ interface AvatarEditorProps {
 export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [maxFileBytes, setMaxFileBytes] = useState<number | null>(null);
   const working = status.kind === "working";
 
-  // The image the profile pointed to before is deleted once nothing shows it any more.
+  useEffect(() => {
+    let current = true;
+
+    fetchMaxFileBytes().then((bytes) => {
+      if (current) {
+        setMaxFileBytes(bytes);
+      }
+    });
+
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  // Upload and save act as one change: the image the profile pointed to before is deleted once
+  // nothing shows it, and a new upload whose save failed is deleted so it does not count.
   async function save(next: string | null, savedLabel: string) {
     try {
       const { previousImageId } = await onSave(next);
@@ -37,6 +59,10 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
 
       setStatus({ kind: "saved", label: savedLabel });
     } catch {
+      if (next) {
+        await deleteImage(next);
+      }
+
       setStatus({ kind: "problem", message: "The photo was not saved. Try again." });
     }
   }
@@ -88,7 +114,8 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            JPEG, PNG, WebP, GIF or AVIF, up to 20 MB.
+            JPEG, PNG, WebP, GIF or AVIF
+            {maxFileBytes === null ? "." : `, up to ${formatMegabytes(maxFileBytes)}.`}
           </p>
         </div>
         <input

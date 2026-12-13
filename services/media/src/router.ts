@@ -1,6 +1,6 @@
 import { imageJson, json, MEDIA_PREFIX } from "./api.ts";
 import type { ImageRow } from "./db/schema.ts";
-import { type ErrorKind, errorResponse } from "./errors.ts";
+import { type ErrorKind, errorResponse, tooLargeResponse } from "./errors.ts";
 import { removeImageFiles, variantPath, writeImageFiles } from "./files.ts";
 import {
   type Hosts,
@@ -11,6 +11,7 @@ import {
 } from "./hosts.ts";
 import { isImageId, parseVariant } from "./ids.ts";
 import { isImageType } from "./image-type.ts";
+import { type Limits, MAX_PIXELS } from "./limits.ts";
 import { moduleLogger } from "./logging.ts";
 import { encodeCursor, parsePageRequest } from "./paging.ts";
 import { quotaFor } from "./quota.ts";
@@ -27,12 +28,14 @@ export type RouterDeps = {
   hosts: Hosts;
   stores: Record<StoreName, Store>;
   lookUpSession: SessionLookup;
+  limits: Limits;
   now: () => Date;
   newId: () => string;
 };
 
 type Route =
   | { name: "healthz" }
+  | { name: "limits" }
   | { name: "images" }
   | { name: "image"; id: string }
   | { name: "file"; id: string; variant: string };
@@ -46,6 +49,9 @@ export function matchRoute(pathname: string): Route | null {
   const rest = parts.slice(1);
   if (rest.length === 1 && rest[0] === "healthz") {
     return { name: "healthz" };
+  }
+  if (rest.length === 2 && rest[0] === "api" && rest[1] === "limits") {
+    return { name: "limits" };
   }
   if (rest[0] === "api" && rest[1] === "images") {
     if (rest.length === 2) {
@@ -111,12 +117,15 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     }
 
     // Refused before the body is read when the user has no space left at all.
-    const quota = quotaFor(user.isAdmin);
+    const quota = quotaFor(deps.limits, user.isAdmin);
     if (store.index.usedBytes(user.id) >= quota) {
       return errorResponse("quota_exceeded");
     }
 
-    const outcome = await readUpload(request);
+    const outcome = await readUpload(request, deps.limits.maxFileBytes);
+    if (outcome.kind === "too_large") {
+      return tooLargeResponse(deps.limits.maxFileBytes);
+    }
     if (outcome.kind !== "ok") {
       return errorResponse(outcome.kind);
     }
@@ -272,6 +281,10 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     return new Response(file, { status: 200, headers });
   };
 
+  /** Public: what a page needs to check a file before sending it. */
+  const limits = (): Response =>
+    json({ maxFileBytes: deps.limits.maxFileBytes, maxPixels: MAX_PIXELS });
+
   const healthz = async (): Promise<Response> => {
     try {
       deps.stores.prod.index.ping();
@@ -291,6 +304,8 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     switch (route?.name) {
       case "healthz":
         return method === "GET" || method === "HEAD" ? healthz() : allow("GET, HEAD");
+      case "limits":
+        return method === "GET" ? limits() : allow("GET");
       case "images":
         if (method === "POST") {
           return upload(request);

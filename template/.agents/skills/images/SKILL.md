@@ -11,23 +11,19 @@ image and shows the image through a helper.
 
 ## Rules
 
-Each rule stands on its own.
-
-- Never accept a file upload in app code. No server function and no server route may read an
-  uploaded file. The browser sends the file straight to the media service.
-- Never store an image in the app's database, in `public/`, or anywhere in the repository when
-  it comes from a user. Files in the repository are for images that are part of the design.
+- The browser sends the file straight to the media service.
 - Store only the image id, in a nullable `text` column of the table the image belongs to.
 - Before a server function stores an image id it received, it must confirm with the media
-  service that the caller may use the image: the caller uploaded it, or the caller is an admin.
+  service that the caller can use the image: the caller uploaded it, or the caller is an admin.
   An id is not a secret: anyone who has seen an image knows its id. An id the row already
   stores needs no new check.
 - Show a stored image through the picture helper, never through a hand-written URL.
 - When a row stops using an image, delete the image at the media service, or it keeps counting
-  against the user's storage.
+  against the user's storage. The one exception is a shared image library for admins
+  (below), where images leave only when an admin deletes them from the library.
 - Tell the user what went wrong with an upload in words. Never show a status code.
 
-## What the media service does, so the app need not
+## What the media service does, so the app does not have to
 
 - It accepts JPEG, PNG, WebP, GIF and AVIF. It decides the type from the file's bytes. SVG is
   refused.
@@ -43,18 +39,25 @@ Each rule stands on its own.
 
 | Limit | Value | What the user sees |
 | --- | --- | --- |
-| File size | 20 MB | "This file is larger than 20 MB." |
+| File size | 20 MB by default | "This file is larger than 20 MB." with the configured limit |
 | Pixel count | 40 megapixels | "This image is damaged or too large in pixels to open." |
 | Type | JPEG, PNG, WebP, GIF, AVIF | "This file is not a JPEG, PNG, WebP, GIF or AVIF image." |
-| Storage per user | 200 MB (2 GB for an admin) | "Your image storage is full." |
+| Storage per user | 200 MB (2 GB for an admin) by default | "Your image storage is full." |
 | Session | Signed in, with the initial password already changed | "You are signed out." or "You cannot upload images right now." |
 
-The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as clear.
+The installation sets the file size and storage limits, so never write a size in the app. For
+a hint such as "up to 20 MB", get the file limit from `fetchMaxFileBytes()` in
+`src/lib/media.ts` and format it with `formatMegabytes`. `uploadImage` checks the file limit
+before it sends a file, and names the limit when it refuses one.
+
+The texts come from `uploadImage` and `uploadProblem` in the same file. Use them, or texts that
+are as clear.
 
 ## Adding an image to a feature
 
-1. **Column.** Add a nullable `text` column for the id to the table, generate the migration and
-   apply it (see the migrations skill).
+1. **Column.** Add a nullable `text` column for the id to the table in `src/db/schema.ts`,
+   write the migration with `bun run db:generate --name <what_changed>`, and apply it with
+   `bun run db:migrate`.
 
    ```ts
    coverImageId: text("cover_image_id"),
@@ -71,22 +74,33 @@ The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as 
      return;
    }
 
-   await saveCover({ data: { productId, imageId: upload.imageId } });
+   try {
+     await saveCover({ data: { productId, imageId: upload.imageId } });
+     setSaved(true);
+   } catch {
+     await deleteImage(upload.imageId);
+     setProblem("The image was not saved. Try again.");
+   }
    ```
+
+   Treat the upload and the save as one change. The server function can throw: the image may
+   not be usable here, the row may be gone, or the media service may not answer. When it
+   throws, delete the image you just uploaded, so that nothing unsaved counts against the
+   user's storage, and show a problem.
 
    Offer the file picker with `accept={acceptedImageTypes}`. Show three states that differ at a
    glance: working, saved, and a problem.
 
 3. **Save the id on the server.** Validate the id with `imageIdSchema`, take the user from the
-   session, and check who may edit the row. When the id differs from the one the row already
-   stores, ask the media service whether the caller may use the image before writing.
+   session, and check who can edit the row. When the id differs from the one the row already
+   stores, ask the media service whether the caller can use the image before writing.
 
-   `usableImageOwner` from `src/lib/media-ownership.ts` asks the service for that one image.
-   It returns the id of the user who uploaded it when the caller uploaded it or is an admin,
-   and null otherwise. Decide with the result:
+   `usableImageOwner` from `src/lib/media-ownership.ts` asks the service for that one image
+   with `GET /_media/api/images/<id>`. It returns the id of the user who uploaded it when the
+   caller uploaded it or is an admin, and null otherwise. Decide with the result:
 
    - Data that several admins share, such as products: any non-null owner is fine. An admin
-     may use an image another admin uploaded.
+     can use an image that another admin uploaded.
    - Data that belongs to one user, such as the account photo: require the owner to be the
      caller, even for an admin.
 
@@ -122,6 +136,8 @@ The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as 
      });
    ```
 
+   Take the imports for this code from the top of `src/server/account.ts`.
+
    For data that belongs to one user, take the user from `requireSession()` instead, filter
    the row by `user.id`, and require `owner === user.id`.
 
@@ -129,18 +145,24 @@ The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as 
 
 4. **Show it.** `Picture` from `src/components/picture.tsx` writes `src` and `srcset` for the
    three sizes. Pass `sizes` with the width the image has on the page, so the browser fetches
-   the smallest file that looks sharp, and always pass `alt`.
+   the smallest file that looks sharp, and always pass `alt`. `imageId` must be a string, so
+   render `Picture` only when the row has an image, and show something else when it has none,
+   as `src/components/avatar.tsx` does with initials.
 
    ```tsx
-   <Picture imageId={product.coverImageId} alt={product.name} sizes="(min-width: 768px) 400px, 100vw" />
+   {product.coverImageId && (
+     <Picture imageId={product.coverImageId} alt={product.name} sizes="(min-width: 768px) 400px, 100vw" />
+   )}
    ```
 
    Give the image a fixed box (`width` and `height`, or an aspect-ratio class) so the page does
-   not jump when it loads. For a single URL, for example in an Open Graph tag, use
-   `imageUrl(id, "lg")`.
+   not jump when it loads. For a single URL, use `imageUrl(id, "lg")`. It returns a path on the
+   site's own origin, so a tag that needs an absolute URL, such as an Open Graph image, needs
+   the site's origin in front of it.
 
 5. **Clean up.** After the row points to another image or to none, call `deleteImage(oldId)`
-   in the browser. The service deletes softly and only for the owner or an admin. With a
+   in the browser. The service accepts it only from the owner or an admin. It stops counting
+   the image against the owner's storage at once and removes its files after 30 days. With a
    shared image library (below), skip this step: another row may use the same image, so
    images leave only when an admin deletes them from the library.
 
@@ -152,7 +174,7 @@ admin can reuse any product photo, build a library page under `_admin/`:
 - List every image with `GET /_media/api/images?all=1` from the browser. Only admins get it.
   The answer is `{ images, nextCursor }`, newest first; pass `cursor=<nextCursor>` for the next
   page and `limit` (1 to 100, default 50) for the page size. Each image has `id`,
-  `ownerId`, `width`, `height`, `bytes`, `created` and `urls`.
+  `ownerId`, `type`, `width`, `height`, `bytes`, `created` and `urls`.
 - Picking an image stores its id through a server function that requires the admin role and
   accepts any non-null owner from `usableImageOwner`.
 - Deleting from the library calls `deleteImage(id)`. Before that, check in the app's database

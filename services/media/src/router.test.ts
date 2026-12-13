@@ -6,7 +6,10 @@ import sharp from "sharp";
 import type { ImageJson } from "./api.ts";
 import { imageDir } from "./files.ts";
 import type { ImageType } from "./image-type.ts";
-import { MAX_FILE_BYTES, USER_QUOTA_BYTES } from "./limits.ts";
+import { DEFAULT_LIMITS, MB } from "./limits.ts";
+
+const MAX_FILE_BYTES = DEFAULT_LIMITS.maxFileBytes;
+const USER_QUOTA_BYTES = DEFAULT_LIMITS.userQuotaBytes;
 import {
   ADMIN,
   ALICE,
@@ -532,6 +535,44 @@ describe("deletion", () => {
     const response = await remove(image.id, { user: ADMIN, host: PREVIEW_HOST });
     assert.equal(response.status, 404);
     assert.equal((await fetchImage(image.urls.sm)).status, 200);
+  });
+});
+
+describe("configured limits", () => {
+  test("the file limit and the quotas come from the configuration", async () => {
+    const limits = { maxFileBytes: 1 * MB, userQuotaBytes: 2 * MB, adminQuotaBytes: 3 * MB };
+    const small = await openTestMedia(undefined, limits);
+    try {
+      const big = new Uint8Array(MB + 1);
+      big.set(await makeImage("jpeg", 10, 10));
+      const refused = await small.handle(uploadRequest(big, { user: ALICE }));
+      assert.equal(refused.status, 413);
+      assert.deepEqual(await refused.json(), {
+        error: "too_large",
+        message: "The file is larger than 1 MB.",
+        maxFileBytes: MB,
+      });
+
+      const filler = {
+        id: "h".repeat(22),
+        ownerId: ADMIN.id,
+        type: "jpeg",
+        width: 1,
+        height: 1,
+        bytes: 2 * MB,
+        created: new Date(),
+      };
+      assert.equal(small.prod.index.insertWithinQuota(filler, limits.adminQuotaBytes), true);
+      const jpeg = await makeImage("jpeg", 20, 20);
+      // The admin still has room under 3 MB; a user with as much stored would not.
+      assert.equal((await small.handle(uploadRequest(jpeg, { user: ADMIN }))).status, 201);
+
+      const answer = await small.handle(mediaRequest("/_media/api/limits", { origin: null }));
+      assert.equal(answer.status, 200);
+      assert.deepEqual(await answer.json(), { maxFileBytes: MB, maxPixels: 40_000_000 });
+    } finally {
+      await small.close();
+    }
   });
 });
 

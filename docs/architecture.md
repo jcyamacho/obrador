@@ -1,111 +1,116 @@
 # Architecture
 
-Obrador is deployed once. From then on a coding agent with a web interface changes the app, validates it and publishes it without leaving that environment.
+You deploy Obrador once. After that, a coding agent with a web interface changes the app, checks it and publishes it, all inside the same installation.
 
-One rule shapes the design: the agent is part of the infrastructure, but it cannot touch the pieces that let you recover from its mistakes (the proxy, the auth server, the deployer and the production data).
+One rule shapes the design: the agent is part of the infrastructure, but it cannot change the pieces that let you recover from its mistakes. Those pieces are the proxy, the auth server, the deployer and the production data.
 
 ## Services
 
-An installation is one service: an `appliance` container with a volume at `/data`. The databases are SQLite files on that volume, so there is no database server. The app runs as a process inside the appliance, not in a container of its own, because platforms such as Railway do not let a container start other containers.
+An installation is one service: an `appliance` container with a volume at `/data`. The databases are SQLite files on that volume, so there is no database server. The app runs as a process inside the appliance, not in its own container, because platforms such as Railway do not let a container start other containers.
 
-Inside the appliance there are two planes.
+The processes inside the appliance belong to two planes.
 
 | Plane | Processes | The agent can write to it |
 | --- | --- | --- |
 | Stable | Traefik, auth server, media service, deployer | No |
-| Mutable | T3 Code (the agent), live preview, app releases | Only the workspace and its own home |
+| Mutable | T3 Code (the agent), live preview, app releases | Only the workspace, the build directories, the development database and its own home |
 
 ## Processes
 
-s6-overlay starts and supervises the fixed processes. The deployer starts and stops the app's processes.
+s6-overlay starts and supervises the fixed processes. The deployer starts and stops the live preview and the app releases.
 
 | Process | Unix user | Listens on | Writes to |
 | --- | --- | --- | --- |
-| Traefik | `obrador` | `0.0.0.0:8080`, the only public port | Nothing |
+| Traefik | `obrador` | `0.0.0.0:8080` (or the port in `PORT`), plus `0.0.0.0:8443` when `TLS_MODE=acme`. These are the only public ports. | `/data/acme`, when `TLS_MODE=acme` |
 | Auth server | `obrador` | `127.0.0.1:4100` | The auth database |
 | Media service | `obrador` | `127.0.0.1:4400` | `/data/media` |
-| Deployer | `obrador` | `127.0.0.1:4200` and `/run/obrador/deployer.sock` | `/data/releases`, `/data/state`, the Traefik dynamic config |
+| Deployer | `obrador` | `127.0.0.1:4200` and `/run/obrador/deployer.sock` | `/data/releases`, `/data/current`, `/data/state`, `/data/env`, `/data/backups`, `/data/logs`, the production database (to restore a backup), the Traefik dynamic configuration |
 | T3 Code | `agent` | `127.0.0.1:4300` | `/data/workspace`, `/data/agent` |
-| Live preview (`vite dev`) | `agent` | `127.0.0.1:5173` | `/data/workspace`, the development database |
-| Active release | `app` | `127.0.0.1:5000-5099`, one port per release | The production database |
+| Live preview (`vite dev`), only when `PREVIEW_HOST` is set | `agent` | `127.0.0.1:5173` | `/data/workspace`, the development database |
+| Active release | `app` | One port per release, from `127.0.0.1:5000` to `127.0.0.1:5099` | The production database |
 
-Before any service starts, an init step running as root creates the directories with their ownership, generates the secrets and the environment files, and creates the workspace from the seed app on a new installation.
+Before any service starts, an init script runs as root on every container start. It checks the required variables and creates the directories with their owners. It then runs the deployer's init step as `obrador`, which generates the auth secret and writes the environment files. On a new installation, it also creates the workspace from the seed app as `agent`.
 
 ## Routing
 
-All traffic enters through Traefik, which routes by host name. Hosts are used instead of path prefixes because T3 Code and the Vite dev server each expect the root of their origin.
+All traffic enters through Traefik, which routes by host name. Obrador uses separate hosts instead of path prefixes because T3 Code and the Vite dev server each expect to own the root of their origin.
 
 | Host | Path | Goes to | Who gets in |
 | --- | --- | --- | --- |
-| `APP_HOST` | `/` | Active release | Public; the app decides per route |
+| `APP_HOST` | `/` | Active release | Public. The app decides for each route. |
 | `AGENT_HOST` | `/` | T3 Code | Role `admin` |
 | `AGENT_HOST` | `/_obrador/*` | Deployer panel | Role `admin` |
-| `PREVIEW_HOST` | `/` | Live preview | Role `admin` |
+| `PREVIEW_HOST`, when set | `/` | Live preview | Role `admin` |
+| `APP_HOST`, `PREVIEW_HOST` | `/_media/*` | Media service | Public. The media service checks each request itself. |
 | Any host | `/_auth/*` | Auth server | Public (sign-in, sign-up, session) |
 
-- The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`, which only the deployer writes, atomically, on every release change.
-- The agent and preview hosts are protected by a `forwardAuth` middleware that asks the auth server before each request, including WebSocket upgrades.
-- The app service is a failover pair: Traefik health-checks the active release on `/healthz` and serves a static maintenance page, with a link to the agent, whenever no release is healthy.
-- `/_auth/verify`, the endpoint behind `forwardAuth`, is blocked for requests that come from outside the container.
+- Traefik tries routes in this order of priority: `/_auth/verify` (1000), `/_auth` (900), `/_media` (850), the panel (800), the agent (700), the preview (600) and the app (500). So the auth and media paths answer on the app host before the app sees the request.
+- The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`. Only the deployer writes it: when it starts and on every release change, always by replacing the whole file at once.
+- A `forwardAuth` middleware protects the agent host, the panel and the preview host. It asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
+- The media service serves image files and `GET /_media/api/limits` to anyone. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
+- The app route has a fallback. Traefik checks `/healthz` on the active release every 5 seconds. When no release is healthy, the deployer answers instead with a maintenance page that links to the agent.
+- `/_auth/verify`, the endpoint behind `forwardAuth`, refuses requests that come from outside the container.
 
 ## Authentication
 
-The auth server is a separate service built on Better Auth. It serves the app and the agent at once. It does not live inside the app because, if the agent broke the app, the admin would lose the sign-in and could not reach the agent to fix it.
+The auth server is a separate service built on Better Auth. One auth server handles sign-in for the app, the agent and the media service. It does not live inside the app because, if the agent broke the app, the admin would lose the sign-in and could not reach the agent to fix it.
 
-- Users, sessions and accounts live in the auth database, which only the auth server can reach.
-- There are two roles, `admin` and `user`. The first admin is created at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD` and must change the password at the first sign-in.
-- The app never installs Better Auth on its server. Its forms call `/_auth/api/*` on their own origin, and its server asks the auth server over `127.0.0.1` who the current user is.
-- The app keeps a `profiles` table (auth user id, name, email) that it updates from the session, so app tables can reference users without reading the `auth` database.
-- With hosts under one parent domain and `COOKIE_DOMAIN` set, one sign-in covers every host. Otherwise the admin signs in once per host; the users are the same.
-- T3 Code keeps its own access control by device pairing. The panel's "Link this browser" button creates a one-time pairing link, so the admin never needs a terminal.
+- Users, sessions and accounts live in the auth database. The app, the media service and Traefik ask the auth server over HTTP. Besides the auth server, only the deployer opens the file, to back it up.
+- There are two roles, `admin` and `user`. The auth server creates the first admin at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. That admin must change the password at the first sign-in.
+- The app uses only Better Auth's browser client. Its forms call `/_auth/api/*` on their own origin. Its server does not run Better Auth: it asks the auth server over `127.0.0.1` who the current user is.
+- The app keeps a `profiles` table with the auth user id, name and email, and updates it from the session. App tables reference `profiles`, so the app never reads the auth database.
+- When all hosts are under one parent domain and `COOKIE_DOMAIN` is set, one sign-in covers every host. Otherwise the admin signs in once on each host, with the same account.
+- T3 Code also has its own access control, which pairs each browser with the agent. The panel's "Link this browser" button creates a one-time pairing link, so the admin never needs a terminal.
 
 ## Publishing a release
 
-The agent works in `/data/workspace`, a git repository whose `main` branch is the source of truth. It interacts with the infrastructure only through the `obrador` CLI, which talks to the deployer over a Unix socket.
+The agent works in `/data/workspace`, a git repository. Its `main` branch is the source of truth. The agent acts on the infrastructure only through the `obrador` CLI, which talks to the deployer over a Unix socket.
 
-The agent's guide tells it to finish each task with a commit and to publish only when the admin asks, so the admin reviews the change in the live preview first.
+The agent's guide tells it to finish each task with a commit and to publish only when the admin asks. So the admin reviews the change in the live preview first.
 
 `obrador deploy` runs these steps for the current commit of `main`:
 
-1. Lock. One deploy at a time.
-2. Snapshot. Requires a clean tree and exports the commit to `/data/builds/<sha>`.
-3. Install, with the frozen lockfile.
-4. Production variable check. The app's `src/env.ts` is loaded with the production environment; a missing variable stops the deploy here.
-5. Quality gate: `bun run check` (types, lint, format, tests).
+1. Lock. Only one deploy, rollback or restore runs at a time.
+2. Snapshot. Requires a clean working tree, then exports the commit to `/data/builds/<sha>`.
+3. Install the dependencies, with the frozen lockfile.
+4. Check the production variables. The app's `src/env.ts` is loaded with the production environment. A missing variable stops the deploy here.
+5. Quality gate: `bun run check` (types, lint, format and tests).
 6. Build: `bun run build`.
-7. Package. Copies `.output`, the migrations and a `release.json` to `/data/releases/<sha>`.
+7. Package. Copies `.output` and `drizzle` into `/data/releases/<sha>` and adds a `release.json`.
 8. Backup. If migrations are pending, copies the production database first.
 9. Migrate the production database, as user `app`.
-10. Start the release on a free port as user `app`.
-11. Health check on `/healthz`, up to `DEPLOY_HEALTH_TIMEOUT` seconds.
-12. Switch traffic by rewriting the Traefik config, then stop the previous release after a grace period and prune old releases.
+10. Start the release as user `app`, on a free port from 5000 to 5099.
+11. Health check: wait for `/healthz` to answer 200, for up to `DEPLOY_HEALTH_TIMEOUT` seconds (60 by default).
+12. Switch traffic by rewriting the Traefik configuration and pointing `/data/current` at the new release. Then stop the previous release after a 10-second grace period, delete releases beyond `RELEASES_KEEP` (5 by default), and push the commit to `GIT_REMOTE_URL` when it is set.
 
-Steps 2 to 6 run as user `agent`, so code the agent wrote never runs as the deployer.
+Steps 2, 3, 5 and 6 run as user `agent`. In step 7, user `agent` also packs the build into an archive, and the deployer only unpacks that archive. Steps 4 and 9 run as user `app`. Code that the agent wrote never runs as the deployer's user.
 
 | Failure in | Result | What happens next |
 | --- | --- | --- |
-| Steps 2 to 7 | Production is untouched | The agent reads `obrador logs` and fixes the commit |
-| Step 9 | The schema may have changed, the code has not | Backward-compatible migrations keep the previous release working; restore from the backup if needed |
-| Steps 10 and 11 | The new release does not start or answer | It is stopped; the previous release keeps serving |
+| Steps 2 to 8 | Production is untouched | The agent reads `obrador logs` and fixes the commit |
+| Step 9 | The schema may have changed, the code has not | Backward-compatible migrations keep the previous release working. An admin can restore the backup if needed. |
+| Steps 10 and 11 | The new release does not start or does not answer | The new release is stopped, and the previous release keeps serving |
 | After step 12 | The new release serves but misbehaves | `obrador rollback` points traffic at the previous release |
 
-A rollback changes code, not data. Restoring the database is an explicit admin action in the panel.
+A rollback changes code, not data. Restoring the database is a separate action that an admin takes in the panel.
 
-On a new installation the deployer starts a seed release that was built into the image, so the app answers without waiting for a first build.
+On a new installation, the deployer starts a seed release that was built into the image, so the app answers without waiting for a first build.
 
 ## Data
 
-There are three SQLite databases, one file each, in separate directories. File ownership decides who reaches which, so the agent can only open the development one.
+There are five SQLite databases, one file each, in separate directories. File ownership decides which process can open which file, so the agent can only open the development app database.
 
 | Database | File | Who can open it |
 | --- | --- | --- |
 | Auth | `/data/db/auth/auth.db` | `obrador`: the auth server, and the deployer for backups |
-| Production | `/data/db/prod/app.db` | `app` and `obrador`: the active release, and the deployer for migrations, backups and restore |
+| Production | `/data/db/prod/app.db` | `app` and `obrador`: the active release and the migrations as `app`, and the deployer for backups and restores |
 | Development | `/data/db/dev/app.db` | `agent`: the agent and the live preview |
+| Media index, website | `/data/media/prod/media.db` | `obrador`: the media service, and the deployer for backups and usage figures |
+| Media index, preview | `/data/media/dev/media.db` | `obrador`: the media service |
 
-Every connection uses write-ahead logging and a busy timeout, because the old and the new release overlap for a few seconds during a traffic switch and the deployer migrates while a release serves. SQLite allows one writer at a time.
+Every connection uses write-ahead logging and a busy timeout, because SQLite allows only one writer at a time. During a traffic switch, the old and the new release use the production database together for a few seconds. The deployer also migrates while a release serves.
 
-The volume must be a local disk. SQLite's locking is not reliable on a network file system.
+The volume must be a local disk, because SQLite's locking is not reliable on a network file system.
 
 ## The `/data` volume
 
@@ -116,12 +121,12 @@ The volume must be a local disk. SQLite's locking is not reliable on a network f
 ├── builds/<sha>/         temporary build directories
 ├── releases/<id>/        .output, drizzle/ and release.json
 ├── current -> releases/<id>
-├── state/                release records, app variables, deploy lock
+├── state/                release records, app variables, deploy lock, git mirror
 ├── db/                   SQLite databases: auth, prod, dev
-├── media/                uploaded images: prod, dev
+├── media/                uploaded images and their index: prod, dev
 ├── secrets/              the generated auth secret
 ├── env/                  rendered environment files for production and development
-├── backups/              pre-migration and daily database copies
+├── backups/              pre-migration copies, and daily copies of the production, auth and media index databases, kept 7 days
 ├── acme/                 certificates, when TLS_MODE=acme
 └── logs/                 deploy, release and preview logs
 ```
@@ -133,5 +138,6 @@ The volume must be a local disk. SQLite's locking is not reliable on a network f
 | `releases` | `obrador` | Read |
 | `db/dev` | `agent` | Read and write |
 | `db/prod`, `db/auth` | `app`, `obrador` | Nothing |
+| `media` | `obrador` | Nothing. Images are reached only through HTTP. |
 | `state`, `backups`, `secrets`, `env/app.prod.env` | `obrador` | Nothing |
 | `logs` | `obrador` | Read only through `obrador logs` |
