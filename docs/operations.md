@@ -79,7 +79,7 @@ Log files are rotated by size.
 
 ## Updating the appliance
 
-The image is versioned (`:1`, `:1.2`). Pulling a new image updates Traefik, the auth server, the deployer, T3 Code and Claude Code. It does not touch `/data`.
+The image is published to `ghcr.io/jcyamacho/obrador` by GitHub Actions: `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation so an update happens when you choose it. Pulling a new image updates Traefik, the auth server, the deployer, T3 Code and Claude Code. It does not touch `/data`.
 
 - Migrations of the `auth` database are applied by the auth server when it starts.
 - The seed app is copied only on a new installation. Later improvements to it do not reach existing installations, whose code has already diverged.

@@ -8,7 +8,7 @@ An installation is one service: the appliance, with one volume. The databases ar
 
 ## Setting up the template
 
-1. Create a project and add a service for the appliance. Either deploy the published image (`ghcr.io/jcyamacho/obrador:1`), or deploy this repository and set the service's config file path to `railway/railway.json`, which selects `appliance/Dockerfile` and the `/ping` health check.
+1. Create a project and add a service for the appliance. Either deploy the published image (`ghcr.io/jcyamacho/obrador:latest`), or deploy this repository and set the service's config file path to `railway/railway.json`, which selects `appliance/Dockerfile` and the `/ping` health check.
 2. Attach a volume to the appliance and mount it at `/data`.
 3. Set the appliance variables:
 

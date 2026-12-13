@@ -1,6 +1,6 @@
 services:
   appliance:
-    image: ghcr.io/jcyamacho/obrador:1
+    image: ghcr.io/jcyamacho/obrador:latest
     build:
       context: .
       dockerfile: appliance/Dockerfile

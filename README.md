@@ -83,7 +83,7 @@ docker run -d -p 80:8080 -v obrador-data:/data \
   -e APP_HOST=app.localhost -e AGENT_HOST=agent.localhost -e PREVIEW_HOST=preview.localhost \
   -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=choose-an-initial-password \
   -e ANTHROPIC_API_KEY=sk-ant-... \
-  ghcr.io/jcyamacho/obrador:1
+  ghcr.io/jcyamacho/obrador:latest
 ```
 
 The keys the app itself needs, such as third-party API keys, are not appliance variables. Manage them in the panel, with one value for production and one for development.
