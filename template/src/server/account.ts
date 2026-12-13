@@ -8,7 +8,7 @@ import { env } from "@/env";
 import { requireSession } from "@/lib/auth";
 import { profileDetailsSchema } from "@/lib/account";
 import { imageIdSchema } from "@/lib/media";
-import { callerOwnsImage } from "@/lib/media-ownership";
+import { usableImageOwner } from "@/lib/media-ownership";
 import { sessionLookupHeaders } from "@/lib/session";
 
 // The user id always comes from the session. The input never names a user, so one user cannot
@@ -41,7 +41,8 @@ const avatarSchema = z.object({ imageId: imageIdSchema.nullable() });
 /**
  * Sets the caller's avatar to an image they uploaded, or clears it with null. An id is only
  * text until the media service confirms that the image is the caller's: without that check a
- * user could point their profile at any image whose id they have seen.
+ * user could point their profile at any image whose id they have seen. An admin may use any
+ * image, but an avatar is personal, so it must still be the caller's own upload.
  */
 export const updateAvatar = createServerFn({ method: "POST" })
   .validator(avatarSchema)
@@ -49,13 +50,13 @@ export const updateAvatar = createServerFn({ method: "POST" })
     const { user } = await requireSession();
 
     if (data.imageId) {
-      const owned = await callerOwnsImage({
+      const owner = await usableImageOwner({
         imageId: data.imageId,
         mediaUrl: env.MEDIA_INTERNAL_URL,
         headers: sessionLookupHeaders(getRequestHeaders()),
       });
 
-      if (!owned) {
+      if (owner !== user.id) {
         throw new Error("That image is not one of your uploads.");
       }
     }

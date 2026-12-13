@@ -159,7 +159,9 @@ the previous release during a deploy and the deployer all open the same file.
   app. No server function or server route may receive a file, and no uploaded file may be
   stored in the database or the repository.
 - A table stores only the id of an image. A server function that stores an id it received
-  must first confirm with the media service that the image belongs to the caller.
+  must first confirm with the media service that the caller may use the image, unless the row
+  already stores that same id. A user may use their own uploads, and an admin may use any
+  image, so the admins of a site can share one pool of images.
 - Pages show an image through the picture helper in `src/components/picture.tsx`.
 - The media service, its limits and its storage are out of reach, like the auth server. Read
   the images skill before you add an image to a feature.

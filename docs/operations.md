@@ -64,7 +64,7 @@ There is no panel action for the auth database. Stop the appliance, unpack the d
 
 ## Images
 
-Uploaded images live in `/data/media/prod` (the website) and `/data/media/dev` (the preview), each with its own `media.db` index. Any signed-in user can upload, within a quota of 200 MB per user and 2 GB per admin; a file can be up to 20 MB. A deleted image stops being served at once and its files are removed after 30 days.
+Uploaded images live in `/data/media/prod` (the website) and `/data/media/dev` (the preview), each with its own `media.db` index. Any signed-in user can upload, within a quota of 200 MB per user and 2 GB per admin; a file can be up to 20 MB. Every image is public to view; a user manages their own uploads, and an admin can use and delete any image. A deleted image stops being served at once and its files are removed after 30 days.
 
 The daily backup copies the production `media.db`, not the image files. To protect the images, copy `/data/media/prod` elsewhere or use your platform's volume backups.
 

@@ -19,8 +19,9 @@ Each rule stands on its own.
   it comes from a user. Files in the repository are for images that are part of the design.
 - Store only the image id, in a nullable `text` column of the table the image belongs to.
 - Before a server function stores an image id it received, it must confirm with the media
-  service that the image belongs to the caller. An id is not a secret: anyone who has seen an
-  image knows its id.
+  service that the caller may use the image: the caller uploaded it, or the caller is an admin.
+  An id is not a secret: anyone who has seen an image knows its id. An id the row already
+  stores needs no new check.
 - Show a stored image through the picture helper, never through a hand-written URL.
 - When a row stops using an image, delete the image at the media service, or it keeps counting
   against the user's storage.
@@ -77,32 +78,54 @@ The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as 
    glance: working, saved, and a problem.
 
 3. **Save the id on the server.** Validate the id with `imageIdSchema`, take the user from the
-   session, and ask the media service whether the image is the caller's before writing.
+   session, and check who may edit the row. When the id differs from the one the row already
+   stores, ask the media service whether the caller may use the image before writing.
+
+   `usableImageOwner` from `src/lib/media-ownership.ts` asks the service for that one image.
+   It returns the id of the user who uploaded it when the caller uploaded it or is an admin,
+   and null otherwise. Decide with the result:
+
+   - Data that several admins share, such as products: any non-null owner is fine. An admin
+     may use an image another admin uploaded.
+   - Data that belongs to one user, such as the account photo: require the owner to be the
+     caller, even for an admin.
+
+   Check only a changed id. A form that saves the whole row sends back the image it already
+   has, and that image may be another admin's upload.
 
    ```ts
    export const saveCover = createServerFn({ method: "POST" })
      .validator(z.object({ productId: z.string(), imageId: imageIdSchema.nullable() }))
      .handler(async ({ data }) => {
-       const { user } = await requireSession();
+       const { user } = await requireRole("admin");
+       const product = await findProduct(db, data.productId);
 
-       if (data.imageId) {
-         const owned = await callerOwnsImage({
+       if (!product) {
+         throw new Error("That product does not exist.");
+       }
+
+       const changed = data.imageId !== product.coverImageId;
+
+       if (changed && data.imageId) {
+         const owner = await usableImageOwner({
            imageId: data.imageId,
            mediaUrl: env.MEDIA_INTERNAL_URL,
            headers: sessionLookupHeaders(getRequestHeaders()),
          });
 
-         if (!owned) {
-           throw new Error("That image is not one of your uploads.");
+         if (owner === null) {
+           throw new Error("That image cannot be used here.");
          }
        }
 
-       // Write the id to the row, filtered by user.id, and return the id it replaced.
+       // Write the id to the row and return the id it replaced.
      });
    ```
 
-   `callerOwnsImage` is in `src/lib/media-ownership.ts`. Keep every ownership question in that
-   module.
+   For data that belongs to one user, take the user from `requireSession()` instead, filter
+   the row by `user.id`, and require `owner === user.id`.
+
+   Keep every question about who owns an image in `src/lib/media-ownership.ts`.
 
 4. **Show it.** `Picture` from `src/components/picture.tsx` writes `src` and `srcset` for the
    three sizes. Pass `sizes` with the width the image has on the page, so the browser fetches
@@ -117,7 +140,25 @@ The texts come from `uploadProblem` in `src/lib/media.ts`. Use them or texts as 
    `imageUrl(id, "lg")`.
 
 5. **Clean up.** After the row points to another image or to none, call `deleteImage(oldId)`
-   in the browser. The service deletes softly and only for the owner or an admin.
+   in the browser. The service deletes softly and only for the owner or an admin. With a
+   shared image library (below), skip this step: another row may use the same image, so
+   images leave only when an admin deletes them from the library.
+
+## A shared image library for admins
+
+When the admins of a site should pick from one pool of images, for example a shop where any
+admin can reuse any product photo, build a library page under `_admin/`:
+
+- List every image with `GET /_media/api/images?all=1` from the browser. Only admins get it.
+  The answer is `{ images, nextCursor }`, newest first; pass `cursor=<nextCursor>` for the next
+  page and `limit` (1 to 100, default 50) for the page size. Each image has `id`,
+  `ownerId`, `width`, `height`, `bytes`, `created` and `urls`.
+- Picking an image stores its id through a server function that requires the admin role and
+  accepts any non-null owner from `usableImageOwner`.
+- Deleting from the library calls `deleteImage(id)`. Before that, check in the app's database
+  that no row uses the id, or tell the admin which rows lose their image.
+- Storage still counts per uploader: each image counts against the quota of the admin who
+  uploaded it.
 
 ## Working example
 

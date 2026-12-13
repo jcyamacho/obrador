@@ -1,69 +1,47 @@
 import { z } from "zod";
 
-// The app has no access to the media service's database. To learn whether an image belongs to
-// a user, the server asks the service for that user's own images, with the user's cookies, and
-// looks for the id. This is the only place that does so.
+// The app has no access to the media service's database. To learn who owns an image, the server
+// asks the service for that one image with the caller's cookies. The service answers only to
+// the image's owner and to admins. This is the only place that asks.
 
 const requestTimeoutMs = 5000;
-// Enough for an image uploaded a moment ago, which the service lists first, and a bound on how
-// much one request to the app can make the service work.
-const maxPages = 5;
 
-const listSchema = z.object({
-  images: z.array(z.object({ id: z.string() })),
-  nextCursor: z.string().nullish(),
-});
+const imageSchema = z.object({ ownerId: z.string() });
 
 /** The part of `fetch` this module uses. A test passes its own. */
-export type ListRequest = (
+export type ImageRequest = (
   url: URL,
   init: { headers: Headers; signal: AbortSignal },
 ) => Promise<Response>;
 
-export interface OwnershipQuestion {
+export interface ImageQuestion {
   imageId: string;
   /** Base URL of the media service, reached without the proxy. */
   mediaUrl: string;
   /** The caller's cookie and public host, as for the session lookup. */
   headers: Headers;
-  fetch?: ListRequest;
+  fetch?: ImageRequest;
 }
 
-/** True when the media service lists `imageId` among the caller's own images. */
-export async function callerOwnsImage(question: OwnershipQuestion): Promise<boolean> {
+/**
+ * The id of the user who uploaded `imageId`, when the caller may use the image: the caller
+ * uploaded it, or the caller is an admin. Null for an image the caller may not use, a deleted
+ * image, an id nobody has, or a caller without a session.
+ */
+export async function usableImageOwner(question: ImageQuestion): Promise<string | null> {
   const { imageId, mediaUrl, headers, fetch: request = fetch } = question;
-  let cursor: string | null = null;
+  const url = new URL(`/_media/api/images/${encodeURIComponent(imageId)}`, mediaUrl);
+  const response = await request(url, { headers, signal: AbortSignal.timeout(requestTimeoutMs) });
 
-  for (let page = 0; page < maxPages; page += 1) {
-    const url = new URL("/_media/api/images", mediaUrl);
-
-    if (cursor) {
-      url.searchParams.set("cursor", cursor);
-    }
-
-    const response = await request(url, { headers, signal: AbortSignal.timeout(requestTimeoutMs) });
-
-    // Without a session the service answers 401: nobody is signed in, so nobody owns the image.
-    if (response.status === 401 || response.status === 403) {
-      return false;
-    }
-
-    if (!response.ok) {
-      throw new Error(`The media service answered ${response.status} to the image list.`);
-    }
-
-    const list = listSchema.parse(await response.json());
-
-    if (list.images.some((image) => image.id === imageId)) {
-      return true;
-    }
-
-    if (!list.nextCursor) {
-      return false;
-    }
-
-    cursor = list.nextCursor;
+  if (response.status === 401 || response.status === 403 || response.status === 404) {
+    return null;
   }
 
-  return false;
+  if (!response.ok) {
+    throw new Error(`The media service answered ${response.status} to the image lookup.`);
+  }
+
+  const image = imageSchema.parse(await response.json());
+
+  return image.ownerId;
 }

@@ -62,7 +62,8 @@ export function matchRoute(pathname: string): Route | null {
   return null;
 }
 
-function canDelete(user: SessionUser, row: ImageRow): boolean {
+/** The owner and every admin may read an image's record, use it and delete it. */
+function canManage(user: SessionUser, row: ImageRow): boolean {
   return user.isAdmin || row.ownerId === user.id;
 }
 
@@ -190,6 +191,24 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     return json({ images, nextCursor });
   };
 
+  const show = async (request: Request, id: string): Promise<Response> => {
+    const auth = await authorize(request, false);
+    if (typeof auth === "string") {
+      return errorResponse(auth);
+    }
+    const { store, user } = auth;
+
+    const row = isImageId(id) ? store.index.findLive(id) : undefined;
+    const type = row?.type;
+    if (row === undefined || type === undefined || !isImageType(type)) {
+      return errorResponse("not_found");
+    }
+    if (!canManage(user, row)) {
+      return errorResponse("forbidden");
+    }
+    return json(imageJson({ ...row, type }));
+  };
+
   const remove = async (request: Request, id: string): Promise<Response> => {
     const auth = await authorize(request, true);
     if (typeof auth === "string") {
@@ -201,7 +220,7 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     if (row === undefined) {
       return errorResponse("not_found");
     }
-    if (!canDelete(user, row)) {
+    if (!canManage(user, row)) {
       return errorResponse("forbidden");
     }
 
@@ -278,7 +297,10 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
         }
         return method === "GET" ? list(request, url) : allow("GET, POST");
       case "image":
-        return method === "DELETE" ? remove(request, route.id) : allow("DELETE");
+        if (method === "GET") {
+          return show(request, route.id);
+        }
+        return method === "DELETE" ? remove(request, route.id) : allow("GET, DELETE");
       case "file":
         return method === "GET" || method === "HEAD"
           ? serveFile(request, route.id, route.variant)

@@ -465,6 +465,33 @@ describe("listing", () => {
   });
 });
 
+describe("one image's record", () => {
+  const show = (id: string, options: Parameters<typeof mediaRequest>[1]) =>
+    media.handle(mediaRequest(`/_media/api/images/${id}`, options));
+
+  test("the owner and any admin get it; other users, strangers and deleted images do not", async () => {
+    const image = await uploaded(await makeImage("jpeg", 20, 20), { user: ALICE });
+
+    const byOwner = await show(image.id, { user: ALICE });
+    assert.equal(byOwner.status, 200);
+    assert.deepEqual(await byOwner.json(), image);
+
+    const byAdmin = await show(image.id, { user: ADMIN });
+    assert.equal(byAdmin.status, 200);
+    assert.equal(((await byAdmin.json()) as ImageJson).ownerId, "alice");
+
+    assert.equal((await show(image.id, { user: BOB })).status, 403);
+    assert.equal((await show(image.id, {})).status, 401);
+    assert.equal((await show(image.id, { user: ADMIN, host: PREVIEW_HOST })).status, 404);
+    assert.equal((await show("not-an-id", { user: ADMIN })).status, 404);
+
+    await media.handle(
+      mediaRequest(`/_media/api/images/${image.id}`, { method: "DELETE", user: ALICE }),
+    );
+    assert.equal((await show(image.id, { user: ADMIN })).status, 404);
+  });
+});
+
 describe("deletion", () => {
   const remove = (id: string, options: Parameters<typeof mediaRequest>[1]) =>
     media.handle(mediaRequest(`/_media/api/images/${id}`, { method: "DELETE", ...options }));
