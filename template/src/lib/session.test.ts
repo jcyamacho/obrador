@@ -120,7 +120,18 @@ describe("accessRedirect", () => {
 
     expect(accessRedirect(session, "/account")).toEqual({
       reason: "password-change",
-      href: "/_auth/change-password?redirect=%2Faccount",
+      returnTo: "/account",
+    });
+  });
+
+  it("lets a user with an initial password reach the change-password page", () => {
+    const session = { user: { ...user, mustChangePassword: true } };
+    const options = { allowInitialPassword: true };
+
+    expect(accessRedirect(session, "/change-password", options)).toBeNull();
+    expect(accessRedirect(null, "/change-password", options)).toEqual({
+      reason: "signed-out",
+      returnTo: "/change-password",
     });
   });
 

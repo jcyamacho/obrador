@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { env } from "@/env";
 
-const settingsSchema = z.object({ signupEnabled: z.boolean() });
+// `recoveryEnabled` says whether the auth server can send password reset emails.
+const settingsSchema = z.object({
+  signupEnabled: z.boolean(),
+  recoveryEnabled: z.boolean().default(false),
+});
 
 const requestTimeoutMs = 5000;
 

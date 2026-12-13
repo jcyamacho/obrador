@@ -157,6 +157,14 @@ the previous release during a deploy and the deployer all open the same file.
 - Better Auth runs as a separate service under `/_auth` on the same origin. Do not install or
   configure Better Auth on this app's server, and do not create user, session or account
   tables here.
+- Every account page an end user sees belongs to this app and is yours to change: `/login`,
+  `/signup`, `/account`, `/change-password`, `/forgot-password` and `/reset-password`. They
+  call the auth server's API under `/_auth/api` through the auth client.
+- The pages the auth server itself serves under `/_auth/` (its own login, change password and
+  recovery pages) are the administrator's fallback for when the app is broken. You cannot
+  change them, and no link in the app may lead a user to them.
+- A user who still has an initial password is sent to `/change-password` by every other
+  signed-in page. That page lies outside `_authed/` for this reason. Keep that redirect.
 - In the browser, sign-in, sign-up, sign-out and user administration go through the client
   exported by `src/lib/auth-client.ts`.
 - On the server, `src/lib/auth.ts` exports `getSession()`, `requireSession()` and

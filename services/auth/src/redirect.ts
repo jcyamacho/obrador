@@ -28,6 +28,11 @@ export function sanitizeRedirect(value: string | null | undefined): string {
   return path;
 }
 
+/** True when `value` is already a normalized path on the current origin. */
+export function isSameOriginPath(value: string): boolean {
+  return value === sanitizeRedirect(value);
+}
+
 const PANEL_PATH = "/_obrador/";
 
 export type PasswordChangeContext = {

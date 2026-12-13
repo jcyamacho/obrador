@@ -76,22 +76,19 @@ export const getSession = createServerFn({ method: "GET" }).handler(
   },
 );
 
-/**
- * Returns the session or redirects: to `/login` when nobody is signed in, and to the auth
- * server's change-password page while the user still has an initial password. `returnTo` is the
- * path the user comes back to afterwards.
- */
-export async function requireSession(returnTo = "/account"): Promise<Session> {
+async function sessionOrRedirect(
+  returnTo: string,
+  options: { allowInitialPassword?: boolean },
+): Promise<Session> {
   const session = await getSession();
-  const elsewhere = accessRedirect(session, returnTo);
+  const elsewhere = accessRedirect(session, returnTo, options);
 
   if (elsewhere?.reason === "signed-out") {
     throw redirect({ to: "/login", search: { redirect: elsewhere.returnTo } });
   }
 
-  // The change-password page is outside this app's router, so the browser loads it as a document.
   if (elsewhere?.reason === "password-change") {
-    throw redirect({ href: elsewhere.href, reloadDocument: true });
+    throw redirect({ to: "/change-password", search: { redirect: elsewhere.returnTo } });
   }
 
   if (!session) {
@@ -99,6 +96,23 @@ export async function requireSession(returnTo = "/account"): Promise<Session> {
   }
 
   return session;
+}
+
+/**
+ * Returns the session or redirects: to `/login` when nobody is signed in, and to
+ * `/change-password` while the user still has an initial password. `returnTo` is the path the
+ * user comes back to afterwards.
+ */
+export function requireSession(returnTo = "/account"): Promise<Session> {
+  return sessionOrRedirect(returnTo, {});
+}
+
+/**
+ * Like `requireSession`, but lets a user with an initial password through. Only the page
+ * where that password is changed uses it.
+ */
+export function requireSignedIn(returnTo: string): Promise<Session> {
+  return sessionOrRedirect(returnTo, { allowInitialPassword: true });
 }
 
 /**

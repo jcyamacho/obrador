@@ -95,7 +95,7 @@ async function handleRename(input: RenameInput) {
 - Validate search parameters with a Zod schema: `validateSearch: z.object({ page: z.number().optional() })`,
   then read them with `Route.useSearch()`.
 - Use `<Link to="/projects">` and `useNavigate()` for routes of this app. Use a plain `<a href>`
-  for paths outside the router, such as everything under `/_auth/`.
+  for paths outside the router, such as the links to the agent and the panel on the admin page.
 - Set the page title with the route's `head: () => ({ meta: [{ title: "Projects" }] })`.
 - A loader that can only work in the browser (it needs browser cookies for another service, or
   browser APIs) needs `ssr: false` on its route.

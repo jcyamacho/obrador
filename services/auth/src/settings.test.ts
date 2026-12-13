@@ -51,10 +51,13 @@ async function run(request: Request, user: SessionUser | null, store = memorySto
   return { status: response.status, stored };
 }
 
-test("GET returns the stored setting", async () => {
-  const response = await handleGetSettings(memoryStore({ signupEnabled: false }));
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { signupEnabled: false });
+test("GET returns the stored setting and whether password recovery is available", async () => {
+  const withoutSmtp = await handleGetSettings(memoryStore({ signupEnabled: false }), false);
+  assert.equal(withoutSmtp.status, 200);
+  assert.deepEqual(await withoutSmtp.json(), { signupEnabled: false, recoveryEnabled: false });
+
+  const withSmtp = await handleGetSettings(memoryStore({ signupEnabled: true }), true);
+  assert.deepEqual(await withSmtp.json(), { signupEnabled: true, recoveryEnabled: true });
 });
 
 test("an admin on the same origin changes the setting", async () => {

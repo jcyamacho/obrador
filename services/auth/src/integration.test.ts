@@ -110,7 +110,10 @@ let adminCookie = "";
 test("the migrations create the schema and the health check sees the database", async () => {
   const response = await call("/_auth/healthz");
   assert.equal(response.status, 200);
-  assert.deepEqual(await (await call("/_auth/settings")).json(), { signupEnabled: true });
+  assert.deepEqual(await (await call("/_auth/settings")).json(), {
+    signupEnabled: true,
+    recoveryEnabled: false,
+  });
 });
 
 test("the first start creates the admin and a second start changes nothing", async () => {
@@ -208,7 +211,10 @@ test("sign-up follows the stored setting, which only an admin can change", async
     body: { signupEnabled: false },
   });
   assert.equal(closed.status, 200);
-  assert.deepEqual(await (await call("/_auth/settings")).json(), { signupEnabled: false });
+  assert.deepEqual(await (await call("/_auth/settings")).json(), {
+    signupEnabled: false,
+    recoveryEnabled: false,
+  });
 
   const newUser = { name: "Ada", email: "ada@example.com", password: "ada-password-1" };
   const refused = await call("/_auth/api/sign-up/email", { body: newUser });

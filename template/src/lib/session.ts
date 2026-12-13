@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { changePasswordPath } from "./redirect.ts";
 
 export type Role = "admin" | "user";
 
@@ -63,20 +62,25 @@ export function landingPath(user: Pick<SessionUser, "role">): "/admin" | "/accou
 }
 
 export type AccessRedirect =
-  { reason: "signed-out"; returnTo: string } | { reason: "password-change"; href: string };
+  { reason: "signed-out"; returnTo: string } | { reason: "password-change"; returnTo: string };
 
 /**
  * Decides whether a request for a signed-in page has to go elsewhere first: to the login page
- * when nobody is signed in, and to the auth server's change-password page while the user still
- * has an initial password. `returnTo` is the path the user comes back to afterwards.
+ * when nobody is signed in, and to the change-password page while the user still has an initial
+ * password. `returnTo` is the path the user comes back to afterwards. The change-password page
+ * itself passes `allowInitialPassword`, or it would send the user to itself.
  */
-export function accessRedirect(session: Session | null, returnTo: string): AccessRedirect | null {
+export function accessRedirect(
+  session: Session | null,
+  returnTo: string,
+  options: { allowInitialPassword?: boolean } = {},
+): AccessRedirect | null {
   if (!session) {
     return { reason: "signed-out", returnTo };
   }
 
-  if (session.user.mustChangePassword) {
-    return { reason: "password-change", href: changePasswordPath(returnTo) };
+  if (session.user.mustChangePassword && !options.allowInitialPassword) {
+    return { reason: "password-change", returnTo };
   }
 
   return null;

@@ -18,8 +18,3 @@ export function safeRedirectPath(value: string | undefined, fallback: string): s
 
   return `${url.pathname}${url.search}${url.hash}`;
 }
-
-/** The change-password page lives on the auth server, outside this app's router. */
-export function changePasswordPath(returnTo: string): string {
-  return `/_auth/change-password?redirect=${encodeURIComponent(returnTo)}`;
-}

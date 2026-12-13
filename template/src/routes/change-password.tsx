@@ -1,0 +1,106 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { KeyRound, TriangleAlert } from "lucide-react";
+import { type SubmitEvent, useState } from "react";
+import { z } from "zod";
+import { AuthCard } from "@/components/auth-card";
+import { PasswordField } from "@/components/password-field";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { destinationAfterSignIn, requireSignedIn } from "@/lib/auth";
+import { authClient } from "@/lib/auth-client";
+import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
+
+const searchSchema = z.object({ redirect: z.string().optional() });
+
+// This page is outside `_authed/` on purpose: a user who still has an initial password is sent
+// here by every other signed-in page, so it must accept that user.
+export const Route = createFileRoute("/change-password")({
+  validateSearch: searchSchema,
+  beforeLoad: async ({ location }) => {
+    const session = await requireSignedIn(location.href);
+    return { session };
+  },
+  component: ChangePasswordPage,
+});
+
+function ChangePasswordPage() {
+  const search = Route.useSearch();
+  const { session } = Route.useRouteContext();
+  const [fieldErrors, setFieldErrors] = useState<PasswordFieldErrors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = Object.fromEntries(new FormData(event.currentTarget));
+    const parsed = changePasswordSchema.safeParse(input);
+
+    if (!parsed.success) {
+      setFieldErrors(z.flattenError(parsed.error).fieldErrors);
+      return;
+    }
+
+    setFieldErrors({});
+    setError(null);
+    setPending(true);
+    const { currentPassword, newPassword } = parsed.data;
+    const result = await authClient.changePassword({
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true,
+    });
+
+    if (result.error) {
+      setError(result.error.message ?? "The password was not changed. Try again.");
+      setPending(false);
+      return;
+    }
+
+    // A full page load, so the server sees the session as it is after the change.
+    const destination = await destinationAfterSignIn(search.redirect);
+    window.location.assign(destination);
+  }
+
+  return (
+    <AuthCard title="Change password" description={`Signed in as ${session.user.email}.`}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+        {session.user.mustChangePassword && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+            <KeyRound />
+            <AlertTitle>Change your initial password to continue</AlertTitle>
+            <AlertDescription className="text-amber-900">
+              The rest of the site opens once you have chosen your own password.
+            </AlertDescription>
+          </Alert>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <TriangleAlert />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <PasswordField
+          name="currentPassword"
+          label="Current password"
+          autoComplete="current-password"
+          errors={fieldErrors.currentPassword}
+        />
+        <PasswordField
+          name="newPassword"
+          label="New password"
+          autoComplete="new-password"
+          errors={fieldErrors.newPassword}
+        />
+        <PasswordField
+          name="confirmPassword"
+          label="New password, again"
+          autoComplete="new-password"
+          errors={fieldErrors.confirmPassword}
+        />
+        <Button type="submit" disabled={pending}>
+          {pending ? "Changing…" : "Change password"}
+        </Button>
+      </form>
+    </AuthCard>
+  );
+}

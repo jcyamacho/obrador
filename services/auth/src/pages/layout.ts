@@ -51,10 +51,13 @@ export function renderDocument(options: DocumentOptions): string {
   <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body data-page="${escapeHtml(options.page)}" data-redirect="${escapeHtml(options.redirect)}">
-  <main class="card">
-    ${options.content}
-    <noscript><p class="hint">This page needs JavaScript.</p></noscript>
-  </main>
+  <div class="frame">
+    <p class="brand">Obrador</p>
+    <main class="card">
+      ${options.content}
+      <noscript><p class="hint">This page needs JavaScript.</p></noscript>
+    </main>
+  </div>
   <script nonce="${nonce}">${SCRIPT}</script>
 </body>
 </html>

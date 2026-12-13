@@ -120,7 +120,7 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
     },
     "/_auth/change-password": { GET: changePassword },
     "/_auth/settings": {
-      GET: () => handleGetSettings(deps.settings),
+      GET: () => handleGetSettings(deps.settings, deps.recoveryEnabled),
       POST: (request) =>
         handlePostSettings(request, { hosts: deps.hosts, store: deps.settings, getSessionUser }),
     },

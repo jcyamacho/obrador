@@ -51,9 +51,16 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 
-export async function handleGetSettings(store: SettingsStore): Promise<Response> {
+/**
+ * Public. `recoveryEnabled` is not stored: it says whether this installation
+ * can send email, so that a sign-in page can hide or explain password recovery.
+ */
+export async function handleGetSettings(
+  store: SettingsStore,
+  recoveryEnabled: boolean,
+): Promise<Response> {
   const value = await store.get();
-  return json(value);
+  return json({ ...value, recoveryEnabled });
 }
 
 export type PostSettingsDeps = {

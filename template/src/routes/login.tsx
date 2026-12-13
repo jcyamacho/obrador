@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { z } from "zod";
 import { AuthCard } from "@/components/auth-card";
@@ -10,7 +10,11 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { destinationAfterSignIn } from "@/lib/auth";
 
-const searchSchema = z.object({ redirect: z.string().optional() });
+const searchSchema = z.object({
+  redirect: z.string().optional(),
+  // Set by the reset-password page after a successful reset.
+  passwordReset: z.boolean().optional(),
+});
 
 export const Route = createFileRoute("/login")({
   validateSearch: searchSchema,
@@ -46,6 +50,14 @@ function LoginPage() {
   return (
     <AuthCard title="Sign in" description="Use the email and password of your account.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {search.passwordReset && !error && (
+          <Alert className="border-emerald-300 bg-emerald-50 text-emerald-950">
+            <CircleCheck />
+            <AlertDescription className="text-emerald-900">
+              Your password was changed. Sign in with the new one.
+            </AlertDescription>
+          </Alert>
+        )}
         {error && (
           <Alert variant="destructive">
             <TriangleAlert />
@@ -70,12 +82,16 @@ function LoginPage() {
           {pending ? "Signing in…" : "Sign in"}
         </Button>
         <div className="flex justify-between text-sm text-muted-foreground">
-          <Link to="/signup" search={search} className="underline-offset-4 hover:underline">
+          <Link
+            to="/signup"
+            search={{ redirect: search.redirect }}
+            className="underline-offset-4 hover:underline"
+          >
             Create an account
           </Link>
-          <a href="/_auth/forgot-password" className="underline-offset-4 hover:underline">
+          <Link to="/forgot-password" className="underline-offset-4 hover:underline">
             Forgot password?
-          </a>
+          </Link>
         </div>
       </form>
     </AuthCard>

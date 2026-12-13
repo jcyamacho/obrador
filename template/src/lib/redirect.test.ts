@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { changePasswordPath, safeRedirectPath } from "./redirect.ts";
+import { safeRedirectPath } from "./redirect.ts";
 
 describe("safeRedirectPath", () => {
   it("keeps a path on this origin, with its query and hash", () => {
@@ -20,13 +20,5 @@ describe("safeRedirectPath", () => {
     "account",
   ])("falls back for %j, which could leave this origin", (target) => {
     expect(safeRedirectPath(target, "/account")).toBe("/account");
-  });
-});
-
-describe("changePasswordPath", () => {
-  it("encodes the return path so its own query survives", () => {
-    expect(changePasswordPath("/account?tab=password&x=1")).toBe(
-      "/_auth/change-password?redirect=%2Faccount%3Ftab%3Dpassword%26x%3D1",
-    );
   });
 });

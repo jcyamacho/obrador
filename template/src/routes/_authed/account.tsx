@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound } from "lucide-react";
 import { DetailsForm } from "@/components/account/details-form";
@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ProfileDetailsInput } from "@/lib/account";
-import { changePasswordPath } from "@/lib/redirect";
 import { getProfileDetails, updateProfileDetails } from "@/server/account";
 
 export const Route = createFileRoute("/_authed/account")({
@@ -66,18 +65,17 @@ function AccountPage() {
       <Card>
         <CardHeader>
           <CardTitle>Password</CardTitle>
-          <CardDescription>
-            You change it on the sign-in service and come back here.
-          </CardDescription>
+          <CardDescription>You choose a new one and come back here.</CardDescription>
         </CardHeader>
         <CardContent>
-          <a
-            href={changePasswordPath("/account")}
+          <Link
+            to="/change-password"
+            search={{ redirect: "/account" }}
             className={buttonVariants({ variant: "outline" })}
           >
             <KeyRound />
             Change password
-          </a>
+          </Link>
         </CardContent>
       </Card>
     </div>

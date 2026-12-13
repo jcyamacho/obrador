@@ -8,6 +8,7 @@ import type { Env } from "./env.ts";
 import { allowedHostPatterns, type Proto } from "./hosts.ts";
 import { moduleLogger } from "./logging.ts";
 import { type Mailer, resetPasswordMessage, verifyEmailMessage } from "./mail.ts";
+import { isSameOriginPath } from "./redirect.ts";
 import { ADMIN_ROLE, USER_ROLE } from "./roles.ts";
 import type { SessionUser } from "./verify.ts";
 
@@ -17,6 +18,8 @@ export const BASE_PATH = "/_auth/api";
 
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
+const REQUEST_RESET_PATH = "/request-password-reset";
+const RESET_LINK_PATH = "/reset-password/:token";
 
 export type AuthDeps = {
   env: Env;
@@ -45,6 +48,27 @@ export function changedPasswordUserId(returned: unknown): string | null {
     return null;
   }
   return typeof user.id === "string" ? user.id : null;
+}
+
+function field(source: unknown, name: string): unknown {
+  return typeof source === "object" && source !== null && name in source
+    ? Object.getOwnPropertyDescriptor(source, name)?.value
+    : undefined;
+}
+
+/**
+ * The page a password reset link sends the user to, when the request names
+ * one: `redirectTo` when the link is requested, `callbackURL` when the emailed
+ * link is opened.
+ */
+export function resetLinkTarget(endpointPath: string, body: unknown, query: unknown): unknown {
+  if (endpointPath === REQUEST_RESET_PATH) {
+    return field(body, "redirectTo");
+  }
+  if (endpointPath === RESET_LINK_PATH) {
+    return field(query, "callbackURL");
+  }
+  return undefined;
 }
 
 export function isUnchangedPassword(body: unknown): boolean {
@@ -170,6 +194,15 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (context) => {
+        // Better Auth accepts any trusted origin here, which includes the other
+        // configured hosts. The reset page must be on the host of the request.
+        const target = resetLinkTarget(context.path, context.body, context.query);
+        if (typeof target === "string" && !isSameOriginPath(target)) {
+          throw new APIError("BAD_REQUEST", {
+            code: "INVALID_REDIRECT",
+            message: "The reset page must be a path on this site, such as /reset-password.",
+          });
+        }
         if (context.path === CHANGE_PASSWORD_PATH && isUnchangedPassword(context.body)) {
           throw new APIError("BAD_REQUEST", {
             code: "PASSWORD_UNCHANGED",
