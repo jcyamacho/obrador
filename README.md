@@ -1,107 +1,162 @@
 # Obrador
 
-A self-hosted web app that an AI coding agent changes, validates and publishes for you. You deploy it once and get a working web app, a sign-in, and a chat with the agent. No CI, no terminal and no other infrastructure.
+Your own website, changed by an AI agent when you ask for it. You run one container; you get a working website with sign-in, a chat with a coding agent that edits it, a live preview of every change, and a panel to publish or go back. No terminal, no CI, no hosting setup beyond the container.
 
-The agent is part of the infrastructure, but it cannot touch the pieces that let you recover from its mistakes: the proxy, the auth server, the deployer and the production data.
+![The starting website of a new installation](docs/images/app.png)
 
-## What is inside
+## How it works
 
-| Component | Choice | Role |
-| --- | --- | --- |
-| Proxy | Traefik (file provider) | Single entry point; routes to the healthy release and protects the agent |
-| Auth server | Better Auth as its own service | Users and roles of the app; decides who reaches the agent |
-| Agent | T3 Code, headless | Web chat on top of Claude Code |
-| Deployer | Own service and the `obrador` CLI | Build, migrations, start, health check, traffic switch, rollback |
-| App | TanStack Start, Tailwind v4, shadcn/ui | The web app the agent changes |
-| Data | SQLite and Drizzle | Separate database files for production, development and auth |
-| Runtime and tools | Bun, with Biome for linting | Runs the services and the app; installs, type checks, formats and tests |
+1. **Ask the agent.** Describe the change in your own words in the agent's chat: "add an opening hours section", "make the menu a page".
+2. **Look at it.** The preview shows the change while the agent makes it, with example data, before anything reaches your visitors.
+3. **Publish.** Tell the agent to publish, or approve it in the panel. The new version only replaces the old one after it starts and answers correctly.
 
-An installation is one `appliance` container with one volume at `/data`. There is no database server: the databases are SQLite files on that volume.
+If a published version misbehaves, one click in the panel puts the previous one back. Your data is backed up before every change to its structure and every day.
 
-## Quick start with Docker Compose
+The agent cannot touch the pieces that let you recover from its mistakes: the sign-in, the panel, the publishing machinery and your production data. A broken website never locks you out.
 
-1. Create `.env` next to `compose.yml`:
+## Run it
 
-   ```sh
-   ADMIN_EMAIL=you@example.com
-   ADMIN_PASSWORD=choose-an-initial-password
-   ANTHROPIC_API_KEY=sk-ant-...
-   ```
-
-2. Start it:
-
-   ```sh
-   docker compose up --build
-   ```
-
-3. Open the three hosts. Browsers resolve `*.localhost` to `127.0.0.1` without DNS changes.
-
-   | Host | What you see |
-   | --- | --- |
-   | `http://app.localhost` | The app |
-   | `http://agent.localhost` | The agent, after you sign in as admin |
-   | `http://agent.localhost/_obrador/` | The panel: releases, logs, variables, backups |
-   | `http://preview.localhost` | Live preview of the agent's uncommitted work |
-
-4. Open `http://agent.localhost/` and sign in with the admin email and password. After you change the initial password you land on the panel, whose "Getting started" guide walks you through the rest of the first setup.
-5. Following the guide, link this browser to T3 Code and choose the deploy mode. The app's code is already registered in T3 Code as a project, at `/data/workspace`. Then ask the agent for a change. It finishes each task with `bun run check` and a commit, and you review the result on the preview host. When you are happy with it, tell the agent to publish, and it runs `obrador deploy`.
-
-For Railway, see [railway/README.md](railway/README.md).
-
-## Configuration
-
-A minimal installation needs four values: two hosts, and the email and password of the first admin. Everything else has a default or is generated at the first start.
-
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `APP_HOST` | Yes | | Public host of the app |
-| `AGENT_HOST` | Yes | | Host of the agent and the panel |
-| `PREVIEW_HOST` | No | No preview | Host of the live preview |
-| `ADMIN_EMAIL` | Yes | | First admin user |
-| `ADMIN_PASSWORD` | Yes | | Initial password, changed at the first sign-in |
-| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | No | Sign in from the agent's interface | Model credential |
-| `AUTH_SECRET` | No | Generated and stored | Signs sessions |
-| `COOKIE_DOMAIN` | No | One cookie per host | Parent domain for a single sign-in across hosts |
-| `DEPLOY_MODE` | No | `auto` | Deploy mode of a new installation: `auto` publishes at once; `approve` waits for an admin to approve the diff. An admin changes it later in the panel, and the panel's choice then wins over this variable. |
-| `AGENT_GATE` | No | `session` | `session` requires an admin sign-in; `pairing` leaves only T3 Code's device pairing |
-| `RELEASES_KEEP` | No | `5` | Releases kept on disk |
-| `DEPLOY_HEALTH_TIMEOUT` | No | `60` | Seconds to wait for a new release to become healthy |
-| `TLS_MODE` | No | `off` | `off` when TLS ends before the appliance; `acme` makes Traefik request certificates |
-| `ACME_EMAIL` | With `acme` | | Certificate account |
-| `SMTP_URL`, `MAIL_FROM` | No | No email | Email verification and password recovery |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | Off | Sign in with GitHub |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Off | Sign in with Google |
-| `GIT_REMOTE_URL`, `GIT_REMOTE_TOKEN` | No | No remote | Pushes every published release to a remote repository |
-| `PORT` | No | `8080` | Port Traefik listens on |
-
-With `compose.yml`, the hosts default to `app.localhost`, `agent.localhost` and `preview.localhost`, and `HTTP_PORT` (default `80`) sets the published port.
-
-Without Compose, the same installation is one command:
+You need Docker and a model credential for the agent: a [Claude API key](https://platform.claude.com), or a Claude subscription token from `claude setup-token`.
 
 ```sh
-docker run -d -p 80:8080 -v obrador-data:/data \
-  -e APP_HOST=app.localhost -e AGENT_HOST=agent.localhost -e PREVIEW_HOST=preview.localhost \
-  -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=choose-an-initial-password \
+docker run -d --name obrador -p 80:8080 -v obrador-data:/data --shm-size=1g \
+  -e APP_HOST=app.localhost \
+  -e AGENT_HOST=agent.localhost \
+  -e PREVIEW_HOST=preview.localhost \
+  -e ADMIN_EMAIL=you@example.com \
+  -e ADMIN_PASSWORD=choose-an-initial-password \
   -e ANTHROPIC_API_KEY=sk-ant-... \
   ghcr.io/jcyamacho/obrador:latest
 ```
 
-The keys the app itself needs, such as third-party API keys, are not appliance variables. Manage them in the panel, with one value for production and one for development.
+Then open `http://agent.localhost/`. Browsers resolve `*.localhost` to your own machine, so this works without DNS changes.
 
-## Repository layout
+Everything lives in the `obrador-data` volume: your website's code, its versions, the databases and the backups. Keep that volume and you keep the installation.
 
-```text
-appliance/          image: Dockerfile, s6 services, Traefik static config, init scripts
-services/auth/      auth server (Better Auth)
-services/deployer/  deployer, `obrador` CLI and admin panel
-template/           seed app, copied to /data/workspace on a new installation
-railway/            Railway template notes and config
-docs/               architecture, security, deployer contract, operations
+<details>
+<summary>The same with Docker Compose</summary>
+
+```yaml
+services:
+  obrador:
+    image: ghcr.io/jcyamacho/obrador:latest
+    restart: unless-stopped
+    ports: ["80:8080"]
+    shm_size: "1gb"
+    environment:
+      APP_HOST: app.localhost
+      AGENT_HOST: agent.localhost
+      PREVIEW_HOST: preview.localhost
+      ADMIN_EMAIL: you@example.com
+      ADMIN_PASSWORD: choose-an-initial-password
+      ANTHROPIC_API_KEY: sk-ant-...
+    volumes: ["obrador-data:/data"]
+volumes:
+  obrador-data:
 ```
 
-## Working on Obrador
+</details>
 
-Each part is an independent package. Bun 1.4.5 is the only tool required: it runs the code, installs dependencies, type checks, formats and tests. Biome does the linting.
+To run it on Railway, see [railway/README.md](railway/README.md).
+
+### On your own domain
+
+Point `app`, `agent` and `preview` subdomains (or a wildcard, `*.example.com`) at the server, and set:
+
+```sh
+APP_HOST=example.com          # or app.example.com
+AGENT_HOST=agent.example.com
+PREVIEW_HOST=preview.example.com
+COOKIE_DOMAIN=example.com     # one sign-in for all three
+```
+
+Behind a platform or proxy that handles HTTPS, that is all. To let Obrador get certificates itself, add `TLS_MODE=acme` and `ACME_EMAIL`, and publish ports 80 and 443 to the container's 8080 and 8443.
+
+## First setup
+
+Sign in on the agent's address with the admin email and password, and choose your own password. You land on the panel, whose getting-started guide walks you through the rest: link your browser to the agent, check the model credential, and choose whether changes publish at once or wait for your approval.
+
+![The panel with its getting-started guide](docs/images/panel.png)
+
+The panel is where you look after the website:
+
+- **Releases**: what is live now, every earlier version, and "go back to this version".
+- **Approvals**: when publishing needs your approval, the agent's changes wait here with what they change.
+- **Variables**: keys your website needs, such as a payments key, with one value for the live site and one for the preview. The agent never sees the live values.
+- **Backups**: restore the data from before a change or from any of the last seven days.
+- **Link this browser**: pair another browser or device with the agent.
+
+The menu on the Obrador logo takes you to the website, the agent and the preview.
+
+## Your website's users
+
+The starting website already has sign-up, sign-in, password recovery and an account page for each user. As admin, you see everyone who signed up, make other people admins, and close sign-up when you want to.
+
+![The admin page of the starting website](docs/images/admin.png)
+
+From there on the website is yours to shape: ask the agent for pages, forms, data and design, and it keeps all of this working.
+
+## Configuration
+
+Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The rest has a default or is generated at the first start.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_HOST` | | Address of your website |
+| `AGENT_HOST` | | Address of the agent and the panel |
+| `PREVIEW_HOST` | No preview | Address of the live preview |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | First admin; the password must be changed at the first sign-in |
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Sign in from the agent | The agent's model credential |
+| `COOKIE_DOMAIN` | One sign-in per address | Parent domain for a single sign-in across addresses |
+| `DEPLOY_MODE` | `auto` | Starting publishing mode: `auto` or `approve`. Change it later in the panel. |
+| `SMTP_URL`, `MAIL_FROM` | No email | Email verification and password recovery for your users |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Off | Sign in with GitHub |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Off | Sign in with Google |
+| `GIT_REMOTE_URL`, `GIT_REMOTE_TOKEN` | No copy | Pushes every published version to a Git repository you own |
+| `TLS_MODE`, `ACME_EMAIL` | `off` | `acme` makes Obrador request HTTPS certificates itself |
+| `AGENT_GATE` | `session` | `pairing` drops the admin sign-in in front of the agent so its native apps can connect |
+| `RELEASES_KEEP` | `5` | Versions kept for going back |
+| `DEPLOY_HEALTH_TIMEOUT` | `60` | Seconds a new version has to start answering |
+| `AUTH_SECRET` | Generated | Signs sessions |
+| `PORT` | `8080` | Port the container listens on |
+
+### Image tags
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The main branch, updated on every change |
+| `1`, `1.2`, `1.2.3` | Released versions; pin one for an installation you depend on |
+
+Updating the image updates Obrador itself. Your website, its versions and its data stay in the volume.
+
+## Under the hood
+
+One container with one volume. Inside, separate Unix users keep the agent away from what it must not touch.
+
+| Part | Built with |
+| --- | --- |
+| Proxy | Traefik |
+| Sign-in | Better Auth, as its own service |
+| Agent | T3 Code with Claude Code |
+| Publishing | The Obrador deployer, its `obrador` CLI and the panel |
+| Starting website | TanStack Start, Tailwind CSS v4, shadcn/ui |
+| Data | SQLite with Drizzle: separate files for the live site, the preview and sign-in |
+| Runtime | Bun |
+
+More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md) and the [deployer contract](docs/deployer-contract.md) the website must keep.
+
+## Contributing
+
+Each part is an independent Bun package. Bun 1.4.5 runs the code, installs, type checks, formats and tests; Biome lints.
+
+```text
+appliance/          the image: Dockerfile, s6 services, Traefik config, init scripts
+services/auth/      sign-in server
+services/deployer/  deployer, `obrador` CLI and panel
+template/           starting website, copied into a new installation
+railway/            Railway notes and config
+docs/               architecture, security, operations, deployer contract
+```
 
 ```sh
 cd services/auth && bun install && bun run check
@@ -109,11 +164,11 @@ cd services/deployer && bun install && bun run check
 cd template && bun install && bun run check && bun run build
 ```
 
-`docker compose -f compose.yml -f compose.dev.yml up --build` mounts the service sources over the image, so a container restart picks up a change.
+To run the stack from source, put `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the model credential in a `.env` file next to `compose.yml`, then:
 
-## Documentation
+```sh
+docker compose up --build                                  # build the image from source
+docker compose -f compose.yml -f compose.dev.yml up --build  # also mount the service sources
+```
 
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
-- [Deployer contract](docs/deployer-contract.md)
-- [Operations](docs/operations.md)
+The image is published to `ghcr.io/jcyamacho/obrador` by [GitHub Actions](.github/workflows/image.yml) on every push to `main` and every `vX.Y.Z` tag.
