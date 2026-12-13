@@ -111,12 +111,11 @@ Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a r
 
 ## The agent's built-in browser
 
-T3 Code runs its browser inside the appliance and streams it to the web interface. The agent opens the preview there at `http://localhost:5173`.
+T3 Code runs its browser inside the appliance and streams it to the web interface. The agent opens the preview there at `http://localhost:5173`. That address skips the proxy, but the preview's dev server forwards `/_auth` and `/_media` itself, so sign-in, pages that need a session and image uploads work there.
 
 This web mode has these known limits:
 
 - **No annotation tools.** T3 Code offers "Annotate preview" (marking elements, regions and drawings to send to the chat) only when its desktop app loads the page in a local view. It hides the control for a tab that runs on the server and is streamed, and no setting turns it on. The desktop app would need `AGENT_GATE=pairing`, which removes the admin sign-in in front of the agent.
-- **No sign-in on `localhost:5173`.** That address does not go through the proxy, so `/_auth` is not served there. Public pages work; pages that need a session do not. To review those pages, open the preview host in your own browser.
 - **No Chrome sandbox.** See [security.md](security.md).
 
 ## Troubleshooting
