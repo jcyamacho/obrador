@@ -1,0 +1,17 @@
+{
+  "name": "obrador",
+  "private": true,
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "auth": "bun --cwd services/auth run",
+    "deployer": "bun --cwd services/deployer run",
+    "media": "bun --cwd services/media run",
+    "template": "bun --cwd template run",
+    "setup": "bun install --frozen-lockfile --cwd services/auth && bun install --frozen-lockfile --cwd services/deployer && bun install --frozen-lockfile --cwd services/media && bun install --frozen-lockfile --cwd template",
+    "check": "bun run --parallel 'check:*'",
+    "check:auth": "bun --cwd services/auth run check",
+    "check:deployer": "bun --cwd services/deployer run check",
+    "check:media": "bun --cwd services/media run check",
+    "check:template": "bun --cwd template run check"
+  }
+}

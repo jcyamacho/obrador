@@ -170,11 +170,13 @@ docs/               architecture, security, operations, deployer contract
 ```
 
 ```sh
-cd services/auth && bun install && bun run check
-cd services/deployer && bun install && bun run check
-cd services/media && bun install && bun run check
-cd template && bun install && bun run check && bun run build
+bun run setup            # install the dependencies of the four packages
+bun run check            # type check, lint, format check and tests of the four packages, in parallel
+bun run media check      # one script of one package: auth, deployer, media or template
+bun run template build
 ```
+
+[AGENTS.md](AGENTS.md) has the conventions for changing the code.
 
 To run the stack from source, put `ADMIN_EMAIL`, `ADMIN_PASSWORD` and the model credential in a `.env` file next to `compose.yml`, then run:
 
@@ -183,4 +185,4 @@ docker compose up --build                                  # build the image fro
 docker compose -f compose.yml -f compose.dev.yml up --build  # also mount the service sources
 ```
 
-[GitHub Actions](.github/workflows/image.yml) publishes the image to `ghcr.io/jcyamacho/obrador` on every push to `main` and every `vX.Y.Z` tag.
+[GitHub Actions](.github/workflows/image.yml) runs the checks and then publishes the image to `ghcr.io/jcyamacho/obrador` on every push to `main` and every `vX.Y.Z` tag.

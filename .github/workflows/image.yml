@@ -4,6 +4,7 @@ name: Image
 # - every push to main as `latest` and `sha-<commit>`;
 # - every version tag `vX.Y.Z` as `X.Y.Z`, `X.Y` and `X`.
 # Pull requests build the image without publishing it.
+# The image is built only after the checks of every package pass.
 
 on:
   push:
@@ -17,7 +18,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun run setup
+      - run: bun run check
+
   image:
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
