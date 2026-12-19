@@ -31,6 +31,7 @@ test("defaults follow the contract", () => {
   assert.equal(config.agentGate, "session");
   assert.equal(config.releasesKeep, 5);
   assert.equal(config.healthTimeoutSeconds, 60);
+  assert.equal(config.previewIdleMinutes, 15);
   assert.equal(config.tlsMode, "off");
   assert.equal(config.userSwitch, "sudo");
   assert.equal(config.deployerPort, 4200);
@@ -56,6 +57,7 @@ test("invalid values name the variable", () => {
     ["DEPLOY_MODE", "manual"],
     ["TLS_MODE", "on"],
     ["RELEASES_KEEP", "0"],
+    ["PREVIEW_IDLE_MINUTES", "-1"],
     ["APP_HOST", "app.example.com/`evil`"],
   ];
 

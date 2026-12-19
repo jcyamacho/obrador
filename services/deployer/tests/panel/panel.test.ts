@@ -133,7 +133,15 @@ test("state-changing paths do nothing on GET", async () => {
   const operations = fakeOperations();
   const handler = createPanelHandler(operations, settings);
 
-  for (const path of ["/rollback", "/approvals/approve", "/env/set", "/backups/restore"]) {
+  const paths = [
+    "/rollback",
+    "/approvals/approve",
+    "/env/set",
+    "/backups/restore",
+    "/preview/stop",
+    "/preview/start",
+  ];
+  for (const path of paths) {
     const response = await handler(request(`/_obrador${path}?release=${SHA_A}&confirm=yes`));
     assert.equal(response.status, 404, path);
   }
@@ -317,6 +325,35 @@ test("approve and reject act on the posted release", async () => {
     { name: "approve", args: [SHA_C, "admin@example.com"] },
     { name: "reject", args: [SHA_C, "admin@example.com"] },
   ]);
+});
+
+test("the preview is stopped and started from the home page", async () => {
+  const running = fakeOperations();
+  const stoppedStatus = emptyStatus();
+  stoppedStatus.preview.state = "stopped";
+  const stopped = fakeOperations({ status: stoppedStatus });
+
+  const runningPage = await (
+    await createPanelHandler(running, settings)(request("/_obrador"))
+  ).text();
+  const stoppedPage = await (
+    await createPanelHandler(stopped, settings)(request("/_obrador"))
+  ).text();
+  await createPanelHandler(
+    running,
+    settings,
+  )(request("/_obrador/preview/stop", { method: "POST" }));
+  await createPanelHandler(
+    stopped,
+    settings,
+  )(request("/_obrador/preview/start", { method: "POST" }));
+
+  assert.match(runningPage, /action="\/_obrador\/preview\/stop"/);
+  assert.doesNotMatch(runningPage, /action="\/_obrador\/preview\/start"/);
+  assert.match(stoppedPage, /action="\/_obrador\/preview\/start"/);
+  assert.doesNotMatch(stoppedPage, /action="\/_obrador\/preview\/stop"/);
+  assert.deepEqual(running.calls.at(-1), { name: "stopPreview", args: ["admin@example.com"] });
+  assert.deepEqual(stopped.calls.at(-1), { name: "startPreview", args: ["admin@example.com"] });
 });
 
 test("a restore needs the confirmation box", async () => {

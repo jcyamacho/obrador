@@ -24,10 +24,12 @@ s6-overlay starts and supervises the fixed processes. The deployer starts and st
 | Traefik | `obrador` | `0.0.0.0:8080` (or the port in `PORT`), plus `0.0.0.0:8443` when `TLS_MODE=acme`. These are the only public ports. | `/data/acme`, when `TLS_MODE=acme` |
 | Auth server | `obrador` | `127.0.0.1:4100` | The auth database |
 | Media service | `obrador` | `127.0.0.1:4400` | `/data/media` |
-| Deployer | `obrador` | `127.0.0.1:4200` and `/run/obrador/deployer.sock` | `/data/releases`, `/data/current`, `/data/state`, `/data/env`, `/data/backups`, `/data/logs`, the production database (to restore a backup), the Traefik dynamic configuration |
+| Deployer | `obrador` | `127.0.0.1:4200`, `/run/obrador/deployer.sock` and, as the gate of the live preview, `127.0.0.1:5173` | `/data/releases`, `/data/current`, `/data/state`, `/data/env`, `/data/backups`, `/data/logs`, the production database (to restore a backup), the Traefik dynamic configuration |
 | T3 Code | `agent` | `127.0.0.1:4300` | `/data/workspace`, `/data/agent` |
-| Live preview (`vite dev`), only when `PREVIEW_HOST` is set | `agent` | `127.0.0.1:5173` | `/data/workspace`, the development database |
+| Live preview (`vite dev`), only when `PREVIEW_HOST` is set and while someone uses it | `agent` | `127.0.0.1:5174`, behind the deployer on port 5173 | `/data/workspace`, the development database |
 | Active release | `app` | One port per release, from `127.0.0.1:5000` to `127.0.0.1:5099` | The production database |
+
+The live preview runs only while it is used. The deployer listens on the preview port. A connection to that port starts the dev server, and the deployer then relays the connection to it without reading its bytes. When no connection has been open for `PREVIEW_IDLE_MINUTES` (15 by default), the deployer stops the dev server. With `PREVIEW_IDLE_MINUTES=0` there is no gate: the dev server listens on port 5173 itself and runs all the time. The reasons are in [ADR-0001](decisions/0001-start-the-live-preview-on-demand-behind-a-deployer-gate.md).
 
 Before any service starts, an init script runs as root on every container start. It checks the required variables and creates the directories with their owners. It then runs the deployer's init step as `obrador`, which generates the auth secret and writes the environment files. On a new installation, it also creates the workspace from the seed app as `agent`.
 

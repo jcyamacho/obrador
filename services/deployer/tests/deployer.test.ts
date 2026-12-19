@@ -18,6 +18,9 @@ type Setup = {
   harness: Harness;
   saved: AppEnv[];
   previewRestarts: number[];
+  // The calls that start or stop the preview, in order.
+  previewCalls: string[];
+  previewState(): string;
 };
 
 type SetupOptions = HarnessOptions & { pairingFails?: boolean; modelCredential?: boolean };
@@ -26,7 +29,9 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
   const harness = createHarness(options);
   const saved: AppEnv[] = [];
   const previewRestarts: number[] = [];
-  const status = { state: "running" as const, pid: 1, restarts: 0, lastExit: null, enabled: true };
+  const previewCalls: string[] = [];
+  // As the real preview: running until it is stopped, and sleeping once it is started again.
+  let previewState: "running" | "sleeping" | "stopped" = "running";
 
   const deployer = createDeployer({
     pipeline: harness.deps,
@@ -35,12 +40,18 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
     lock: createDeployLock(),
     preview: {
       enabled: true,
-      start: () => undefined,
-      stop: async () => undefined,
+      start: () => {
+        previewCalls.push("start");
+        previewState = "sleeping";
+      },
+      stop: async () => {
+        previewCalls.push("stop");
+        previewState = "stopped";
+      },
       restart: async () => {
         previewRestarts.push(1);
       },
-      status: () => status,
+      status: () => ({ state: previewState, pid: 1, restarts: 0, lastExit: null, enabled: true }),
     },
     previewLog: { write: () => undefined },
     appEnv: {
@@ -60,7 +71,14 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
         : { kind: "link", url: `${baseUrl}/pair#token=abc` },
     modelCredentialConfigured: options.modelCredential ?? false,
   });
-  return { deployer, harness, saved, previewRestarts };
+  return {
+    deployer,
+    harness,
+    saved,
+    previewRestarts,
+    previewCalls,
+    previewState: () => previewState,
+  };
 }
 
 function gate(): { wait: () => Promise<void>; open: () => void } {
@@ -228,7 +246,7 @@ test("db reset-dev removes the dev database and rebuilds it, all as agent", asyn
 });
 
 test("a failed dev migration is reported and the preview is started again", async () => {
-  const { deployer } = setup("auto", {
+  const { deployer, previewCalls } = setup("auto", {
     failOn: (spec) => isBun(spec, "run", "db:migrate"),
   });
 
@@ -236,6 +254,35 @@ test("a failed dev migration is reported and the preview is started again", asyn
 
   assert.equal(result.ok, false);
   assert.match(result.message, /bun run db:migrate/);
+  assert.deepEqual(previewCalls, ["stop", "start"]);
+});
+
+test("a preview stopped from the panel stays stopped until it is started", async () => {
+  const { deployer, previewCalls, previewRestarts, previewState } = setup("auto");
+
+  const stopped = await deployer.stopPreview("admin");
+  assert.equal(stopped.ok, true);
+  assert.equal(previewState(), "stopped");
+
+  await deployer.setVariable("dev", "STRIPE_KEY", "sk_test", "admin");
+  await deployer.resetDevDatabase("agent");
+  assert.equal(previewRestarts.length, 0, "a variable change does not restart it");
+  assert.equal(previewState(), "stopped", "a database reset does not start it");
+
+  const started = await deployer.startPreview("admin");
+  assert.equal(started.ok, true);
+  assert.equal(previewCalls.at(-1), "start");
+});
+
+test("the agent starts a stopped preview with a restart", async () => {
+  const { deployer, previewRestarts, previewState } = setup("auto");
+  await deployer.stopPreview("admin");
+
+  const result = await deployer.restartPreview("agent");
+
+  assert.equal(result.ok, true);
+  assert.equal(previewState(), "sleeping");
+  assert.equal(previewRestarts.length, 0);
 });
 
 test("DEPLOY_MODE applies while no mode is stored, and the stored mode wins once it is", async () => {

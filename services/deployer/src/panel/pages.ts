@@ -162,7 +162,13 @@ export function releasesPage(
 ): Html {
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
-  const preview = status.preview.enabled ? status.preview.state : "off";
+  const previewState =
+    status.preview.state === "sleeping" ? "sleeping until it is opened" : status.preview.state;
+  const previewControl =
+    status.preview.state === "stopped"
+      ? postForm("/_obrador/preview/start", {}, html`<button class="link">Start</button>`)
+      : postForm("/_obrador/preview/stop", {}, html`<button class="link">Stop</button>`);
+  const preview = status.preview.enabled ? html`${previewState} ${previewControl}` : "off";
 
   // The live version is the signed sheet: framed by crop marks and stamped OK.
   const hero =

@@ -38,7 +38,7 @@ A change of mode applies to the next deploy request, without a restart. Switchin
 Keys that the app needs, such as third-party API keys, are managed on the Variables page, with one value for production and one for development.
 
 - The agent can read development values and the names of production variables, but never production values.
-- A production variable takes effect when a release starts: at the next deploy, at a rollback, or when you restart the active release. A change to a development variable restarts the preview at once.
+- A production variable takes effect when a release starts: at the next deploy, at a rollback, or when you restart the active release. A change to a development variable restarts the preview at once, if it is running.
 - If the app declares a variable as required in `src/env.ts` and the variable has no production value, the next deploy stops before the build, with a message that names the variable.
 
 ## Backups
@@ -108,6 +108,14 @@ GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` foll
 ## Off-machine copy of the code
 
 Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a remote repository. For an HTTPS remote that needs a token, also set `GIT_REMOTE_TOKEN`. A failed push is logged and does not fail the deploy.
+
+## The live preview
+
+The preview does not run all the time. It starts when someone opens it, from the preview host or from the agent's browser, and that first page takes longer to load while the dev server starts. It stops when no connection to it has been open for 15 minutes. A browser tab that stays open on the preview keeps it running.
+
+- `obrador status` and the panel show a stopped preview as `sleeping`. A sleeping preview is available: it starts when it is opened.
+- The home page of the panel has a control to stop the preview. A stopped preview refuses connections, so a tab left open cannot keep it running. It stays stopped until you start it there again, until the agent runs `obrador preview restart`, or until the container restarts. `obrador status` and the panel show it as `stopped`.
+- `PREVIEW_IDLE_MINUTES` sets the time in minutes. With `0` the preview runs all the time, which uses more memory and removes the wait.
 
 ## The agent's built-in browser
 

@@ -258,6 +258,14 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
           const result = await operations.restartRelease(actor);
           return variables(noticeOf(result));
         }
+        case "/preview/stop": {
+          const result = await operations.stopPreview(actor);
+          return releases(noticeOf(result));
+        }
+        case "/preview/start": {
+          const result = await operations.startPreview(actor);
+          return releases(noticeOf(result));
+        }
         case "/backups/restore": {
           if (field("confirm") !== "yes") {
             return backups({ kind: "error", message: "Tick the confirmation box to restore." });

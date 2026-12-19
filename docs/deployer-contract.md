@@ -31,7 +31,7 @@ The deployer sets these variables for the release and the production variable ch
 | --- | --- | --- |
 | `DATABASE_URL` | `file:/data/db/prod/app.db` | `file:/data/db/dev/app.db` |
 | `NODE_ENV` | `production` | `development` (`production` for the build step) |
-| `PORT` | The release's port, from 5000 to 5099 | Not set. The preview starts with `--port 5173`. |
+| `PORT` | The release's port, from 5000 to 5099 | Not set. The preview starts with `--port`, and the dev server must listen on the port it names: 5174, or 5173 when `PREVIEW_IDLE_MINUTES` is 0. |
 | `HOST`, `NITRO_HOST` | `127.0.0.1` | Not set. The preview starts with `--host 127.0.0.1`. |
 | `AUTH_INTERNAL_URL` | `http://127.0.0.1:4100` | Same |
 | `APP_HOST`, `AGENT_HOST` | The configured hosts | Same |
@@ -76,7 +76,7 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 | `obrador status [--json]` | Shows the active release, the last deploy, pending approvals and the preview state |
 | `obrador logs [--release <id>] [--deploy] [--preview] [--tail <n>]` | Shows the output of the active release by default. `--deploy` shows the build log of the last deploy, and `--preview` the dev server. |
 | `obrador rollback [<id>]` | Points traffic at the previous release, or at the given one. Does not change data. |
-| `obrador preview restart` | Restarts the preview server |
+| `obrador preview restart` | Restarts the preview server, and starts one that was stopped from the panel |
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and runs the seed |
 | `obrador env list` | Lists the names of the app variables, with values only for development |
 

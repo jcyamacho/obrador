@@ -135,6 +135,13 @@ type Status = {
   preview: { enabled: boolean; state: string; restarts: number; lastExit: string | null };
 };
 
+function previewText(preview: Status["preview"]): string {
+  if (!preview.enabled) return "off";
+  if (preview.state === "sleeping") return "sleeping, starts when it is opened";
+  if (preview.state === "stopped") return "stopped, 'obrador preview restart' starts it";
+  return `${preview.state}, ${preview.restarts} restart(s)`;
+}
+
 async function status(options: { json?: boolean }): Promise<void> {
   const current = await call<Status>("GET", "/v1/status");
   if (options.json === true) {
@@ -163,9 +170,7 @@ async function status(options: { json?: boolean }): Promise<void> {
     print(`Awaiting approval: ${pending.release} (requested by ${pending.requestedBy})`);
   }
 
-  const preview = current.preview;
-  const previewText = preview.enabled ? `${preview.state}, ${preview.restarts} restart(s)` : "off";
-  print(`Preview:        ${previewText}`);
+  print(`Preview:        ${previewText(current.preview)}`);
 
   print("Releases:");
   const newestFirst = [...current.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));

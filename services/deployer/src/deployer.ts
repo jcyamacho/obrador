@@ -43,6 +43,11 @@ const log = moduleLogger("deployer");
 
 export type Result = { ok: true; message: string } | { ok: false; message: string };
 
+const PREVIEW_OFF: Result = {
+  ok: false,
+  message: "The preview is off: PREVIEW_HOST is not set for this appliance.",
+};
+
 export type Status = {
   deployMode: DeployMode;
   active: ReleaseRecord | null;
@@ -83,6 +88,10 @@ export interface PanelOperations extends SocketOperations {
   setVariable(kind: EnvKind, name: string, value: string, actor: string): Promise<Result>;
   deleteVariable(kind: EnvKind, name: string, actor: string): Promise<Result>;
   restartRelease(actor: string): Promise<Result>;
+  // A stopped preview refuses connections until it is started again, here or by the agent
+  // with "obrador preview restart".
+  stopPreview(actor: string): Promise<Result>;
+  startPreview(actor: string): Promise<Result>;
   backups(): Promise<BackupInfo[]>;
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
@@ -117,6 +126,9 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
   const { pipeline } = deps;
   const { paths, clock, state } = pipeline;
   let resettingDev = false;
+
+  // Stopped from the panel. Nothing but an explicit start turns such a preview on again.
+  const previewStopped = () => deps.preview.status().state === "stopped";
 
   function acquire(operation: LockHolder["operation"], by: string) {
     const since = clock.now().toISOString();
@@ -186,11 +198,11 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
   ): Promise<Result> {
     const current = await deps.readUserVariables();
     await deps.saveUserVariables(change(current));
-    if (kind === "dev") await deps.preview.restart();
+    if (kind === "dev" && !previewStopped()) await deps.preview.restart();
 
     const effect =
       kind === "dev"
-        ? "The preview restarted with the new value."
+        ? "The preview uses the new value."
         : "It applies when a release starts: on the next deploy, rollback or restart.";
     return { ok: true, message: `${summary} ${effect}` };
   }
@@ -303,13 +315,14 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     },
 
     async restartPreview() {
-      if (!deps.preview.enabled) {
-        return {
-          ok: false,
-          message: "The preview is off: PREVIEW_HOST is not set for this appliance.",
-        };
+      if (!deps.preview.enabled) return PREVIEW_OFF;
+
+      if (previewStopped()) deps.preview.start();
+      else await deps.preview.restart();
+
+      if (deps.preview.status().state === "sleeping") {
+        return { ok: true, message: "The preview is ready. It starts when it is opened." };
       }
-      await deps.preview.restart();
       return {
         ok: true,
         message: "The preview is restarting. 'obrador logs --preview' shows its output.",
@@ -323,9 +336,10 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       resettingDev = true;
 
       try {
+        const stopped = previewStopped();
         await deps.preview.stop();
         const failure = await rebuildDevDatabase();
-        deps.preview.start();
+        if (!stopped) deps.preview.start();
         if (failure !== null) {
           return {
             ok: false,
@@ -370,6 +384,22 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       log.info("Release {release} restarted by {actor}", { release: active.id, actor });
       await pipeline.releases.restart(active.id);
       return { ok: true, message: "The active release is restarting with the current variables." };
+    },
+
+    async stopPreview(actor) {
+      if (!deps.preview.enabled) return PREVIEW_OFF;
+
+      log.info("Preview stopped by {actor}", { actor });
+      await deps.preview.stop();
+      return { ok: true, message: "The preview is stopped until it is started again." };
+    },
+
+    async startPreview(actor) {
+      if (!deps.preview.enabled) return PREVIEW_OFF;
+
+      log.info("Preview started by {actor}", { actor });
+      deps.preview.start();
+      return { ok: true, message: "The preview is available again." };
     },
 
     backups: () => listBackups(paths.backups),

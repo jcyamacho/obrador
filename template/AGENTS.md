@@ -41,8 +41,11 @@ The user reviews every change in the preview and decides when it goes to product
   the services itself, as requests for the preview, so sign-in, pages that need a session and
   image uploads work there too. The user can also open the installation's preview host in
   their own browser.
-- `obrador status` says whether the preview is on. When it is off, tell the user that the
-  change cannot be seen before it is published, and ask whether to publish.
+- `obrador status` says whether the preview is on. A `sleeping` preview is on: it starts when
+  it is opened, and the first page then takes longer to load. A `stopped` preview was stopped
+  by the administrator: start it with `obrador preview restart` when you need to show a
+  change. When the preview is off, tell the user that the change cannot be seen before it is
+  published, and ask whether to publish.
 - When the user asks to publish, run `obrador deploy` and report the result. One request
   publishes once: later changes wait for a new request.
 
@@ -75,7 +78,7 @@ script, call the type checker and the formatter as `bun check --no-script` and
 | `obrador status` | Shows the active release, the state of the last deploy and the preview. |
 | `obrador logs [--deploy] [--preview] [--release <sha>]` | Prints the active release's log, the last deploy's log with `--deploy`, or the preview server's log with `--preview`. |
 | `obrador rollback [<sha>]` | Goes back to the previous release, or to the given one. It changes the code, not the data. |
-| `obrador preview restart` | Restarts the preview server. |
+| `obrador preview restart` | Restarts the preview server, or starts it when it is stopped. |
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and loads the seed. |
 | `obrador env list` | Lists the names of the app's variables, with values for development only. |
 

@@ -112,6 +112,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `APP_HOST` | | Address of your website |
 | `AGENT_HOST` | | Address of the agent and the panel |
 | `PREVIEW_HOST` | No preview | Address of the live preview |
+| `PREVIEW_IDLE_MINUTES` | `15` | Minutes without use after which the preview stops until it is opened again. `0` keeps it running. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | First admin; the password must be changed at the first sign-in |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Sign in from the agent | The agent's model credential |
 | `COOKIE_DOMAIN` | One sign-in per address | Parent domain for a single sign-in across addresses |

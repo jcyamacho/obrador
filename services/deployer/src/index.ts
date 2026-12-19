@@ -126,6 +126,7 @@ async function main(): Promise<void> {
   const previewLog = createRotatingLog(paths.previewLog);
   const preview = createPreview({
     enabled: config.previewHost !== undefined,
+    idleMs: config.previewIdleMinutes * 60_000,
     runner,
     workspace: paths.workspace,
     lockHashFile: paths.previewLockHash,

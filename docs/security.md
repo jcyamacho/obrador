@@ -13,12 +13,12 @@ The agent's interface gives remote code execution by design: whoever gets in can
 | A stranger reaches the agent | Traefik's `forwardAuth` requires role `admin`, and T3 Code has its own device pairing | A compromised admin account controls the app |
 | The agent changes the proxy, the auth server, the media service or the deployer | Separate Unix users. Their code and configuration belong to `root` or `obrador`. The `obrador` CLI is the only way in. | They share a kernel and a container, so a local privilege escalation breaks the barrier |
 | The agent reads production secrets or data | The environment files and database files belong to other Unix users. The agent can only open the development database. | The code that the agent writes runs in production with access to that data |
-| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode, no person reviews the change |
+| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode, no person reviews the change. In `approve` mode, the preview still runs unreviewed code in the admin's browser. |
 | The agent follows instructions hidden in a web page or a package | The same barriers. The damage is limited to the workspace and to what the agent publishes. | There is no filter on outbound network traffic |
 | A migration destroys data | Automatic backup before migrating, the backward-compatibility rule, and restore from the panel | A restore loses the data written after the backup |
 | A broken release takes the site down | Health check before the traffic switch, the previous release stays up, and rollback | Errors that the health check does not detect |
 | A broken app locks the admin out | The auth server and the agent do not depend on the app, and the maintenance page links to the agent | None known |
-| A normal user becomes admin | Roles live in the auth database, out of reach of the app and the agent | An admin can promote anyone |
+| A normal user becomes admin | Roles live in the auth database, which the app's server and the agent's processes cannot open | An admin can promote anyone, and so can the app's code while it runs in an admin's browser |
 
 ## How the barriers are built
 
@@ -69,5 +69,7 @@ The agent's interface gives remote code execution by design: whoever gets in can
 - Backups are on the same volume as the databases. If you lose the volume, you lose both, unless you copy `/data/backups` elsewhere.
 
 ## What this design does not promise
+
+An admin's browser on the app and preview hosts is inside the trusted boundary. The agent writes the code that runs there, and the auth server accepts user administration with the admin's session on those hosts. So that code can grant the admin role to another account while an admin has the website or the preview open, and an account with that role opens the agent and the panel. `approve` mode is a review of what gets published, not a barrier against an agent that acts against the admin. The reasons are in [ADR-0002](decisions/0002-trust-the-app-and-preview-hosts-in-an-administrators-browser.md).
 
 The appliance is not a strong sandbox. An agent that exploits a privilege-escalation vulnerability could reach the stable plane. For that level of isolation, the agent and the app must run in separate containers. That works only on hosts with Docker and is not part of this version.
