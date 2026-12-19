@@ -157,7 +157,7 @@ More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Ope
 
 ## Contributing
 
-Each part is an independent Bun package. Bun 1.4.5 runs the code and installs, type checks, formats and tests each package. Biome lints it.
+Each part is an independent Bun package. Bun 1.5.0 runs the code and installs, type checks, lints, formats and tests each package.
 
 ```text
 appliance/          the image: Dockerfile, s6 services, Traefik config, init scripts

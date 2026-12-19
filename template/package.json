@@ -2,14 +2,14 @@
   "name": "obrador-app",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun --bun vite dev",
     "build": "NODE_ENV=production bun --bun vite build",
     "start": "bun .output/server/index.mjs",
     "check": "bun run typecheck && bun run lint && bun fmt --check --no-script && bun test",
     "typecheck": "bun scripts/generate-routes.ts && bun check --no-script",
-    "lint": "bun --bun biome lint .",
+    "lint": "bun lint --no-script",
     "test:build": "bun test ./scripts/build-id.build-test.ts",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
@@ -35,8 +35,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

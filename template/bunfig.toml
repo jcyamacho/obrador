@@ -6,3 +6,7 @@ exact = true
 printWidth = 100
 # Generated files keep the form their tool gave them. Migrations must never be rewritten.
 ignorePatterns = ["src/components/ui/", "drizzle/", "**/*.md"]
+
+[lint]
+# shadcn writes these components, and its code is not held to the app's rules.
+ignorePatterns = ["src/components/ui/"]

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: the repository root.
 
-ARG BUN_IMAGE=oven/bun:1.4.5-debian
+ARG BUN_IMAGE=oven/bun:1.5.0-debian
 
 FROM ${BUN_IMAGE} AS base
 

@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "start": "bun src/index.ts",
     "typecheck": "bun check --no-script",
-    "lint": "bun --bun biome lint .",
+    "lint": "bun lint --no-script",
     "format": "bun fmt --no-script",
     "test": "bun test",
-    "check": "bun check --no-script && bun --bun biome lint . && bun fmt --check --no-script && bun test",
+    "check": "bun check --no-script && bun lint --no-script && bun fmt --check --no-script && bun test",
     "db:generate": "bun --bun drizzle-kit generate"
   },
   "dependencies": {
@@ -20,8 +20,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "drizzle-kit": "0.31.11"
   }
 }
