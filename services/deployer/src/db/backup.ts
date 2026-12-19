@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
-import { isReleaseId } from "../release-id.ts";
+import { isReleaseId } from "@/release-id.ts";
 import { withDatabase } from "./sqlite.ts";
 
 export type BackedUpDatabase = "app_prod" | "auth" | "media_prod";

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { errorMessage } from "../logging.ts";
-import { activeRelease, rollbackTarget, withActivated } from "../state.ts";
+import { errorMessage } from "@/logging.ts";
+import { activeRelease, rollbackTarget, withActivated } from "@/state.ts";
 import { type PipelineDeps, type Run, releaseDirectory, runStep } from "./context.ts";
 import { DRAIN_GRACE_MS } from "./deploy.ts";
 import { waitHealthy } from "./health.ts";

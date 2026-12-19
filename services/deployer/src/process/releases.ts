@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { createLineSplitter, type LogSink, redact } from "../logs.ts";
+import { createLineSplitter, type LogSink, redact } from "@/logs.ts";
 import type { ChildEnv } from "./child-env.ts";
 import type { ProcessRunner } from "./runner.ts";
 import { type Clock, createSupervisor, type Supervisor } from "./supervisor.ts";

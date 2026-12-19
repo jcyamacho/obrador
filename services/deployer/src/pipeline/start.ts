@@ -1,4 +1,4 @@
-import { freePorts } from "../process/releases.ts";
+import { freePorts } from "@/process/releases.ts";
 import { note, type Run, StepError } from "./context.ts";
 
 export async function startRelease(run: Run): Promise<number> {

@@ -1,5 +1,5 @@
-import type { SocketOperations } from "../deployer.ts";
-import { json } from "../http.ts";
+import type { SocketOperations } from "@/deployer.ts";
+import { json } from "@/http.ts";
 
 export async function resetDevRoute(
   operations: SocketOperations,

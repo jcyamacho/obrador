@@ -1,6 +1,6 @@
-import type { LogKind, SocketOperations } from "../deployer.ts";
-import { json } from "../http.ts";
-import { isReleaseId } from "../release-id.ts";
+import type { LogKind, SocketOperations } from "@/deployer.ts";
+import { json } from "@/http.ts";
+import { isReleaseId } from "@/release-id.ts";
 
 const KINDS: readonly string[] = ["deploy", "release", "preview"];
 const DEFAULT_TAIL = 200;

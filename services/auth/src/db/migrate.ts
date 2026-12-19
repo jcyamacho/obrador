@@ -1,7 +1,7 @@
 import type { Database as SqliteDatabase } from "bun:sqlite";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import { moduleLogger } from "../logging.ts";
+import { moduleLogger } from "@/logging.ts";
 import type { Database } from "./client.ts";
 
 const log = moduleLogger("migrate");

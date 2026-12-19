@@ -16,7 +16,7 @@ import {
   withDeployMode,
   withFailed,
   withInterruptedDeploy,
-} from "../src/state.ts";
+} from "@/state.ts";
 import { SHA_A, SHA_B, tempDir } from "./helpers.ts";
 
 function release(id: string, status: ReleaseRecord["status"], day: number): ReleaseRecord {

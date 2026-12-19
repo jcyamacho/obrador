@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { readlink, rename, rm, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { Paths } from "../config.ts";
-import { isReleaseId } from "../release-id.ts";
+import type { Paths } from "@/config.ts";
+import { isReleaseId } from "@/release-id.ts";
 import { note, type Run } from "./context.ts";
 
 // Replaces the link in one rename, so /data/current always points at a release.

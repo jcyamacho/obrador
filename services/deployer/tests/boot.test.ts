@@ -10,12 +10,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { boot } from "../src/boot.ts";
-import { createProdDatabase } from "../src/db/prod.ts";
-import { withDatabase } from "../src/db/sqlite.ts";
-import type { Preview } from "../src/process/preview.ts";
-import { createProcessRunner } from "../src/process/runner.ts";
-import { activeRelease, EMPTY_STATE } from "../src/state.ts";
+import { boot } from "@/boot.ts";
+import { createProdDatabase } from "@/db/prod.ts";
+import { withDatabase } from "@/db/sqlite.ts";
+import type { Preview } from "@/process/preview.ts";
+import { createProcessRunner } from "@/process/runner.ts";
+import { activeRelease, EMPTY_STATE } from "@/state.ts";
 import { createHarness, fakeChildEnv, type Harness } from "./helpers.ts";
 
 // A new installation: no release, no database. The seed release is a real directory and the

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { parseConfig } from "../src/config.ts";
-import { describeOnboarding, onboardingSteps } from "../src/onboarding.ts";
+import { parseConfig } from "@/config.ts";
+import { describeOnboarding, onboardingSteps } from "@/onboarding.ts";
 import {
   createFileStateStore,
   EMPTY_STATE,
@@ -11,7 +11,7 @@ import {
   type State,
   withDeployMode,
   withOnboarding,
-} from "../src/state.ts";
+} from "@/state.ts";
 import { SHA_A, tempDir } from "./helpers.ts";
 
 const NO_CREDENTIAL = { modelCredentialConfigured: false };

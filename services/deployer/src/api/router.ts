@@ -1,6 +1,6 @@
-import type { SocketOperations } from "../deployer.ts";
-import { type Handler, json } from "../http.ts";
-import { moduleLogger } from "../logging.ts";
+import type { SocketOperations } from "@/deployer.ts";
+import { type Handler, json } from "@/http.ts";
+import { moduleLogger } from "@/logging.ts";
 import { resetDevRoute } from "./db.ts";
 import { deployRoute } from "./deploy.ts";
 import { envRoute } from "./env.ts";

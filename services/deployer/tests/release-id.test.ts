@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { parseBackupName } from "../src/db/backup.ts";
-import { isReleaseId, parseReleaseId } from "../src/release-id.ts";
+import { parseBackupName } from "@/db/backup.ts";
+import { isReleaseId, parseReleaseId } from "@/release-id.ts";
 import { SHA_A } from "./helpers.ts";
 
 test("a release id is 'seed' or a full lowercase commit SHA", () => {

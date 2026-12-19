@@ -1,5 +1,5 @@
-import type { SocketOperations } from "../deployer.ts";
-import type { DeployEvent } from "../pipeline/context.ts";
+import type { SocketOperations } from "@/deployer.ts";
+import type { DeployEvent } from "@/pipeline/context.ts";
 
 // Streams one JSON event per line while the deploy runs. The deploy continues if the client goes
 // away.

@@ -1,11 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { hostWithoutPort } from "../config.ts";
-import type { LogKind, PanelOperations, Result } from "../deployer.ts";
-import type { Handler } from "../http.ts";
-import { errorMessage, moduleLogger } from "../logging.ts";
-import { isReleaseId } from "../release-id.ts";
-import { PROXY_TOKEN_HEADER } from "../proxy/traefik.ts";
-import { type PairingResult, pairingBaseUrl } from "../t3/pairing.ts";
+import { hostWithoutPort } from "@/config.ts";
+import type { LogKind, PanelOperations, Result } from "@/deployer.ts";
+import type { Handler } from "@/http.ts";
+import { errorMessage, moduleLogger } from "@/logging.ts";
+import { isReleaseId } from "@/release-id.ts";
+import { PROXY_TOKEN_HEADER } from "@/proxy/traefik.ts";
+import { type PairingResult, pairingBaseUrl } from "@/t3/pairing.ts";
 import { type Html, htmlResponse } from "./html.ts";
 import { type Notice, type Place, page, type Shell } from "./layout.ts";
 import { maintenancePage } from "./maintenance.ts";

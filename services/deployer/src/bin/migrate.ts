@@ -1,4 +1,4 @@
-import { applyMigrations } from "../db/migrations.ts";
+import { applyMigrations } from "@/db/migrations.ts";
 
 // Applies a release's migrations to the production database. The deployer starts this as user
 // `app`: the SQL is agent-written and must not run with the deployer's permissions.

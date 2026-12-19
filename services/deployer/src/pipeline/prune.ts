@@ -1,8 +1,8 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { preMigrationBackupName } from "../db/backup.ts";
-import { isReleaseId } from "../release-id.ts";
-import { selectPrune, withoutReleases } from "../state.ts";
+import { preMigrationBackupName } from "@/db/backup.ts";
+import { isReleaseId } from "@/release-id.ts";
+import { selectPrune, withoutReleases } from "@/state.ts";
 import type { PipelineDeps } from "./context.ts";
 
 // Removes releases past RELEASES_KEEP with their logs and pre-migration backups. Returns the ids

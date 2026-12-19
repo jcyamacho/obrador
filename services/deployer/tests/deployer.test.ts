@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import type { AppEnv, Variables } from "../src/app-env.ts";
-import { createDeployer, type PanelOperations } from "../src/deployer.ts";
-import type { DeployEvent } from "../src/pipeline/context.ts";
-import { activeRelease, createDeployLock } from "../src/state.ts";
+import type { AppEnv, Variables } from "@/app-env.ts";
+import { createDeployer, type PanelOperations } from "@/deployer.ts";
+import type { DeployEvent } from "@/pipeline/context.ts";
+import { activeRelease, createDeployLock } from "@/state.ts";
 import {
   createHarness,
   type Harness,

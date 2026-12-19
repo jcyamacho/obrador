@@ -1,4 +1,4 @@
-import type { LogSink } from "../logs.ts";
+import type { LogSink } from "@/logs.ts";
 import type { CommandSpec, ProcessHandle, ProcessRunner } from "./runner.ts";
 
 const BASE_DELAY_MS = 1000;

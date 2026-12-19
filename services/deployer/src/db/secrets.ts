@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { readFileIfExists, writeFileAtomic } from "../files.ts";
+import { readFileIfExists, writeFileAtomic } from "@/files.ts";
 
 export type Secrets = { authSecret: string };
 

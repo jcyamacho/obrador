@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { stringify } from "yaml";
-import { writeFileAtomic } from "../files.ts";
+import { writeFileAtomic } from "@/files.ts";
 
 export type ProxyState = {
   appHost: string;

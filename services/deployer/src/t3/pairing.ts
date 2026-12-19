@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import type { ChildEnv } from "../process/child-env.ts";
-import type { ProcessRunner } from "../process/runner.ts";
+import type { ChildEnv } from "@/process/child-env.ts";
+import type { ProcessRunner } from "@/process/runner.ts";
 
 // Everything that knows about T3 Code lives in this file.
 

@@ -1,11 +1,11 @@
 import { mkdir } from "node:fs/promises";
-import { readAppEnv, renderEnvFile } from "../app-env.ts";
-import { type Config, loadConfigOrExit } from "../config.ts";
-import { ensureSecrets } from "../db/secrets.ts";
-import { ensureDirectories, fileUrl } from "../db/sqlite.ts";
-import { renderEnvFiles, resolveEnvFileGroups } from "../env-files.ts";
-import { writeFileAtomic } from "../files.ts";
-import { errorMessage, moduleLogger, setupLogging } from "../logging.ts";
+import { readAppEnv, renderEnvFile } from "@/app-env.ts";
+import { type Config, loadConfigOrExit } from "@/config.ts";
+import { ensureSecrets } from "@/db/secrets.ts";
+import { ensureDirectories, fileUrl } from "@/db/sqlite.ts";
+import { renderEnvFiles, resolveEnvFileGroups } from "@/env-files.ts";
+import { writeFileAtomic } from "@/files.ts";
+import { errorMessage, moduleLogger, setupLogging } from "@/logging.ts";
 
 // Runs once per boot, before the services, as user `obrador`. Every step is safe to repeat.
 

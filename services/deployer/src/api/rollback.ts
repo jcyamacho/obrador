@@ -1,6 +1,6 @@
-import type { SocketOperations } from "../deployer.ts";
-import { json } from "../http.ts";
-import { isReleaseId } from "../release-id.ts";
+import type { SocketOperations } from "@/deployer.ts";
+import { json } from "@/http.ts";
+import { isReleaseId } from "@/release-id.ts";
 
 async function requestedRelease(request: Request): Promise<unknown> {
   const text = await request.text();

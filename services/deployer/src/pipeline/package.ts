@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { openUntrustedFile } from "../files.ts";
+import { openUntrustedFile } from "@/files.ts";
 import { type ByteReader, readTarEntries, type TarEntry } from "./tar.ts";
 
 const MAX_ARCHIVE_BYTES = 4 * 1024 ** 3;

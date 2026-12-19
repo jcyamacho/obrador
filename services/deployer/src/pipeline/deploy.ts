@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { errorMessage } from "../logging.ts";
+import { errorMessage } from "@/logging.ts";
 import {
   activeRelease,
   findRelease,
@@ -9,7 +9,7 @@ import {
   withFailed,
   withLastDeploy,
   withoutPending,
-} from "../state.ts";
+} from "@/state.ts";
 import { backupBeforeMigration } from "./backup.ts";
 import { archiveBuild, buildApp, removeBuild } from "./build.ts";
 import { checkProductionVariables, runQualityGate } from "./check.ts";

@@ -1,4 +1,4 @@
-import { type AppEnvSource, RESERVED_NAMES, type Variables } from "../app-env.ts";
+import { type AppEnvSource, RESERVED_NAMES, type Variables } from "@/app-env.ts";
 import type { UnixUser } from "./runner.ts";
 
 export type BaseEnvInput = { path: string; agentHome: string; obradorHome: string };

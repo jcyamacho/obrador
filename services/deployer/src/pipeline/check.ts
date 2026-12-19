@@ -1,4 +1,4 @@
-import { PORT_RANGE } from "../process/releases.ts";
+import { PORT_RANGE } from "@/process/releases.ts";
 import { buildDirectory, exec, type Run } from "./context.ts";
 
 // Imports the app's src/env.ts as user `app` with the production variables, so a missing value

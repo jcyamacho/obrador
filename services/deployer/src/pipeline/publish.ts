@@ -1,4 +1,4 @@
-import { errorMessage } from "../logging.ts";
+import { errorMessage } from "@/logging.ts";
 import { note, type Run } from "./context.ts";
 
 // Pushes the released commit to GIT_REMOTE_URL. A failure is logged and never fails the deploy.

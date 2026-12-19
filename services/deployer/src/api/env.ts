@@ -1,5 +1,5 @@
-import type { SocketOperations } from "../deployer.ts";
-import { json } from "../http.ts";
+import type { SocketOperations } from "@/deployer.ts";
+import { json } from "@/http.ts";
 
 // Names for both environments, values only for dev. Production values never leave on the socket.
 export async function envRoute(operations: SocketOperations): Promise<Response> {

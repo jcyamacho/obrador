@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ChildEnv } from "../process/child-env.ts";
-import type { ProcessRunner } from "../process/runner.ts";
+import type { ChildEnv } from "@/process/child-env.ts";
+import type { ProcessRunner } from "@/process/runner.ts";
 import { backupDatabase } from "./backup.ts";
 import { pendingTags } from "./migrations.ts";
 import { ensureDatabaseFile } from "./sqlite.ts";

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { preMigrationBackupName } from "../db/backup.ts";
+import { preMigrationBackupName } from "@/db/backup.ts";
 import { note, type Run, releaseDirectory } from "./context.ts";
 
 // Returns the tags of the pending migrations. The backup is taken only when there are some.

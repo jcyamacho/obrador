@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { copyUntrustedFile } from "../files.ts";
-import { redact } from "../logs.ts";
-import type { ChildEnv } from "../process/child-env.ts";
-import type { CommandResult, ProcessRunner } from "../process/runner.ts";
-import { isCommitSha, parseReleaseId } from "../release-id.ts";
+import { copyUntrustedFile } from "@/files.ts";
+import { redact } from "@/logs.ts";
+import type { ChildEnv } from "@/process/child-env.ts";
+import type { CommandResult, ProcessRunner } from "@/process/runner.ts";
+import { isCommitSha, parseReleaseId } from "@/release-id.ts";
 
 const MAX_BUNDLE_BYTES = 2 * 1024 ** 3;
 const MAX_DIFF_CHARS = 2 * 1024 * 1024;

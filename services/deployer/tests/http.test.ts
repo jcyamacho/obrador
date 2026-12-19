@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { test } from "bun:test";
-import { toNodeListener } from "../src/http.ts";
+import { toNodeListener } from "@/http.ts";
 
 type Sent = { status: number; body: string };
 

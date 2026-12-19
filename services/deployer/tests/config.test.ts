@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { parseConfig } from "../src/config.ts";
-import { parseGroupFile } from "../src/files.ts";
-import { createLineSplitter, createRotatingLog, readTail, redact, tailLines } from "../src/logs.ts";
+import { parseConfig } from "@/config.ts";
+import { parseGroupFile } from "@/files.ts";
+import { createLineSplitter, createRotatingLog, readTail, redact, tailLines } from "@/logs.ts";
 import { tempDir } from "./helpers.ts";
 
 const required = {

@@ -6,8 +6,8 @@ import {
   readFileIfExists,
   UntrustedFileError,
   writeFileAtomic,
-} from "../files.ts";
-import type { LogSink } from "../logs.ts";
+} from "@/files.ts";
+import type { LogSink } from "@/logs.ts";
 import type { ChildEnv } from "./child-env.ts";
 import type { ProcessRunner } from "./runner.ts";
 import { type Clock, createSupervisor, type Phase, type SupervisorStatus } from "./supervisor.ts";

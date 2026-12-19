@@ -1,12 +1,12 @@
-import { type AppEnv, RESERVED_NAMES, type Variables } from "../app-env.ts";
-import type { BackupInfo } from "../db/backup.ts";
-import type { MediaUsage } from "../db/media.ts";
-import type { EnvListing, LogKind, Status } from "../deployer.ts";
-import type { Diff } from "../git/mirror.ts";
-import { shortId } from "../release-id.ts";
-import type { Onboarding, Step } from "../onboarding.ts";
-import type { DeployMode, PendingApproval, ReleaseRecord } from "../state.ts";
-import type { PairingResult } from "../t3/pairing.ts";
+import { type AppEnv, RESERVED_NAMES, type Variables } from "@/app-env.ts";
+import type { BackupInfo } from "@/db/backup.ts";
+import type { MediaUsage } from "@/db/media.ts";
+import type { EnvListing, LogKind, Status } from "@/deployer.ts";
+import type { Diff } from "@/git/mirror.ts";
+import { shortId } from "@/release-id.ts";
+import type { Onboarding, Step } from "@/onboarding.ts";
+import type { DeployMode, PendingApproval, ReleaseRecord } from "@/state.ts";
+import type { PairingResult } from "@/t3/pairing.ts";
 import { type Html, html } from "./html.ts";
 import { formatTime, type Place, stateBadge, type Visual } from "./layout.ts";
 

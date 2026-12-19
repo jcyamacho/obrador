@@ -1,4 +1,4 @@
-import { isCommitSha } from "../release-id.ts";
+import { isCommitSha } from "@/release-id.ts";
 import { buildDirectory, exec, type PipelineDeps, type Run, StepError } from "./context.ts";
 
 // Every command here runs as `agent` inside the agent's own repository. Its output is untrusted.

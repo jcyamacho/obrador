@@ -6,10 +6,9 @@
 .env.*
 !.env.example
 docs
-services/deployer/tests
+services/*/tests
 railway
 **/node_modules
-services/*/src/**/*.test.ts
 **/.output
 **/.nitro
 **/.tanstack

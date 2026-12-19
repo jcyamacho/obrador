@@ -1,4 +1,4 @@
-import type { DeployMode } from "../state.ts";
+import type { DeployMode } from "@/state.ts";
 import { Html, html } from "./html.ts";
 
 export type Visual = "active" | "healthy" | "failed" | "pending";

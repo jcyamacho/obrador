@@ -1,14 +1,14 @@
 import { join } from "node:path";
-import type { Paths } from "../config.ts";
-import type { ProdDatabase } from "../db/prod.ts";
-import type { GitMirror } from "../git/mirror.ts";
-import { errorMessage } from "../logging.ts";
-import { createLineSplitter, type LogSink, redact } from "../logs.ts";
-import type { ChildEnv } from "../process/child-env.ts";
-import type { ReleaseProcesses } from "../process/releases.ts";
-import type { CommandSpec, ProcessRunner } from "../process/runner.ts";
-import type { TrafficProxy } from "../proxy/traefik.ts";
-import type { StateStore, StepName } from "../state.ts";
+import type { Paths } from "@/config.ts";
+import type { ProdDatabase } from "@/db/prod.ts";
+import type { GitMirror } from "@/git/mirror.ts";
+import { errorMessage } from "@/logging.ts";
+import { createLineSplitter, type LogSink, redact } from "@/logs.ts";
+import type { ChildEnv } from "@/process/child-env.ts";
+import type { ReleaseProcesses } from "@/process/releases.ts";
+import type { CommandSpec, ProcessRunner } from "@/process/runner.ts";
+import type { TrafficProxy } from "@/proxy/traefik.ts";
+import type { StateStore, StepName } from "@/state.ts";
 
 export type DeployEvent =
   | { type: "step"; step: StepName; status: "start" | "done" }

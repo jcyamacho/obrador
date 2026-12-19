@@ -10,10 +10,10 @@ import {
   renderEnvFile,
   systemVariables,
   validateVariable,
-} from "../src/app-env.ts";
-import { baseEnvironment, devEnvironment, releaseEnvironment } from "../src/process/child-env.ts";
-import { parseConfig } from "../src/config.ts";
-import { renderEnvFiles } from "../src/env-files.ts";
+} from "@/app-env.ts";
+import { baseEnvironment, devEnvironment, releaseEnvironment } from "@/process/child-env.ts";
+import { parseConfig } from "@/config.ts";
+import { renderEnvFiles } from "@/env-files.ts";
 import { tempDir } from "./helpers.ts";
 
 const tricky = {
