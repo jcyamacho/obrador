@@ -23,6 +23,7 @@ import { type DeployOutcome, runDeploy } from "./pipeline/deploy.ts";
 import { runRollback } from "./pipeline/rollback.ts";
 import { assertCleanTree, resolveMain } from "./pipeline/snapshot.ts";
 import type { Agent, AgentState } from "./process/agent.ts";
+import type { PartsMemory } from "./process/memory.ts";
 import type { Preview, PreviewStatus } from "./process/preview.ts";
 import { isReleaseId } from "./release-id.ts";
 import {
@@ -106,6 +107,8 @@ export interface PanelOperations extends SocketOperations {
   onboarding(): Promise<Onboarding>;
   // Images in the production media store, or null when the figure cannot be read.
   mediaUsage(): Promise<MediaUsage | null>;
+  // Memory that each part of the installation holds, or null when it cannot be read.
+  memory(): Promise<PartsMemory | null>;
   setOnboardingVisibility(visibility: "hidden" | "shown", actor: string): Promise<Result>;
   confirmModelCredential(actor: string): Promise<Result>;
   // Only the panel can change the mode; there is no socket route for it.
@@ -128,6 +131,9 @@ export type DeployerDeps = {
   // Replaces the production database with the given backup file.
   restoreProdDatabase(backup: string): Promise<void>;
   createPairingLink(baseUrl: string): Promise<PairingResult>;
+  // `previewGroup` is the process group of the preview's dev server, or null when it is not
+  // running.
+  readMemory(previewGroup: number | null): Promise<PartsMemory | null>;
   modelCredentialConfigured: boolean;
 };
 
@@ -460,6 +466,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
     backups: () => listBackups(paths.backups),
     mediaUsage: async () => readMediaUsage(paths.mediaProdDb),
+    memory: () => deps.readMemory(deps.preview.status().pid),
 
     async restoreBackup(name, actor) {
       const file = join(paths.backups, name);

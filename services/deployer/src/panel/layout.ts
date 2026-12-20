@@ -1,16 +1,15 @@
 import type { DeployMode } from "@/state.ts";
 import { Html, html } from "./html.ts";
 
-export type Visual = "active" | "healthy" | "failed" | "pending";
+export type Visual = "active" | "healthy" | "failed" | "pending" | "stopped";
 
 export type Notice = { kind: "ok" | "error"; message: string };
 
-// One part of the installation, as a link in the bar at the top of every page.
-export type Place = { name: string; host: string; href: string; current: boolean };
+// One part of the installation that an admin can open from the overview page.
+export type Place = { name: string; host: string; href: string };
 
 export type Shell = {
   title: string;
-  places: readonly Place[];
   deployMode: DeployMode;
   current: "releases" | "approvals" | "logs" | "variables" | "backups" | "pair";
   warnings: readonly string[];
@@ -21,12 +20,13 @@ export type Shell = {
 
 // Each state has its own color and its own shape, so it reads without the label and without
 // color vision: filled disc with a ring (active), open ring (healthy), solid square with a cross
-// (failed), dashed diamond (pending).
+// (failed), dashed diamond (pending), open square (stopped).
 const MARKS: Record<Visual, Html> = {
   active: html`<svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="currentColor"/></svg>`,
   healthy: html`<svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>`,
   failed: html`<svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2" fill="currentColor"/><path d="M6.5 6.5l7 7m0-7l-7 7" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/></svg>`,
   pending: html`<svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5L18.5 10 10 18.5 1.5 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.4"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg>`,
+  stopped: html`<svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>`,
 };
 
 const LABELS: Record<Visual, string> = {
@@ -34,6 +34,7 @@ const LABELS: Record<Visual, string> = {
   healthy: "Earlier",
   failed: "Failed",
   pending: "Awaiting approval",
+  stopped: "Stopped",
 };
 
 export function stateBadge(visual: Visual, label = LABELS[visual]): Html {
@@ -61,40 +62,34 @@ a { color: var(--cyan); text-underline-offset: 3px; text-decoration-thickness: 1
 a:hover { text-decoration-thickness: 2px; }
 :is(a, button, summary, input, textarea, select):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: var(--radius); }
 
-.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--rule); }
-.brand { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 6px 10px 6px 6px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--ink); font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 0 max(24px, calc((100% - 1040px) / 2 + 24px)); background: var(--paper); border-bottom: 1px solid var(--rule); }
+.brand { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 6px 10px 6px 6px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--ink); font-weight: 700; font-size: 16px; letter-spacing: -0.01em; text-decoration: none; }
+.brand { margin-left: -6px; }
 .brand:hover, .brand:focus-visible { border-color: var(--rule); background: var(--table); }
 .brand svg { width: 22px; height: 22px; }
-.brand .chevron { width: 14px; height: 14px; color: var(--ink-2); }
-.switcher:popover-open { position: fixed; inset: 58px auto auto 18px; margin: 0; padding: 6px; min-width: 260px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 2px 4px rgb(21 23 26 / 8%), 0 12px 32px rgb(21 23 26 / 14%); }
-.switcher-label { margin: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
-.tabs-main { display: flex; flex-wrap: wrap; gap: 2px; align-self: stretch; }
-.tabs-main a { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--ink-2); font-size: 14px; font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent; }
+.tabs-main { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.tabs-main a { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius); color: var(--ink-2); font-size: 14px; font-weight: 500; text-decoration: none; }
 .tabs-main a:hover { color: var(--ink); }
-.tabs-main a[aria-current="page"] { color: var(--ink); font-weight: 650; border-bottom-color: var(--ink); }
+.tabs-main a[aria-current="page"] { background: var(--table); color: var(--ink); font-weight: 650; }
 .count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--magenta); color: var(--paper); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
-.places { display: grid; gap: 2px; }
-.places a { display: grid; padding: 8px 10px; border-radius: var(--radius); color: var(--ink); text-decoration: none; line-height: 1.3; }
-.places a:hover { background: var(--table); }
-.places .place-name { font-size: 14px; font-weight: 650; }
-.places .place-host { font-size: 12px; color: var(--ink-2); }
-.places a[aria-current="true"] { background: var(--cyan-tint); }
-.places a[aria-current="true"] .place-name::after { content: " · you are here"; font-weight: 500; color: var(--ink-2); }
 
 main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
 h1 { margin: 36px 0 14px; font-size: 22px; letter-spacing: -0.015em; line-height: 1.25; }
 h2 { margin: 32px 0 10px; font-size: 16px; line-height: 1.3; }
-main > h1:first-child, .mode + h1 { margin-top: 8px; }
+main > h1:first-child { margin-top: 8px; }
 p.lead { margin: 0 0 16px; color: var(--ink-2); }
 
-.mode { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 20px; padding: 10px 12px 10px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); }
-.mode-chip { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.mode { position: relative; margin-left: auto; }
+.mode-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
 .mode-chip svg { width: 16px; height: 16px; }
-.mode-auto { background: var(--caution-tint); border-color: #e7c55a; }
 .mode-auto .mode-chip { background: var(--caution); color: var(--ink); }
 .mode-approve .mode-chip { background: var(--ok-tint); color: var(--ok); border: 1px solid var(--ok); }
-.mode-text { flex: 1 1 260px; color: var(--ink-2); font-size: 14px; }
-.mode form { margin: 0; }
+.mode-chip::-webkit-details-marker { display: none; }
+.mode-chip::after { content: ""; width: 6px; height: 6px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.mode-panel { position: absolute; z-index: 3; top: calc(100% + 12px); right: 0; width: min(340px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); box-shadow: 0 2px 4px rgb(21 23 26 / 8%), 0 12px 32px rgb(21 23 26 / 14%); font-size: 14px; }
+.mode-panel p { margin: 0 0 12px; color: var(--ink-2); }
+.mode-panel .mode-title { margin-bottom: 4px; color: var(--ink); font-weight: 650; }
+.mode-panel form { margin: 0; }
 
 details.confirm summary { display: inline-block; padding: 6px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
 details.confirm summary::-webkit-details-marker { display: none; }
@@ -107,6 +102,9 @@ details.confirm p { margin: 0 0 10px; }
 .warning svg { flex: none; width: 20px; height: 20px; color: #8a6a00; }
 .notice { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--ok); border-radius: var(--radius); background: var(--ok-tint); }
 .notice.error { border-color: var(--void); background: var(--void-tint); }
+.toast { position: fixed; z-index: 3; left: 50%; bottom: 24px; translate: -50% 0; width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px 16px; border: 1px solid var(--ok); border-radius: var(--radius); background: var(--ok-tint); box-shadow: 0 2px 4px rgb(21 23 26 / 8%), 0 12px 32px rgb(21 23 26 / 14%); animation: toast-out 0.3s ease-in 8s forwards; }
+.toast.error { border-color: var(--void); background: var(--void-tint); animation: none; }
+@keyframes toast-out { to { opacity: 0; visibility: hidden; } }
 
 .start { margin: 0 0 8px; padding: 20px 22px 8px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); box-shadow: var(--shadow); }
 .start-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
@@ -154,6 +152,42 @@ button.link { padding: 0; border: 0; background: none; color: var(--cyan); font-
 .sheet-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .sheet-sub { margin: 2px 0 0; color: var(--ink-2); }
 .sheet.none .sheet-title { color: var(--void); }
+.sheet-open { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.host { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 0 0 16px; }
+.part { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); box-shadow: var(--shadow); }
+.part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.part-head h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+.part p { margin: 0; }
+.part-what { color: var(--ink-2); font-size: 14px; }
+.part-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: auto; padding-top: 14px; }
+.part { position: relative; }
+details.takeover summary { display: inline-flex; padding: 7px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+details.takeover summary::-webkit-details-marker { display: none; }
+details.takeover summary:hover { border-color: var(--ink-2); }
+details.takeover .when-open, details.takeover[open] .when-closed { display: none; }
+details.takeover[open] .when-open { display: inline; }
+details.takeover[open] form { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 66px; overflow: auto; border-radius: 9px; background: var(--void-tint); outline: 1px solid var(--void); }
+details.takeover[open] form button { position: absolute; left: 20px; bottom: 18px; background: var(--paper); }
+details.takeover[open] summary { position: absolute; z-index: 1; right: 20px; bottom: 18px; }
+.takeover-title { color: var(--void); font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.part-idle .part-head h2, .part-idle .usage strong { color: var(--ink-2); }
+.usage { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--ink-2); font-size: 13px; }
+.usage-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--rule-soft); overflow: hidden; }
+.usage-bar span { display: block; width: var(--share); height: 100%; border-radius: 3px; background: var(--part); }
+.usage strong { min-width: 60px; color: var(--ink); font-weight: 650; text-align: right; }
+.memory { margin: 0 0 20px; padding: 14px 20px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
+.memory-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin: 0 0 8px; font-size: 14px; }
+.memory-head strong { font-weight: 650; }
+.memory-head span { color: var(--ink-2); }
+.memory-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--rule-soft); }
+.memory-bar span { flex: var(--share) 1 0; background: var(--part); }
+.memory-key { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 13px; }
+.memory-key li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--part); }
+.of-website { --part: var(--ok); }
+.of-agent { --part: var(--cyan); }
+.of-preview { --part: var(--magenta); }
+.of-services { --part: var(--ink-2); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
 .facts div { display: flex; gap: 6px; }
 .facts dt { font-weight: 500; }
@@ -181,6 +215,7 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 .state-healthy { color: var(--ink-2); border-color: var(--rule); }
 .state-failed { color: var(--void); background: var(--void-tint); }
 .state-pending { color: var(--magenta); background: var(--magenta-tint); border-style: dashed; }
+.state-stopped { color: var(--ink-2); background: var(--table); }
 .detail { display: block; max-width: 48ch; margin-top: 2px; color: var(--void); font-size: 13px; }
 
 form.inline { display: inline; }
@@ -188,6 +223,8 @@ button, .button { display: inline-flex; align-items: center; gap: 6px; padding: 
 button:hover, .button:hover { border-color: var(--ink-2); }
 button.primary { border-color: var(--cyan); background: var(--cyan); color: var(--paper); }
 button.primary:hover { background: #085a82; border-color: #085a82; }
+.button.primary { border-color: var(--cyan); background: var(--cyan); color: var(--paper); }
+.button.primary:hover { background: #085a82; border-color: #085a82; }
 button.danger { border-color: var(--void); color: var(--void); }
 button.danger:hover { background: var(--void-tint); }
 input[type="text"], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: 14px/1.4 ui-monospace, "SF Mono", Menlo, monospace; }
@@ -210,7 +247,8 @@ pre.diff .file { margin-top: 10px; padding-top: 6px; font-weight: 700; border-to
 .link-box { padding: 12px 14px; border: 1px solid var(--cyan); border-radius: var(--radius); background: var(--cyan-tint); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .bar { padding: 0 16px; }
-  .switcher:popover-open { inset: 58px 16px auto 16px; min-width: 0; }
+  .mode { order: 1; }
+  .tabs-main { order: 2; }
   .tabs-main { width: 100%; overflow-x: auto; }
   .tabs-main a { padding: 10px; }
   main { padding: 20px 16px 48px; }
@@ -228,39 +266,35 @@ const SHIELD_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1
 // A printer's registration target: the panel is where proofs are checked before they print.
 const BRAND_MARK = html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1.5v21M1.5 12h21" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>`;
 
-const CHEVRON = html`<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
 const MODE_ACTION = "/_obrador/deploy-mode";
 
-// One line on every page. The two modes differ in color and shape before any text: a yellow
-// caution chip with a triangle for `auto`, a green outlined chip with a shield for `approve`.
-// Switching to `auto` removes a review step, so that control opens a confirmation inside the
-// page first; it is a <details> element because some embedded browsers suppress script dialogs.
+// One chip in the bar of every page. The two modes differ in color and shape before any text: a
+// yellow caution chip with a triangle for `auto`, a green outlined chip with a shield for
+// `approve`. The chip opens a menu with the control to change the mode. It is a <details>
+// element, so it needs no script, and the menu hangs below the chip without moving the page.
+// Switching to `auto` removes a review step: its button exists only inside the opened menu.
 function deployModeBlock(mode: DeployMode): Html {
   if (mode === "auto") {
-    return html`<section class="mode mode-auto" aria-label="Publishing"><span class="mode-chip">${WARNING_ICON}Publishing automatically</span>
-<span class="mode-text">The agent's changes go live without you reading them first.</span>
-<form method="post" action="${MODE_ACTION}"><input type="hidden" name="mode" value="approve"><button class="primary">Require my approval</button></form>
-</section>`;
+    return html`<section class="mode mode-auto" aria-label="Publishing"><details class="mode-menu"><summary class="mode-chip">${WARNING_ICON}Publishing automatically</summary>
+<div class="mode-panel"><p class="mode-title">The agent publishes without your review</p>
+<p>Its changes go live without you reading them first.</p>
+<form method="post" action="${MODE_ACTION}"><input type="hidden" name="mode" value="approve"><button class="primary">Require my approval</button></form></div>
+</details></section>`;
   }
 
-  return html`<section class="mode mode-approve" aria-label="Publishing"><span class="mode-chip">${SHIELD_ICON}Publishing after your approval</span>
-<span class="mode-text">Each change waits until you read it and approve it.</span>
-<details class="confirm"><summary>Switch to automatic publishing</summary>
-<form method="post" action="${MODE_ACTION}"><input type="hidden" name="mode" value="auto"><input type="hidden" name="confirm" value="yes">
-<p>The agent will publish to production without anyone reading the diff. Requests that are waiting now stay waiting until you approve or reject them.</p>
-<button class="danger">Yes, publish without review</button></form>
-</details>
-</section>`;
+  return html`<section class="mode mode-approve" aria-label="Publishing"><details class="mode-menu"><summary class="mode-chip">${SHIELD_ICON}Publishing after your approval</summary>
+<div class="mode-panel"><p class="mode-title">Each change waits for your approval</p>
+<p>If you switch to automatic publishing, the agent will publish to production without anyone reading the diff. Requests that are waiting now stay waiting until you approve or reject them.</p>
+<form method="post" action="${MODE_ACTION}"><input type="hidden" name="mode" value="auto"><input type="hidden" name="confirm" value="yes"><button class="danger">Yes, publish without review</button></form></div>
+</details></section>`;
 }
 
 const NAVIGATION: Array<[Shell["current"], string, string]> = [
-  ["releases", "/_obrador/", "Releases"],
+  ["releases", "/_obrador/", "Overview"],
   ["approvals", "/_obrador/approvals", "Approvals"],
   ["logs", "/_obrador/logs", "Logs"],
   ["variables", "/_obrador/env", "Variables"],
   ["backups", "/_obrador/backups", "Backups"],
-  ["pair", "/_obrador/pair", "Link this browser"],
 ];
 
 export function page(shell: Shell, body: Html): Html {
@@ -268,10 +302,6 @@ export function page(shell: Shell, body: Html): Html {
     const count = key === "approvals" && shell.pendingCount > 0;
     return html`<a href="${href}" ${key === shell.current ? html`aria-current="page"` : ""}>${label}${count ? html`<span class="count">${shell.pendingCount}</span>` : ""}</a>`;
   });
-  const places = shell.places.map(
-    (place) =>
-      html`<a href="${place.href}" aria-current="${place.current ? "true" : "false"}"><span class="place-name">${place.name}</span><span class="place-host">${place.host}</span></a>`,
-  );
   const warnings = shell.warnings.map(
     (warning) => html`<p class="warning" role="alert">${WARNING_ICON}<span>${warning}</span></p>`,
   );
@@ -279,10 +309,14 @@ export function page(shell: Shell, body: Html): Html {
     shell.refreshSeconds === undefined
       ? ""
       : html`<meta http-equiv="refresh" content="${shell.refreshSeconds}">`;
+  // The result of an action floats over the page, so the content below keeps its place. A
+  // success fades away by itself; an error stays until the admin leaves the page.
   const notice =
     shell.notice === undefined
       ? ""
-      : html`<p class="notice ${shell.notice.kind === "error" ? "error" : ""}" role="status">${shell.notice.message}</p>`;
+      : shell.notice.kind === "error"
+        ? html`<p class="toast error" role="alert">${shell.notice.message}</p>`
+        : html`<p class="toast" role="status">${shell.notice.message}</p>`;
 
   return html`<!doctype html>
 <html lang="en">
@@ -295,14 +329,12 @@ ${refresh}
 <style>${STYLES}</style>
 </head>
 <body>
-<header class="bar"><button class="brand" popovertarget="switcher" aria-haspopup="true">${BRAND_MARK}Obrador${CHEVRON}</button><nav class="tabs-main" aria-label="Panel">${links}</nav></header>
-<div class="switcher" id="switcher" popover><p class="switcher-label">Go to</p><nav class="places" aria-label="Parts of this installation">${places}</nav></div>
+<header class="bar"><a class="brand" href="/_obrador/">${BRAND_MARK}Obrador</a><nav class="tabs-main" aria-label="Panel">${links}</nav>${deployModeBlock(shell.deployMode)}</header>
 <main>
-${deployModeBlock(shell.deployMode)}
 ${warnings}
-${notice}
 ${body}
 </main>
+${notice}
 </body>
 </html>`;
 }

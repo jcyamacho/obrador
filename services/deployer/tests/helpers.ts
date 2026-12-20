@@ -8,6 +8,7 @@ import type { ApprovalStart, PanelOperations, Result, Status } from "@/deployer.
 import type { GitMirror } from "@/git/mirror.ts";
 import type { DeployEvent, PipelineDeps } from "@/pipeline/context.ts";
 import type { ChildEnv } from "@/process/child-env.ts";
+import type { PartsMemory } from "@/process/memory.ts";
 import type { ReleaseProcesses } from "@/process/releases.ts";
 import type { CommandResult, CommandSpec, ProcessRunner } from "@/process/runner.ts";
 import type { MediaUsage } from "@/db/media.ts";
@@ -325,6 +326,7 @@ export type FakeOperationData = {
   userVariables?: AppEnv;
   onboarding?: Onboarding;
   mediaUsage?: MediaUsage | null;
+  memory?: PartsMemory | null;
 };
 
 export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
@@ -379,6 +381,7 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     onboarding: async () => data.onboarding ?? { visible: false, steps: [] },
     mediaUsage: async () =>
       data.mediaUsage === undefined ? { images: 0, bytes: 0 } : data.mediaUsage,
+    memory: async () => data.memory ?? null,
     setOnboardingVisibility: (visibility, actor) =>
       done("setOnboardingVisibility", [visibility, actor]),
     confirmModelCredential: (actor) => done("confirmModelCredential", [actor]),

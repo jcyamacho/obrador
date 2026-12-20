@@ -79,21 +79,15 @@ type Scheme = "http" | "https";
 
 // Links to the other parts use the scheme the admin's browser used for this request.
 export function installationPlaces(settings: PanelSettings, scheme: Scheme): Place[] {
-  const place = (name: string, host: string, path: string, current: boolean): Place => ({
+  const place = (name: string, host: string): Place => ({
     name,
     host,
-    href: `${scheme}://${host}${path}`,
-    current,
+    href: `${scheme}://${host}/`,
   });
   const preview =
-    settings.previewHost === undefined ? [] : [place("Preview", settings.previewHost, "/", false)];
+    settings.previewHost === undefined ? [] : [place("Preview", settings.previewHost)];
 
-  return [
-    place("App", settings.appHost, "/", false),
-    place("Agent", settings.agentHost, "/", false),
-    ...preview,
-    place("Panel", settings.agentHost, `${PREFIX}/`, true),
-  ];
+  return [place("App", settings.appHost), place("Agent", settings.agentHost), ...preview];
 }
 
 function redirect(location: string): Response {
@@ -122,7 +116,6 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
       const shell: Shell = {
         title,
         current,
-        places,
         deployMode: status.deployMode,
         warnings,
         pendingCount: status.pending.length,
@@ -150,7 +143,9 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
       });
       const refreshSeconds = status.running === null ? undefined : 5;
       const media = await operations.mediaUsage();
-      return render("releases", "Releases", releasesPage(status, start, media), {
+      const memory = await operations.memory();
+      const body = releasesPage(status, { start, media, memory, places });
+      return render("releases", "Overview", body, {
         ...(notice === undefined ? {} : { notice }),
         ...(refreshSeconds === undefined ? {} : { refreshSeconds }),
       });

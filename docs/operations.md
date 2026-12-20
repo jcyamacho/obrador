@@ -6,25 +6,28 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 | Page | What it does |
 | --- | --- |
-| Releases | Lists releases with their state, marks the active one and rolls back. Also shows how many images the website stores and their total size. |
+| Overview | Shows the live version, the agent and the preview, each with its state, the memory it holds and its controls: open, stop and start. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
 | Logs | Build log of each deploy and output of each release |
 | Approvals | In `approve` mode: shows the diff of each requested deploy and approves or rejects it |
 | Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
 | Backups | Lists database backups and restores one |
-| Link this browser | Creates a one-time T3 Code pairing link for the current browser |
+
+The agent's card on the Overview page has the "Link this browser" button, which creates a one-time T3 Code pairing link for the current browser.
+
+The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high.
 
 ## First start
 
 1. The init step creates the directories, generates the auth secret in `/data/secrets`, and creates the workspace from the seed app.
 2. The deployer starts the seed release built into the image, so the app answers at once.
 3. Sign in on the agent host with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. You must change the password before you can do anything else.
-4. Open the panel, press "Link this browser" and follow the link to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
+4. Open the panel, press "Link this browser" on the agent's card and follow the link to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
 
 If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in.
 
 ## Deploy mode
 
-The panel shows the current deploy mode and a control to change it.
+The bar at the top of every page of the panel shows the current deploy mode as a chip: yellow with a warning sign for `auto`, green for `approve`. The chip opens a menu with the control to change the mode.
 
 - `auto`: `obrador deploy` publishes at once.
 - `approve`: `obrador deploy` records a request. An admin reads the diff on the Approvals page and approves or rejects the request.
@@ -84,7 +87,7 @@ The daily backup copies the production `media.db`, not the image files. To prote
 
 ## Rolling back
 
-`obrador rollback` from the agent, or the Releases page, sends traffic to the previous release. Pass a release id to choose another release that is still on disk. A rollback does not undo migrations, so every migration must keep the previous release working.
+`obrador rollback` from the agent, or the Overview page, sends traffic to the previous release. Pass a release id to choose another release that is still on disk. A rollback does not undo migrations, so every migration must keep the previous release working.
 
 ## Logs
 

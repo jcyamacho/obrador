@@ -23,6 +23,7 @@ import type { PipelineDeps } from "./pipeline/context.ts";
 import { probeHealth } from "./pipeline/health.ts";
 import { createAgent } from "./process/agent.ts";
 import { createChildEnv } from "./process/child-env.ts";
+import { readPartsMemory } from "./process/memory.ts";
 import { createPreview } from "./process/preview.ts";
 import { createReleaseProcesses } from "./process/releases.ts";
 import { createProcessRunner } from "./process/runner.ts";
@@ -206,6 +207,9 @@ async function main(): Promise<void> {
     },
     restoreProdDatabase,
     modelCredentialConfigured: config.modelCredentialConfigured,
+    // Without user switching every process belongs to one user, so the parts cannot be told apart.
+    readMemory: async (previewGroup) =>
+      config.userSwitch === "sudo" ? readPartsMemory(runner, searchPath, previewGroup) : null,
     createPairingLink: (baseUrl) =>
       createPairingLink(
         { runner, childEnv, t3Bin: config.t3Bin, agentHome: paths.agentHome },

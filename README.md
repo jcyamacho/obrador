@@ -80,14 +80,13 @@ Sign in on the agent's address with the admin email and password, and choose you
 
 You manage the website in the panel:
 
-- **Releases**: the version that is live now, every earlier version, and "go back to this version".
+- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory that each one holds, every earlier version, and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
 - **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
 - **Logs**: the build log of each publish and the output of each version.
 - **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values.
 - **Backups**: restore the data from before a change or from any of the last seven days.
-- **Link this browser**: pair another browser or device with the agent.
 
-The menu on the Obrador logo takes you to the website, the agent and the preview.
+The Overview page has the buttons that open the website, the agent and the preview.
 
 ## Your website's users
 

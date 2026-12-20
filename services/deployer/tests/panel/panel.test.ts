@@ -379,6 +379,71 @@ test("the agent is stopped and started from the home page", async () => {
   assert.deepEqual(stopped.calls.at(-1), { name: "startAgent", args: ["admin@example.com"] });
 });
 
+test("the home page shows the agent and the preview as cards with their links and controls", async () => {
+  const page = await (
+    await createPanelHandler(fakeOperations(), settings)(request("/_obrador"))
+  ).text();
+
+  assert.match(
+    page,
+    /<a class="button primary" href="http:\/\/agent\.example\.com\/">Open the agent<\/a>/,
+  );
+  assert.match(page, /<a class="button" href="\/_obrador\/pair">Link this browser<\/a>/);
+  assert.match(page, /href="http:\/\/preview\.example\.com\/">Open the preview<\/a>/);
+  assert.match(page, /href="http:\/\/app\.example\.com\/">Open the website<\/a>/);
+  // The pairing page is reached from the agent's card, not from a tab of its own.
+  assert.doesNotMatch(page, /<nav class="tabs-main"[^>]*>.*Link this browser.*<\/nav>/s);
+});
+
+test("a stopped agent or preview offers only its start, and a stopped state of its own", async () => {
+  const status = { ...emptyStatus(), agent: "stopped" as const };
+  status.preview.state = "stopped";
+
+  const page = await (
+    await createPanelHandler(fakeOperations({ status }), settings)(request("/_obrador"))
+  ).text();
+
+  assert.equal(page.match(/class="state state-stopped"/g)?.length, 2);
+  assert.equal(page.match(/class="part part-idle"/g)?.length, 2);
+  assert.doesNotMatch(page, /Open the agent/);
+  assert.doesNotMatch(page, /Open the preview/);
+});
+
+test("the home page shows the memory of each part when it is known, and none otherwise", async () => {
+  const mebibyte = 1024 * 1024;
+  const memory = {
+    website: 50 * mebibyte,
+    agent: 500 * mebibyte,
+    preview: 250 * mebibyte,
+    services: 200 * mebibyte,
+  };
+
+  const known = await (
+    await createPanelHandler(fakeOperations({ memory }), settings)(request("/_obrador"))
+  ).text();
+  const unknown = await (
+    await createPanelHandler(fakeOperations(), settings)(request("/_obrador"))
+  ).text();
+
+  assert.match(known, /Memory in use: 1000 MB/);
+  assert.match(known, /Stopping the agent frees about 500 MB/);
+  assert.match(known, /<strong>500 MB<\/strong>/);
+  assert.match(known, /style="--share: 50%"/);
+  assert.doesNotMatch(unknown, /Memory/);
+});
+
+test("without a preview host the preview card says that it is not set up", async () => {
+  const status = emptyStatus();
+  status.preview.enabled = false;
+
+  const page = await (
+    await createPanelHandler(fakeOperations({ status }), settings)(request("/_obrador"))
+  ).text();
+
+  assert.match(page, /Not set up/);
+  assert.doesNotMatch(page, /action="\/_obrador\/preview\/(stop|start)"/);
+});
+
 test("the rest of the agent host says that the agent is stopped and links to the panel", async () => {
   const operations = fakeOperations();
   const handler = createPanelHandler(operations, settings);
@@ -450,24 +515,25 @@ test("the two deploy modes look different: color class, shape and weight", async
   assert.notEqual(shape(auto), shape(approve));
 });
 
-test("in auto mode the banner carries the control to require approval, on every page", async () => {
+test("in auto mode the chip's menu carries the control to require approval, on every page", async () => {
   for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups", "/_obrador/logs"]) {
     const block = modeBlock(await pageInMode("auto", path));
 
     assert.match(block, /action="\/_obrador\/deploy-mode"/, path);
     assert.match(block, /name="mode" value="approve"/, path);
-    assert.equal(block.includes("<details"), false, path);
+    assert.match(block, /<summary class="mode-chip">.*Publishing automatically<\/summary>/, path);
   }
 });
 
-test("in approve mode the switch to auto sits behind a confirmation inside the page", async () => {
+test("in approve mode the switch to auto sits inside the chip's closed menu", async () => {
   const block = modeBlock(await pageInMode("approve"));
 
-  const confirmation = /<details class="confirm">[\s\S]*<\/details>/.exec(block)?.[0] ?? "";
+  const confirmation = /<div class="mode-panel">[\s\S]*<\/div>/.exec(block)?.[0] ?? "";
   assert.match(confirmation, /name="mode" value="auto"/);
   assert.match(confirmation, /name="confirm" value="yes"/);
   assert.match(confirmation, /<button class="danger">/);
-  // The submit button exists only inside the collapsed confirmation.
+  // The submit button exists only inside the menu, which is closed until the chip is opened.
+  assert.match(block, /<details class="mode-menu"><summary/);
   assert.equal(block.replace(confirmation, "").includes("<button"), false);
   assert.equal(block.includes("onclick"), false);
 });
@@ -547,55 +613,49 @@ test("the html tag escapes interpolated text and keeps nested markup", () => {
   assert.equal(outer.markup, '<p title="&quot;quoted&quot;"><b>a &amp; b</b>&lt;i&gt;3</p>');
 });
 
-function placeLinks(page: string): Array<[string, string, string, string]> {
-  const bar = /<nav class="places"[^>]*>(.*?)<\/nav>/s.exec(page)?.[1] ?? "";
+// The links that open a part of the installation, from the overview page: name, host, address.
+function openLinks(page: string): Array<[string, string, string]> {
   const link =
-    /<a href="([^"]*)" aria-current="([^"]*)"><span class="place-name">([^<]*)<\/span><span class="place-host">([^<]*)<\/span><\/a>/g;
-  return [...bar.matchAll(link)].map((match) => [
-    match[3] as string,
-    match[4] as string,
-    match[1] as string,
+    /<a class="button primary" href="([^"]*)">Open the (website|agent|preview)<\/a>(?:<span class="host">([^<]*)<\/span>)?/g;
+  return [...page.matchAll(link)].map((match) => [
     match[2] as string,
+    match[1] as string,
+    match[3] ?? "",
   ]);
 }
 
-async function placesWith(
+async function overviewWith(
   overrides: Partial<PanelSettings>,
   forwardedProto: string | null,
-  path = "/_obrador/",
 ): Promise<string> {
   const handler = createPanelHandler(fakeOperations(), { ...settings, ...overrides });
-  const incoming = request(path);
+  const incoming = request("/_obrador/");
   if (forwardedProto !== null) incoming.headers.set("x-forwarded-proto", forwardedProto);
   const response = await handler(incoming);
   return response.text();
 }
 
-test("every page links to the app, the agent, the preview and the panel, with their hosts", async () => {
-  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups", "/_obrador/nope"]) {
-    const page = await placesWith({}, "https", path);
+test("the overview opens the website, the agent and the preview, and names their hosts", async () => {
+  const page = await overviewWith({}, "https");
 
-    assert.deepEqual(
-      placeLinks(page),
-      [
-        ["App", "app.example.com", "https://app.example.com/", "false"],
-        ["Agent", "agent.example.com", "https://agent.example.com/", "false"],
-        ["Preview", "preview.example.com", "https://preview.example.com/", "false"],
-        ["Panel", "agent.example.com", "https://agent.example.com/_obrador/", "true"],
-      ],
-      path,
-    );
-    assert.equal(page.includes('target="_blank"'), false);
-  }
+  assert.deepEqual(openLinks(page), [
+    ["website", "https://app.example.com/", "app.example.com"],
+    ["agent", "https://agent.example.com/", ""],
+    ["preview", "https://preview.example.com/", ""],
+  ]);
+  assert.match(page, /<p class="host">agent\.example\.com<\/p>/);
+  assert.match(page, /<p class="host">preview\.example\.com<\/p>/);
+  assert.equal(page.includes('target="_blank"'), false);
 });
 
-test("without a preview host the bar has no preview link", async () => {
-  const page = await placesWith({ previewHost: undefined }, "https");
+test("no page has a menu of places: the logo leads to the overview", async () => {
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups"]) {
+    const response = await createPanelHandler(fakeOperations(), settings)(request(path));
+    const page = await response.text();
 
-  assert.deepEqual(
-    placeLinks(page).map(([name]) => name),
-    ["App", "Agent", "Panel"],
-  );
+    assert.match(page, /<a class="brand" href="\/_obrador\/">/, path);
+    assert.equal(page.includes("Go to"), false, path);
+  }
 });
 
 test("the links use the scheme of the request", async () => {
@@ -609,26 +669,22 @@ test("the links use the scheme of the request", async () => {
   localRequest.headers.set("x-forwarded-proto", "http");
   const localResponse = await local(localRequest);
   const overHttp = await localResponse.text();
-  const noHeader = await placesWith({}, null);
-  const noHeaderWithAcme = await placesWith({ tlsMode: "acme" }, null);
-  const oddHeader = await placesWith({}, "javascript");
+  const noHeader = await overviewWith({}, null);
+  const noHeaderWithAcme = await overviewWith({ tlsMode: "acme" }, null);
+  const oddHeader = await overviewWith({}, "javascript");
 
   assert.deepEqual(
-    placeLinks(overHttp).map(([, , href]) => href),
-    [
-      "http://app.localhost:8080/",
-      "http://agent.localhost:8080/",
-      "http://agent.localhost:8080/_obrador/",
-    ],
+    openLinks(overHttp).map(([, href]) => href),
+    ["http://app.localhost:8080/", "http://agent.localhost:8080/"],
   );
-  assert.equal(placeLinks(noHeader)[0]?.[2], "http://app.example.com/");
-  assert.equal(placeLinks(noHeaderWithAcme)[0]?.[2], "https://app.example.com/");
-  assert.equal(placeLinks(oddHeader)[0]?.[2], "http://app.example.com/");
+  assert.equal(openLinks(noHeader)[0]?.[1], "http://app.example.com/");
+  assert.equal(openLinks(noHeaderWithAcme)[0]?.[1], "https://app.example.com/");
+  assert.equal(openLinks(oddHeader)[0]?.[1], "http://app.example.com/");
 });
 
-test("host names in the bar are escaped", async () => {
+test("host names on the overview are escaped", async () => {
   const hostile = 'app.example.com"><script>alert(1)</script>';
-  const page = await placesWith({ appHost: hostile }, "https");
+  const page = await overviewWith({ appHost: hostile }, "https");
 
   assert.equal(page.includes("<script>"), false);
   assert.equal(page.includes(escapeHtml(hostile)), true);

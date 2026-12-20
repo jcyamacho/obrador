@@ -81,6 +81,12 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
       saved.push(env);
     },
     restoreProdDatabase: async () => undefined,
+    readMemory: async (previewGroup) => ({
+      website: 0,
+      agent: 0,
+      preview: previewGroup ?? 0,
+      services: 0,
+    }),
     createPairingLink: async (baseUrl) =>
       options.pairingFails
         ? { kind: "raw", output: "error: not ready" }
@@ -314,6 +320,13 @@ test("the agent starts a stopped preview with a restart", async () => {
   assert.equal(result.ok, true);
   assert.equal(previewState(), "sleeping");
   assert.equal(previewRestarts.length, 0);
+});
+
+test("the memory figures tell the preview apart by the process group of its dev server", async () => {
+  const { deployer } = setup("auto");
+
+  // The fake reader reports the group it was given as the preview's memory.
+  assert.equal((await deployer.memory())?.preview, 1);
 });
 
 test("stopping the agent stops the preview first and makes it available again", async () => {

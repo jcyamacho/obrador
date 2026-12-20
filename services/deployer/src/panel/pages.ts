@@ -5,6 +5,7 @@ import type { EnvListing, LogKind, Status } from "@/deployer.ts";
 import type { Diff } from "@/git/mirror.ts";
 import { shortId } from "@/release-id.ts";
 import type { Onboarding, Step } from "@/onboarding.ts";
+import type { PartsMemory } from "@/process/memory.ts";
 import type { DeployMode, PendingApproval, ReleaseRecord } from "@/state.ts";
 import type { PairingResult } from "@/t3/pairing.ts";
 import { type Html, html } from "./html.ts";
@@ -155,30 +156,128 @@ export function mediaUsageLine(usage: MediaUsage | null): Html | string {
   return html`<div><dt>Images</dt><dd>${images}, ${megabytes(usage.bytes)}</dd></div>`;
 }
 
-export function releasesPage(
-  status: Status,
-  start: Html | string = "",
-  media: MediaUsage | null = null,
-): Html {
+function megabytesOf(bytes: number): string {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+type Part = "website" | "agent" | "preview" | "services";
+
+// The memory of one part as a bar. Its length is the part's share of all the memory in use, so
+// the bars of the cards compare with each other.
+function usageLine(part: Part, memory: PartsMemory | null): Html | string {
+  if (memory === null) return "";
+  const total = memory.website + memory.agent + memory.preview + memory.services;
+  const share = total === 0 ? 0 : Math.round((memory[part] / total) * 100);
+  return html`<p class="usage of-${part}"><span>Memory</span><span class="usage-bar"><span style="--share: ${share}%"></span></span><strong>${megabytesOf(memory[part])}</strong></p>`;
+}
+
+const PART_NAMES: Array<[Part, string]> = [
+  ["website", "Website"],
+  ["agent", "Agent"],
+  ["preview", "Preview"],
+  ["services", "Obrador's services"],
+];
+
+function memoryBlock(memory: PartsMemory | null, agentRunning: boolean): Html | string {
+  if (memory === null) return "";
+  const total = memory.website + memory.agent + memory.preview + memory.services;
+  const hint = agentRunning
+    ? html`<span>Stopping the agent frees about ${megabytesOf(memory.agent)}.</span>`
+    : "";
+  const segments = PART_NAMES.map(
+    ([part]) => html`<span class="of-${part}" style="--share: ${memory[part]}"></span>`,
+  );
+  const key = PART_NAMES.map(
+    ([part, name]) => html`<li class="of-${part}">${name} ${megabytesOf(memory[part])}</li>`,
+  );
+  return html`<section class="memory" aria-label="Memory in use"><p class="memory-head"><strong>Memory in use: ${megabytesOf(total)}</strong>${hint}</p>
+<div class="memory-bar" aria-hidden="true">${segments}</div>
+<ul class="memory-key">${key}</ul></section>`;
+}
+
+function agentCard(status: Status, place: Place | undefined, memory: PartsMemory | null): Html {
+  const host = place === undefined ? "" : html`<p class="host">${place.host}</p>`;
+
+  if (status.agent === "stopped") {
+    return html`<article class="part part-idle"><div class="part-head"><h2>Agent</h2>${stateBadge("stopped")}</div>
+<p class="part-what">The agent is off. Start it to ask for changes.</p>${host}${usageLine("agent", memory)}
+<div class="part-actions">${postForm("/_obrador/agent/start", {}, html`<button class="primary">Start the agent</button>`)}</div></article>`;
+  }
+
+  const open =
+    place === undefined
+      ? ""
+      : html`<a class="button primary" href="${place.href}">Open the agent</a>`;
+  return html`<article class="part"><div class="part-head"><h2>Agent</h2>${stateBadge("active", "Running")}</div>
+<p class="part-what">Ask it for changes to your website.</p>${host}${usageLine("agent", memory)}
+<div class="part-actions">${open}<a class="button" href="/_obrador/pair">Link this browser</a>
+<details class="takeover"><summary><span class="when-closed">Stop</span><span class="when-open">Cancel</span></summary>
+<form method="post" action="/_obrador/agent/stop"><p class="takeover-title">Stop the agent?</p>
+<p>This ends the tasks that the agent is running and frees its memory. The agent stays off until you start it again.</p>
+<button class="danger">Yes, stop the agent</button></form>
+</details></div></article>`;
+}
+
+function previewCard(status: Status, place: Place | undefined, memory: PartsMemory | null): Html {
+  const { preview } = status;
+  const host = place === undefined ? "" : html`<p class="host">${place.host}</p>`;
+
+  if (!preview.enabled) {
+    return html`<article class="part part-idle"><div class="part-head"><h2>Preview</h2>${stateBadge("stopped", "Not set up")}</div>
+<p class="part-what">This installation has no preview host, so changes cannot be seen before they are published.</p></article>`;
+  }
+  if (preview.state === "stopped") {
+    return html`<article class="part part-idle"><div class="part-head"><h2>Preview</h2>${stateBadge("stopped")}</div>
+<p class="part-what">The preview is off and refuses connections. Start it to see changes.</p>${host}${usageLine("preview", memory)}
+<div class="part-actions">${postForm("/_obrador/preview/start", {}, html`<button class="primary">Start the preview</button>`)}</div></article>`;
+  }
+
+  const badge =
+    preview.state === "sleeping"
+      ? stateBadge("healthy", "Sleeping")
+      : preview.state === "running"
+        ? stateBadge("active", "Running")
+        : preview.state === "waiting"
+          ? stateBadge("failed", "Restarting")
+          : stateBadge("pending", "Starting");
+  const what =
+    preview.state === "sleeping"
+      ? "It holds no memory now and starts when someone opens it."
+      : preview.state === "waiting"
+        ? html`The dev server stopped and starts again shortly. <a href="/_obrador/logs?kind=preview">Read its log</a>.`
+        : "See the agent's changes before they are published.";
+  const open =
+    place === undefined
+      ? ""
+      : html`<a class="button primary" href="${place.href}">Open the preview</a>`;
+  return html`<article class="part"><div class="part-head"><h2>Preview</h2>${badge}</div>
+<p class="part-what">${what}</p>${host}${usageLine("preview", memory)}
+<div class="part-actions">${open}${postForm("/_obrador/preview/stop", {}, html`<button>Stop</button>`)}</div></article>`;
+}
+
+export type ReleasesView = {
+  start?: Html | string;
+  media?: MediaUsage | null;
+  memory?: PartsMemory | null;
+  places?: readonly Place[];
+};
+
+export function releasesPage(status: Status, view: ReleasesView = {}): Html {
+  const { start = "", media = null, memory = null, places = [] } = view;
+  const place = (name: string) => places.find((entry) => entry.name === name);
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
-  const previewState =
-    status.preview.state === "sleeping" ? "sleeping until it is opened" : status.preview.state;
-  const previewControl =
-    status.preview.state === "stopped"
-      ? postForm("/_obrador/preview/start", {}, html`<button class="link">Start</button>`)
-      : postForm("/_obrador/preview/stop", {}, html`<button class="link">Stop</button>`);
-  const preview = status.preview.enabled ? html`${previewState} ${previewControl}` : "off";
-  const agent =
-    status.agent === "stopped"
-      ? html`stopped ${postForm("/_obrador/agent/start", {}, html`<button class="link">Start</button>`)}`
-      : html`running ${postForm("/_obrador/agent/stop", {}, html`<button class="link" title="Ends the agent's running tasks and frees its memory">Stop</button>`)}`;
+  const website = place("App");
+  const openWebsite =
+    website === undefined
+      ? ""
+      : html`<div class="sheet-open"><a class="button primary" href="${website.href}">Open the website</a><span class="host">${website.host}</span></div>`;
 
   // The live version is the signed sheet: framed by crop marks and stamped OK.
   const hero =
     active === null
-      ? html`<div class="sheet-frame"><section class="sheet none"><span class="stamp-big void">Off</span><div class="sheet-main"><p class="sheet-title">Your website is not serving</p><p class="sheet-sub">Visitors see the maintenance page. Go back to a version that worked from the list below.</p></div></section></div>`
-      : html`<div class="sheet-frame"><section class="sheet"><span class="stamp-big">Live</span><div class="sheet-main"><p class="sheet-title">${versionName(active.id)}</p><p class="sheet-sub">On your website since ${formatTime(active.createdAt)}</p></div></section></div>`;
+      ? html`<div class="sheet-frame"><section class="sheet none"><span class="stamp-big void">Off</span><div class="sheet-main"><p class="sheet-title">Your website is not serving</p><p class="sheet-sub">Visitors see the maintenance page. Go back to a version that worked from the list below.</p></div>${openWebsite}</section></div>`
+      : html`<div class="sheet-frame"><section class="sheet"><span class="stamp-big">Live</span><div class="sheet-main"><p class="sheet-title">${versionName(active.id)}</p><p class="sheet-sub">On your website since ${formatTime(active.createdAt)}</p>${usageLine("website", memory)}</div>${openWebsite}</section></div>`;
 
   const running =
     status.running === null
@@ -198,10 +297,12 @@ export function releasesPage(
       ? html`<p class="empty">No release yet.</p>`
       : html`<table><thead><tr><th>State</th><th>Version</th><th>Published</th><th></th></tr></thead><tbody>${newestFirst.map(releaseRow)}</tbody></table>`;
 
-  return html`${start}<h1>On your website</h1>
+  return html`<h1>On your website</h1>
 ${hero}${running}${pending}
-<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Agent</dt><dd>${agent}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div>${mediaUsageLine(media)}</dl>
-<h2>All versions</h2>
+<section class="parts" aria-label="Agent and preview">${agentCard(status, place("Agent"), memory)}${previewCard(status, place("Preview"), memory)}</section>
+${memoryBlock(memory, status.agent === "running")}
+${start}<h2>All versions</h2>
+<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div>${mediaUsageLine(media)}</dl>
 ${table}`;
 }
 
