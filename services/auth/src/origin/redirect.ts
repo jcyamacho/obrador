@@ -1,4 +1,5 @@
-const FALLBACK = "/";
+/** Where a page goes when its `redirect` parameter names no safe target. */
+export const FALLBACK_REDIRECT = "/";
 const BASE = "http://redirect.invalid";
 
 // Browsers treat a backslash as a slash and drop tabs and newlines while
@@ -12,10 +13,10 @@ const UNSAFE_CHARACTERS = /[\\\p{Cc}]/u;
  */
 export function sanitizeRedirect(value: string | null | undefined): string {
   if (!value?.startsWith("/") || UNSAFE_CHARACTERS.test(value)) {
-    return FALLBACK;
+    return FALLBACK_REDIRECT;
   }
   if (!URL.canParse(value, BASE)) {
-    return FALLBACK;
+    return FALLBACK_REDIRECT;
   }
 
   const url = new URL(value, BASE);
@@ -23,7 +24,7 @@ export function sanitizeRedirect(value: string | null | undefined): string {
 
   // Checked after normalization: `/..//evil.example` resolves to `//evil.example`.
   if (url.origin !== BASE || path.startsWith("//")) {
-    return FALLBACK;
+    return FALLBACK_REDIRECT;
   }
   return path;
 }
@@ -31,26 +32,4 @@ export function sanitizeRedirect(value: string | null | undefined): string {
 /** True when `value` is already a normalized path on the current origin. */
 export function isSameOriginPath(value: string): boolean {
   return value === sanitizeRedirect(value);
-}
-
-const PANEL_PATH = "/_obrador/";
-
-export type PasswordChangeContext = {
-  /** Already sanitized with `sanitizeRedirect`. */
-  redirect: string;
-  /** The signed-in user still has the initial password. */
-  initialChange: boolean;
-  isAdmin: boolean;
-  onAgentHost: boolean;
-};
-
-/**
- * Where the change-password page goes after a successful change. The bootstrap
- * admin who lands on the agent host with no particular target is sent to the
- * deployer panel and its "Getting started" guide, not to the agent's own
- * pairing screen. Any specific target, user or host keeps `redirect`.
- */
-export function afterPasswordChange(context: PasswordChangeContext): string {
-  const firstRun = context.initialChange && context.isAdmin && context.onAgentHost;
-  return firstRun && context.redirect === FALLBACK ? PANEL_PATH : context.redirect;
 }

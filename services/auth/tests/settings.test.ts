@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import {
-  handleGetSettings,
-  handlePostSettings,
-  type Settings,
-  type SettingsStore,
-} from "@/settings.ts";
-import type { SessionUser } from "@/verify.ts";
+import { createSettingsRoutes, type Settings, type SettingsStore } from "@/settings.ts";
+import type { SessionUser } from "@/accounts/better-auth.ts";
+import { mount } from "./mount.ts";
 
 const hosts = ["app.example.com", "agent.example.com"];
 
@@ -41,22 +37,28 @@ function post(headers: Record<string, string>, body: string = '{"signupEnabled":
   });
 }
 
-async function run(request: Request, user: SessionUser | null, store = memoryStore()) {
-  const response = await handlePostSettings(request, {
-    hosts,
+function routes(store: SettingsStore, user: SessionUser | null = null, recoveryEnabled = false) {
+  const settings = createSettingsRoutes({
     store,
+    recoveryEnabled,
     getSessionUser: async () => user,
   });
+  return mount("/_auth/settings", settings, hosts);
+}
+
+async function run(request: Request, user: SessionUser | null, store = memoryStore()) {
+  const response = await routes(store, user).request(request);
   const stored = await store.get();
   return { status: response.status, stored };
 }
 
 test("GET returns the stored setting and whether password recovery is available", async () => {
-  const withoutSmtp = await handleGetSettings(memoryStore({ signupEnabled: false }), false);
+  const get = "http://auth.internal/_auth/settings";
+  const withoutSmtp = await routes(memoryStore({ signupEnabled: false })).request(get);
   assert.equal(withoutSmtp.status, 200);
   assert.deepEqual(await withoutSmtp.json(), { signupEnabled: false, recoveryEnabled: false });
 
-  const withSmtp = await handleGetSettings(memoryStore({ signupEnabled: true }), true);
+  const withSmtp = await routes(memoryStore({ signupEnabled: true }), null, true).request(get);
   assert.deepEqual(await withSmtp.json(), { signupEnabled: true, recoveryEnabled: true });
 });
 
@@ -93,7 +95,7 @@ test("a cross-site fetch is rejected even when Origin was forged to match", asyn
 test("a form content type is rejected", async () => {
   const request = post({ origin: "https://app.example.com", "content-type": "text/plain" });
   const result = await run(request, admin);
-  assert.deepEqual(result, { status: 415, stored: { signupEnabled: true } });
+  assert.deepEqual(result, { status: 400, stored: { signupEnabled: true } });
 });
 
 test("no session is 401 and a non-admin is 403", async () => {

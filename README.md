@@ -153,7 +153,7 @@ One container with one volume. Inside it, separate Unix users keep the agent awa
 | Data | SQLite with Drizzle: separate files for the live website, the preview and sign-in |
 | Runtime | Bun |
 
-More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md) and the [deployer contract](docs/deployer-contract.md) that the website must keep.
+More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md), the [deployer contract](docs/deployer-contract.md) that the website must keep, and the [auth contract](docs/auth-contract.md) that the auth server keeps for the parts that call it.
 
 ## Contributing
 

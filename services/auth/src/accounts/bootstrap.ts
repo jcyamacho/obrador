@@ -1,6 +1,6 @@
 import { and, eq, like } from "drizzle-orm";
-import type { Database } from "./db/client.ts";
-import { account, session, user } from "./db/schema.ts";
+import type { Database } from "@/db/client.ts";
+import { account, session, user } from "@/db/schema.ts";
 import { ADMIN_ROLE, hasRole } from "./roles.ts";
 
 const CREDENTIAL_PROVIDER = "credential";

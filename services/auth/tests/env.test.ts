@@ -88,6 +88,14 @@ test("a social provider needs both its id and its secret", () => {
   assert.match(message, /GOOGLE_CLIENT_ID: is required when GOOGLE_CLIENT_SECRET is set/);
 });
 
+test("each host variable names a host of its own, whatever its port or letter case", () => {
+  const preview = messageFor({ ...valid, PREVIEW_HOST: "App.Example.com:8443" });
+  assert.match(preview, /PREVIEW_HOST: must differ from APP_HOST/);
+
+  const agent = messageFor({ ...valid, AGENT_HOST: "app.example.com" });
+  assert.match(agent, /AGENT_HOST: must differ from APP_HOST/);
+});
+
 test("COOKIE_DOMAIN must cover every configured host", () => {
   const message = messageFor({
     ...valid,

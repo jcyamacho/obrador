@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { decideVerify, handleVerify, type SessionUser } from "@/verify.ts";
+import type { SessionUser } from "@/accounts/better-auth.ts";
+import { createVerifyRoutes, decideVerify, type VerifyRoutesDeps } from "@/verify.tsx";
+import { mount } from "./mount.ts";
 
 const hosts = ["app.example.com", "agent.example.com"];
 const agentOrigin = {
@@ -115,21 +117,23 @@ function verifyRequest(headers: Record<string, string>, query = "?role=admin"): 
   });
 }
 
+async function verify(request: Request, verifyDeps: VerifyRoutesDeps): Promise<Response> {
+  return mount("/_auth/verify", createVerifyRoutes(verifyDeps), hosts).request(request);
+}
+
 function deps(user: SessionUser | null) {
   const lookups: string[] = [];
   return {
     lookups,
-    hosts,
-    newNonce: () => "test-nonce",
-    getSessionUser: async (_headers: Headers, origin: { origin: string }) => {
-      lookups.push(origin.origin);
+    getSessionUser: async (_headers: Headers, proto: string) => {
+      lookups.push(proto);
       return user;
     },
   };
 }
 
 test("200 carries the identity headers that Traefik copies to the upstream", async () => {
-  const response = await handleVerify(
+  const response = await verify(
     verifyRequest({ "x-forwarded-host": "agent.example.com", "x-forwarded-proto": "https" }),
     deps(admin),
   );
@@ -140,7 +144,7 @@ test("200 carries the identity headers that Traefik copies to the upstream", asy
 });
 
 test("the redirect is built from X-Forwarded-Proto, X-Forwarded-Host and X-Forwarded-Uri", async () => {
-  const response = await handleVerify(
+  const response = await verify(
     verifyRequest({
       "x-forwarded-host": "agent.example.com:8443",
       "x-forwarded-proto": "https",
@@ -157,17 +161,17 @@ test("the redirect is built from X-Forwarded-Proto, X-Forwarded-Host and X-Forwa
 
 test("a WebSocket upgrade over TLS looks the session up as HTTPS", async () => {
   const fake = deps(admin);
-  const response = await handleVerify(
+  const response = await verify(
     verifyRequest({ "x-forwarded-host": "agent.example.com", "x-forwarded-proto": "wss" }),
     fake,
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(fake.lookups, ["https://agent.example.com"]);
+  assert.deepEqual(fake.lookups, ["https"]);
 });
 
 test("a forged host gets a 403 page: no redirect and no session lookup", async () => {
   const fake = deps(admin);
-  const response = await handleVerify(
+  const response = await verify(
     verifyRequest({ "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" }),
     fake,
   );
@@ -178,7 +182,7 @@ test("a forged host gets a 403 page: no redirect and no session lookup", async (
 });
 
 test("a non-admin gets a 403 page", async () => {
-  const response = await handleVerify(
+  const response = await verify(
     verifyRequest({ "x-forwarded-host": "agent.example.com" }),
     deps({ ...admin, role: "user" }),
   );

@@ -81,6 +81,11 @@ the template is the whole repository.
   users, file ownership or modes, sudo rules, which user runs a command, or the routing, read
   `docs/security.md` and `docs/architecture.md`. Keep the rule, and update those documents in
   the same change.
+- The auth server and the parts that call it, which are the deployer, the media service and the
+  template, meet at `docs/auth-contract.md`. Read it before you change the auth server's routes,
+  answers, address or Better Auth version, or how one of those parts calls the auth server.
+  Change both sides and the document together, and tell the user when a change would break
+  websites made from an earlier template.
 - The template and the deployer meet at `docs/deployer-contract.md`. Read it before you change
   either side: the template's scripts, health check, build output or migration layout, or the
   deployer's pipeline and CLI. Change both sides and the document together, and tell the user

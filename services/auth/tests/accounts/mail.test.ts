@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { createMailer, resetPasswordMessage, verifyEmailMessage } from "@/mail.ts";
+import { createMailer, resetPasswordMessage, verifyEmailMessage } from "@/accounts/mail.ts";
 
 test("each message goes to the user and carries its link", () => {
   const reset = resetPasswordMessage("ada@example.com", "https://app.example.com/reset?token=abc");

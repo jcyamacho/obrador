@@ -1,7 +1,6 @@
-const HOST = "127.0.0.1";
+import { MAX_BODY_BYTES } from "./app.ts";
 
-/** Auth requests are small JSON documents; anything larger is refused. */
-export const MAX_BODY_BYTES = 100 * 1024;
+const HOST = "127.0.0.1";
 
 // Traefik keeps idle connections to this server for 90 seconds. Bun's default
 // of 10 would close one just as Traefik reuses it, and that request would fail
@@ -23,7 +22,7 @@ function plainText(message: string, status: number): Response {
  */
 export function serveOptions(
   port: number,
-  handle: (request: Request) => Promise<Response>,
+  handle: (request: Request) => Response | Promise<Response>,
   onError: (error: unknown) => void,
 ) {
   return {
@@ -32,15 +31,7 @@ export function serveOptions(
     maxRequestBodySize: MAX_BODY_BYTES,
     idleTimeout: IDLE_TIMEOUT_SECONDS,
     development: false,
-    async fetch(request: Request): Promise<Response> {
-      // `maxRequestBodySize` is what bounds the body, whatever its framing.
-      // This answers 413 for a declared length without reading any of it.
-      const declaredLength = Number(request.headers.get("content-length") ?? 0);
-      if (declaredLength > MAX_BODY_BYTES) {
-        return plainText("Payload too large", 413);
-      }
-      return handle(request);
-    },
+    fetch: handle,
     error(error: unknown): Response {
       onError(error);
       return plainText("Internal server error", 500);

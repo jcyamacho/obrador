@@ -1,17 +1,14 @@
-import { randomBytes } from "node:crypto";
 import { generateId } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
-import { createAuthGateway } from "./auth.ts";
-import { bootstrapAdmin } from "./bootstrap.ts";
+import { sql } from "drizzle-orm";
+import { createAuthGateway } from "./accounts/better-auth.ts";
+import { bootstrapAdmin } from "./accounts/bootstrap.ts";
+import { createMailer } from "./accounts/mail.ts";
+import { createApp } from "./app.ts";
 import { openDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
-import { user } from "./db/schema.ts";
 import { type Env, EnvError, parseEnv } from "./env.ts";
 import { configureLogging, moduleLogger } from "./logging.ts";
-import { createMailer } from "./mail.ts";
-import type { Provider } from "./pages/providers.ts";
-import { createRouter } from "./router.ts";
 import { serveOptions } from "./server.ts";
 import { createSettingsStore } from "./settings.ts";
 
@@ -77,15 +74,9 @@ async function start(env: Env): Promise<void> {
       const current = await settings.get();
       return current.signupEnabled;
     },
-    clearMustChangePassword: async (userId) => {
-      await db.update(user).set({ mustChangePassword: false }).where(eq(user.id, userId));
-    },
   });
 
-  const githubProviders: Provider[] = env.github === undefined ? [] : ["github"];
-  const googleProviders: Provider[] = env.google === undefined ? [] : ["google"];
-
-  const handle = createRouter({
+  const app = createApp({
     hosts: env.hosts,
     agentHost: env.agentHost,
     auth,
@@ -94,13 +85,11 @@ async function start(env: Env): Promise<void> {
       await db.run(sql`select 1`);
     },
     recoveryEnabled: mailer !== undefined,
-    providers: [...githubProviders, ...googleProviders],
-    newNonce: () => randomBytes(16).toString("base64"),
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.
   const server = Bun.serve(
-    serveOptions(env.port, handle, (error) => {
+    serveOptions(env.port, app.fetch, (error) => {
       log.error("Unhandled error in the HTTP server: {error}", { error });
     }),
   );

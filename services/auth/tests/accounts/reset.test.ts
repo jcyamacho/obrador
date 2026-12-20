@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { afterAll, test } from "bun:test";
 import { generateId } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
-import { createAuthGateway, resetLinkTarget } from "@/auth.ts";
-import { bootstrapAdmin } from "@/bootstrap.ts";
+import { createAuthGateway, resetLinkTarget } from "@/accounts/better-auth.ts";
+import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
 import { parseEnv } from "@/env.ts";
-import type { MailMessage } from "@/mail.ts";
-import { openTestDatabase } from "./test-database.ts";
+import type { MailMessage } from "@/accounts/mail.ts";
+import { openTestDatabase } from "../test-database.ts";
 
 // Password recovery with SMTP configured: the real Better Auth instances on a
 // real SQLite file, with a mailer that keeps the messages instead of sending.
@@ -30,7 +30,6 @@ const auth = createAuthGateway({
     },
   },
   isSignupEnabled: async () => true,
-  clearMustChangePassword: async () => {},
 });
 await bootstrapAdmin({
   db: database.db,

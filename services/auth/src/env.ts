@@ -95,11 +95,26 @@ const schema = z
     requireTogether("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
     requireTogether("GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_ID");
 
+    // Traefik sends each host to a different part of the installation, so two
+    // variables that name the same host would leave one part unreachable.
+    const hostVariables = ["APP_HOST", "AGENT_HOST", "PREVIEW_HOST"] as const;
+    const seen = new Map<string, string>();
+    for (const name of hostVariables) {
+      const hostName = value[name];
+      if (hostName === undefined) {
+        continue;
+      }
+      const other = seen.get(hostName);
+      if (other !== undefined) {
+        context.addIssue({ code: "custom", path: [name], message: `must differ from ${other}` });
+      }
+      seen.set(hostName, name);
+    }
+
     // A browser drops a cookie whose Domain does not cover the host that sets it,
     // so a mismatch would break sign-in on that host without any error.
     const domain = value.COOKIE_DOMAIN;
     if (domain !== undefined) {
-      const hostVariables = ["APP_HOST", "AGENT_HOST", "PREVIEW_HOST"] as const;
       for (const name of hostVariables) {
         const hostName = value[name];
         const covered =

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { decideBootstrap } from "@/bootstrap.ts";
+import { decideBootstrap } from "@/accounts/bootstrap.ts";
 
 test("an empty installation gets its first admin", () => {
   assert.deepEqual(decideBootstrap({ roles: [], userIdWithAdminEmail: null }), { kind: "create" });

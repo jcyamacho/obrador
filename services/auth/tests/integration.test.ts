@@ -3,16 +3,16 @@ import { afterAll, test } from "bun:test";
 import { generateId } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
-import { createAuthGateway } from "@/auth.ts";
-import { bootstrapAdmin } from "@/bootstrap.ts";
+import { createAuthGateway } from "@/accounts/better-auth.ts";
+import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
+import { createApp } from "@/app.ts";
 import * as schema from "@/db/schema.ts";
 import { parseEnv } from "@/env.ts";
-import { createRouter } from "@/router.ts";
 import { createSettingsStore } from "@/settings.ts";
 import { openTestDatabase } from "./test-database.ts";
 
 // The whole server except the listener, on a real SQLite file: the real driver,
-// pragmas, migrations, bootstrap, Better Auth instances, router and hooks.
+// pragmas, migrations, bootstrap, Better Auth instances, routes and hooks.
 const env = parseEnv({
   AUTH_DATABASE_URL: "file:/data/db/auth/auth.db",
   AUTH_SECRET: "k9!vQ2#xL7@mZ4$wN8^bT1&cR5*dY3(e",
@@ -32,15 +32,9 @@ const auth = createAuthGateway({
   db,
   mailer: undefined,
   isSignupEnabled: async () => (await settings.get()).signupEnabled,
-  clearMustChangePassword: async (userId) => {
-    await db
-      .update(schema.user)
-      .set({ mustChangePassword: false })
-      .where(eq(schema.user.id, userId));
-  },
 });
 
-const handle = createRouter({
+const app = createApp({
   hosts: env.hosts,
   agentHost: env.agentHost,
   auth,
@@ -49,8 +43,6 @@ const handle = createRouter({
     await db.run(sql`select 1`);
   },
   recoveryEnabled: false,
-  providers: [],
-  newNonce: () => "test-nonce",
 });
 
 afterAll(() => database.close());
@@ -61,7 +53,7 @@ type Call = { host?: string; proto?: string; cookie?: string; body?: unknown; ur
 
 // A request as Traefik forwards it. Each one comes from its own client address
 // so that Better Auth's per-address rate limit does not couple the tests.
-function call(path: string, options: Call = {}): Promise<Response> {
+async function call(path: string, options: Call = {}): Promise<Response> {
   const host = options.host ?? "app.localhost";
   const proto = options.proto ?? "http";
   clientAddress += 1;
@@ -81,7 +73,7 @@ function call(path: string, options: Call = {}): Promise<Response> {
   if (options.body !== undefined) {
     headers["content-type"] = "application/json";
   }
-  return handle(
+  return app.fetch(
     new Request(`http://auth.internal${path}`, {
       method: options.body === undefined ? "GET" : "POST",
       headers,

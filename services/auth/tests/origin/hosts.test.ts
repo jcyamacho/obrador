@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { resolveOrigin } from "@/hosts.ts";
+import { resolveOrigin } from "@/origin/hosts.ts";
 
 const hosts = ["app.example.com", "agent.example.com"];
 

@@ -2,19 +2,30 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin } from "better-auth/plugins/admin";
-import type { Database } from "./db/client.ts";
-import { authTables } from "./db/schema.ts";
-import type { Env } from "./env.ts";
-import { allowedHostPatterns, type Proto } from "./hosts.ts";
-import { moduleLogger } from "./logging.ts";
+import { eq } from "drizzle-orm";
+import type { Database } from "@/db/client.ts";
+import { authTables } from "@/db/schema.ts";
+import type { Env } from "@/env.ts";
+import { moduleLogger } from "@/logging.ts";
+import { allowedHostPatterns, type Proto } from "@/origin/hosts.ts";
+import { isSameOriginPath } from "@/origin/redirect.ts";
 import { type Mailer, resetPasswordMessage, verifyEmailMessage } from "./mail.ts";
-import { isSameOriginPath } from "./redirect.ts";
 import { ADMIN_ROLE, USER_ROLE } from "./roles.ts";
-import type { SessionUser } from "./verify.ts";
 
 const log = moduleLogger("better-auth");
 
 export const BASE_PATH = "/_auth/api";
+
+/** A social sign-in provider that this installation may offer. */
+export type Provider = "github" | "google";
+
+/** The signed-in user as the rest of the server sees it. */
+export type SessionUser = {
+  id: string;
+  email: string;
+  role: string | null;
+  mustChangePassword: boolean;
+};
 
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
@@ -26,7 +37,6 @@ export type AuthDeps = {
   db: Database;
   mailer: Mailer | undefined;
   isSignupEnabled: () => Promise<boolean>;
-  clearMustChangePassword: (userId: string) => Promise<void>;
 };
 
 /**
@@ -96,6 +106,11 @@ function sendInBackground(mailer: Mailer, message: Parameters<Mailer["send"]>[0]
 export function createAuthFor(proto: Proto, deps: AuthDeps) {
   const { env, mailer } = deps;
 
+  const clearMustChangePassword = async (userId: string) => {
+    const { user } = authTables;
+    await deps.db.update(user).set({ mustChangePassword: false }).where(eq(user.id, userId));
+  };
+
   return betterAuth({
     appName: "Obrador",
     secret: env.secret,
@@ -137,7 +152,7 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
       requireEmailVerification: mailer !== undefined,
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
-        await deps.clearMustChangePassword(user.id);
+        await clearMustChangePassword(user.id);
       },
       ...(mailer === undefined
         ? {}
@@ -216,17 +231,22 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
         }
         const userId = changedPasswordUserId(context.context.returned);
         if (userId !== null) {
-          await deps.clearMustChangePassword(userId);
+          await clearMustChangePassword(userId);
         }
       }),
     },
   });
 }
 
+/** Looks up the user of the session cookie in `headers`, for the scheme the browser used. */
+export type SessionLookup = (headers: Headers, proto: Proto) => Promise<SessionUser | null>;
+
 export type AuthGateway = {
   /** Handles a request under `/_auth/api` for the scheme the browser used. */
   handle(request: Request, proto: Proto): Promise<Response>;
-  getSessionUser(headers: Headers, proto: Proto): Promise<SessionUser | null>;
+  getSessionUser: SessionLookup;
+  /** The social providers that have credentials, in the order the pages show them. */
+  providers: readonly Provider[];
 };
 
 export function createAuthGateway(deps: AuthDeps): AuthGateway {
@@ -235,7 +255,11 @@ export function createAuthGateway(deps: AuthDeps): AuthGateway {
     https: createAuthFor("https", deps),
   };
 
+  const githubProviders: Provider[] = deps.env.github === undefined ? [] : ["github"];
+  const googleProviders: Provider[] = deps.env.google === undefined ? [] : ["google"];
+
   return {
+    providers: [...githubProviders, ...googleProviders],
     handle(request, proto) {
       return instances[proto].handler(request);
     },

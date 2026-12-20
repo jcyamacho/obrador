@@ -1,9 +1,12 @@
+import { Hono } from "hono";
+import { validator } from "hono/validator";
 import { z } from "zod";
 import type { Database } from "./db/client.ts";
 import { SETTINGS_ROW_ID, settings } from "./db/schema.ts";
-import { type RequestOrigin, resolveOrigin } from "./hosts.ts";
-import { ADMIN_ROLE, hasRole } from "./roles.ts";
-import type { SessionUser } from "./verify.ts";
+import type { SessionLookup } from "./accounts/better-auth.ts";
+import { ADMIN_ROLE, hasRole } from "./accounts/roles.ts";
+import type { OriginEnv } from "./origin/middleware.ts";
+import { isSameOriginRequest } from "./origin/same-origin.ts";
 
 const settingsSchema = z.strictObject({ signupEnabled: z.boolean() });
 
@@ -35,70 +38,58 @@ export function createSettingsStore(db: Database): SettingsStore {
   };
 }
 
-/**
- * True when a state-changing request was sent by a page of the same origin.
- * A browser always sends `Origin` on a POST, so a missing header is rejected too.
- */
-export function isSameOriginRequest(headers: Headers, origin: RequestOrigin): boolean {
-  const fetchSite = headers.get("sec-fetch-site");
-  if (fetchSite !== null && fetchSite !== "same-origin") {
-    return false;
-  }
-  return headers.get("origin")?.toLowerCase() === origin.origin;
-}
-
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { "cache-control": "no-store" } });
-}
-
-/**
- * Public. `recoveryEnabled` is not stored: it says whether this installation
- * can send email, so that a sign-in page can hide or explain password recovery.
- */
-export async function handleGetSettings(
-  store: SettingsStore,
-  recoveryEnabled: boolean,
-): Promise<Response> {
-  const value = await store.get();
-  return json({ ...value, recoveryEnabled });
-}
-
-export type PostSettingsDeps = {
-  hosts: readonly string[];
+export type SettingsRoutesDeps = {
   store: SettingsStore;
-  getSessionUser: (headers: Headers, origin: RequestOrigin) => Promise<SessionUser | null>;
+  /**
+   * Not stored: whether this installation can send email, so that a sign-in
+   * page can hide or explain password recovery.
+   */
+  recoveryEnabled: boolean;
+  getSessionUser: SessionLookup;
 };
 
-export async function handlePostSettings(
-  request: Request,
-  deps: PostSettingsDeps,
-): Promise<Response> {
-  const origin = resolveOrigin(request.headers, deps.hosts);
-  if (origin === null || !isSameOriginRequest(request.headers, origin)) {
-    return json({ message: "Cross-origin request rejected." }, 403);
-  }
+/** `/_auth/settings`: anyone may read the settings, and only an admin may change them. */
+export function createSettingsRoutes(deps: SettingsRoutesDeps): Hono<OriginEnv> {
+  const app = new Hono<OriginEnv>();
 
-  // A JSON content type cannot be sent by an HTML form, which keeps this
-  // endpoint out of reach of a plain cross-site form post as well.
-  const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().startsWith("application/json")) {
-    return json({ message: "Content-Type must be application/json." }, 415);
-  }
+  app.get("/", async (c) => {
+    const value = await deps.store.get();
+    return c.json({ ...value, recoveryEnabled: deps.recoveryEnabled });
+  });
 
-  const user = await deps.getSessionUser(request.headers, origin);
-  if (user === null) {
-    return json({ message: "Sign in first." }, 401);
-  }
-  if (!hasRole(user.role, ADMIN_ROLE)) {
-    return json({ message: "Only an admin can change the settings." }, 403);
-  }
+  app.post(
+    "/",
+    async (c, next) => {
+      const { headers } = c.req.raw;
+      const { origin } = c.var;
+      if (origin === null || !isSameOriginRequest(headers, origin)) {
+        return c.json({ message: "Cross-origin request rejected." }, 403);
+      }
 
-  const body: unknown = await request.json().catch(() => undefined);
-  const parsed = settingsSchema.safeParse(body);
-  if (!parsed.success) {
-    return json({ message: 'Expected a body like { "signupEnabled": true }.' }, 400);
-  }
+      const user = await deps.getSessionUser(headers, origin.proto);
+      if (user === null) {
+        return c.json({ message: "Sign in first." }, 401);
+      }
+      if (!hasRole(user.role, ADMIN_ROLE)) {
+        return c.json({ message: "Only an admin can change the settings." }, 403);
+      }
+      await next();
+    },
+    // A body that is not JSON, or that comes without a JSON content type, reaches
+    // the schema as nothing and fails it.
+    validator("json", (value, c) => {
+      const parsed = settingsSchema.safeParse(value);
+      if (!parsed.success) {
+        return c.json({ message: 'Expected a body like { "signupEnabled": true }.' }, 400);
+      }
+      return parsed.data;
+    }),
+    async (c) => {
+      const value = c.req.valid("json");
+      await deps.store.set(value);
+      return c.json(value);
+    },
+  );
 
-  await deps.store.set(parsed.data);
-  return json(parsed.data);
+  return app;
 }

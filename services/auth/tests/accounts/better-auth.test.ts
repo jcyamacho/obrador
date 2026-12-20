@@ -6,9 +6,9 @@ import {
   createAuthGateway,
   isPublicSignup,
   isUnchangedPassword,
-} from "@/auth.ts";
+} from "@/accounts/better-auth.ts";
 import { parseEnv } from "@/env.ts";
-import { openTestDatabase } from "./test-database.ts";
+import { openTestDatabase } from "../test-database.ts";
 
 const source = {
   AUTH_DATABASE_URL: "file:/data/db/auth/auth.db",
@@ -25,7 +25,6 @@ const deps = {
   db: database.db,
   mailer: undefined,
   isSignupEnabled: async () => true,
-  clearMustChangePassword: async () => {},
 };
 
 afterAll(() => database.close());

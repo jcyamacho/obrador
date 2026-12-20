@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.59.1",
+  "boundaries": {
+    "zones": [
+      { "name": "main", "patterns": ["src/index.ts", "src/server.ts"] },
+      { "name": "config", "patterns": ["src/env.ts", "src/logging.ts"] },
+      { "name": "db", "patterns": ["src/db/**"] },
+      { "name": "origin", "patterns": ["src/origin/**"] },
+      { "name": "accounts", "patterns": ["src/accounts/**"] },
+      { "name": "settings", "patterns": ["src/settings.ts"] },
+      { "name": "pages", "patterns": ["src/pages/**"] },
+      { "name": "verify", "patterns": ["src/verify.tsx"] },
+      { "name": "http", "patterns": ["src/app.ts"] }
+    ],
+    "rules": [
+      { "from": "main", "allow": ["config", "db", "accounts", "settings", "http"] },
+      { "from": "config", "allow": [] },
+      { "from": "db", "allow": ["config"] },
+      { "from": "origin", "allow": [] },
+      { "from": "accounts", "allow": ["config", "db", "origin"] },
+      { "from": "settings", "allow": ["db", "origin", "accounts"] },
+      { "from": "pages", "allow": ["origin", "accounts", "settings"] },
+      { "from": "verify", "allow": ["origin", "accounts", "pages"] },
+      { "from": "http", "allow": ["config", "origin", "accounts", "settings", "pages", "verify"] }
+    ],
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["tests/**", "drizzle.config.ts"]
+    }
+  },
+  "rules": { "boundary-violation": "error" }
+}
