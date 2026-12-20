@@ -3,15 +3,13 @@ import { env } from "@/env";
 import { requireRole } from "@/lib/auth";
 
 /**
- * Links to the other parts of the installation. They are protocol-relative, so each keeps the
- * scheme of the page that shows it. `previewUrl` is null when the installation has no preview.
+ * The address of the Obrador panel, the one way from the app to the rest of the installation. The
+ * app cannot tell whether this browser is paired with the agent, and the panel leads to pairing
+ * when it is not. The address is protocol-relative, so it keeps the scheme of the page that shows
+ * it.
  */
-export const getInstallationLinks = createServerFn({ method: "GET" }).handler(async () => {
+export const getPanelUrl = createServerFn({ method: "GET" }).handler(async () => {
   await requireRole("admin");
 
-  return {
-    agentUrl: `//${env.AGENT_HOST}/`,
-    panelUrl: `//${env.AGENT_HOST}/_obrador/`,
-    previewUrl: env.PREVIEW_HOST ? `//${env.PREVIEW_HOST}/` : null,
-  };
+  return `//${env.AGENT_HOST}/_obrador/`;
 });

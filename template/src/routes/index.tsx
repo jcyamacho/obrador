@@ -4,14 +4,14 @@ import { BrandMark } from "@/components/brand-mark";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { hasRole } from "@/lib/session";
-import { getInstallationLinks } from "@/server/admin";
+import { getPanelUrl } from "@/server/admin";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
     const session = await getSession();
     const isAdmin = session !== null && hasRole(session.user, "admin");
-    const links = isAdmin ? await getInstallationLinks() : null;
-    return { session, links };
+    const panelUrl = isAdmin ? await getPanelUrl() : null;
+    return { session, panelUrl };
   },
   component: Home,
 });
@@ -23,7 +23,7 @@ const STEPS = [
 ];
 
 function Home() {
-  const { session, links } = Route.useLoaderData();
+  const { session, panelUrl } = Route.useLoaderData();
   const user = session?.user;
 
   return (
@@ -67,25 +67,11 @@ function Home() {
                 This page is the starting point. Tell the agent what your website is for, and it
                 turns this into it.
               </p>
-              {links ? (
+              {panelUrl ? (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <a href={links.agentUrl} className={buttonVariants({ size: "lg" })}>
-                    Open the agent
-                    <ArrowRight />
-                  </a>
-                  {links.previewUrl && (
-                    <a
-                      href={links.previewUrl}
-                      className={buttonVariants({ variant: "outline", size: "lg" })}
-                    >
-                      Open the preview
-                    </a>
-                  )}
-                  <a
-                    href={links.panelUrl}
-                    className={buttonVariants({ variant: "outline", size: "lg" })}
-                  >
+                  <a href={panelUrl} className={buttonVariants({ size: "lg" })}>
                     Open the panel
+                    <ArrowRight />
                   </a>
                 </div>
               ) : (

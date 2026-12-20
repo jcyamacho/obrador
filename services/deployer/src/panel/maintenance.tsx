@@ -20,7 +20,9 @@ function StaticPage({ title, children }: { title: string; children: Child }): JS
   );
 }
 
-// Static on purpose: it must render when the app, the database and the agent are all down.
+// Static on purpose: it must render when the app, the database and the agent are all down. It
+// links to the panel, not to the agent: the panel works when this browser is not paired with the
+// agent, and leads to pairing.
 export function maintenancePage(agentHost: string): JSX.Element {
   return (
     <StaticPage title="Under maintenance">
@@ -44,7 +46,7 @@ export function maintenancePage(agentHost: string): JSX.Element {
       </svg>
       <h1>This site is under maintenance</h1>
       <p>The app is not answering right now. It will be back shortly.</p>
-      <a href={`//${agentHost}/`}>Open the agent</a>
+      <a href={`//${agentHost}/_obrador/`}>Open the panel</a>
     </StaticPage>
   );
 }

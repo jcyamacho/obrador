@@ -17,7 +17,7 @@ The agent's interface gives remote code execution by design: whoever gets in can
 | The agent follows instructions hidden in a web page or a package | The same barriers. The damage is limited to the workspace and to what the agent publishes. | There is no filter on outbound network traffic. The agent can also act as an admin who uses it, as the last section explains. |
 | A migration destroys data | Automatic backup before migrating, the backward-compatibility rule, and restore from the panel | A restore loses the data written after the backup |
 | A broken release takes the site down | Health check before the traffic switch, the previous release stays up, and rollback | Errors that the health check does not detect |
-| A broken app locks the admin out | The auth server and the agent do not depend on the app, and the maintenance page links to the agent | None known |
+| A broken app locks the admin out | The auth server and the agent do not depend on the app, and the maintenance page links to the panel | None known |
 | A normal user becomes admin | Roles live in the auth database, which the app's server and the agent's processes cannot open | An admin can promote anyone, and so can the app's code while it runs in an admin's browser |
 
 ## How the barriers are built

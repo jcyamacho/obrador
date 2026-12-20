@@ -305,7 +305,7 @@ test("requests for another host get the maintenance page, never the panel", asyn
     const text = await response.text();
     assert.equal(response.status, 503);
     assert.match(text, /under maintenance/);
-    assert.match(text, /href="\/\/agent\.example\.com\/"/);
+    assert.match(text, /href="\/\/agent\.example\.com\/_obrador\/"/);
   }
   assert.deepEqual(operations.calls, []);
 });
