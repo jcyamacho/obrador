@@ -45,6 +45,8 @@ export type Paths = {
   appEnvFile: string;
   lockFile: string;
   previewLockHash: string;
+  // Exists while an admin has stopped the preview in the panel.
+  previewStopFile: string;
   // Exists while an admin has stopped the agent. The image's T3 Code service reads it too.
   agentStopFile: string;
   mirror: string;
@@ -119,6 +121,7 @@ export function resolvePaths(dataDir: string, runDir: string, seedRelease: strin
     appEnvFile: join(state, "app-env.json"),
     lockFile: join(state, "deploy.lock"),
     previewLockHash: join(state, "preview-lockfile.sha256"),
+    previewStopFile: join(state, "preview-stopped"),
     agentStopFile: join(state, "agent-stopped"),
     mirror: join(state, "mirror.git"),
     secrets,

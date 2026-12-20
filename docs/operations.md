@@ -114,7 +114,7 @@ Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a r
 The preview does not run all the time. It starts when someone opens it, from the preview host or from the agent's browser, and that first page takes longer to load while the dev server starts. It stops when no connection to it has been open for 15 minutes. A browser tab that stays open on the preview keeps it running.
 
 - `obrador status` and the panel show a stopped preview as `sleeping`. A sleeping preview is available: it starts when it is opened.
-- The home page of the panel has a control to stop the preview. A stopped preview refuses connections, so a tab left open cannot keep it running. It stays stopped until you start it there again, until the agent runs `obrador preview restart`, or until the container restarts. `obrador status` and the panel show it as `stopped`.
+- The home page of the panel has a control to stop the preview. A stopped preview refuses connections, so a tab left open cannot keep it running. It stays stopped until you start it there again or until the agent runs `obrador preview restart`, also after the container restarts. `obrador status` and the panel show it as `stopped`.
 - `PREVIEW_IDLE_MINUTES` sets the time in minutes. With `0` the preview runs all the time, which uses more memory and removes the wait.
 
 ## Stopping the agent

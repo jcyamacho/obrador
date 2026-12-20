@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "bun:test";
 import type { AppEnv, Variables } from "@/app-env.ts";
 import { createDeployer, type PanelOperations } from "@/deployer.ts";
@@ -288,6 +289,20 @@ test("a preview stopped from the panel stays stopped until it is started", async
   const started = await deployer.startPreview("admin");
   assert.equal(started.ok, true);
   assert.equal(previewCalls.at(-1), "start");
+});
+
+test("a stop of the preview is stored until the admin or the agent starts it again", async () => {
+  const { deployer, harness } = setup("auto");
+  const stored = () => existsSync(harness.paths.previewStopFile);
+
+  await deployer.stopPreview("admin");
+  assert.equal(stored(), true);
+  await deployer.startPreview("admin");
+  assert.equal(stored(), false);
+
+  await deployer.stopPreview("admin");
+  await deployer.restartPreview("agent");
+  assert.equal(stored(), false);
 });
 
 test("the agent starts a stopped preview with a restart", async () => {

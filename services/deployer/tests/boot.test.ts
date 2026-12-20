@@ -114,6 +114,15 @@ test("the first boot installs the seed release, creates and migrates the databas
   assert.deepEqual(installation.previewStarts, [1]);
 });
 
+test("a boot leaves a preview stopped that an admin stopped in the panel", async () => {
+  const installation = newInstallation();
+  writeFileSync(installation.harness.paths.previewStopFile, "");
+
+  await installation.boot();
+
+  assert.deepEqual(installation.previewStarts, []);
+});
+
 test("a later boot starts the current release again without migrating or backing up", async () => {
   const installation = newInstallation();
   const { harness } = installation;

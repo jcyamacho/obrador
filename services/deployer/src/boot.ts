@@ -74,5 +74,6 @@ export async function boot(deps: BootDeps): Promise<void> {
     log.error("No release could be started: {message}", { message: errorMessage(error) });
   }
 
-  deps.preview.start();
+  // A preview that an admin stopped in the panel stays stopped across restarts.
+  if (!existsSync(pipeline.paths.previewStopFile)) deps.preview.start();
 }

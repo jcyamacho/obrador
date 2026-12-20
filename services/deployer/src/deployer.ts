@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AppEnv,
@@ -12,6 +13,7 @@ import {
 import { type BackupInfo, isRestorable, listBackups } from "./db/backup.ts";
 import { type MediaUsage, readMediaUsage } from "./db/media.ts";
 import { sidecarFiles } from "./db/sqlite.ts";
+import { writeFileAtomic } from "./files.ts";
 import type { Diff } from "./git/mirror.ts";
 import { errorMessage, moduleLogger } from "./logging.ts";
 import { type LogSink, readTail } from "./logs.ts";
@@ -325,8 +327,12 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     async restartPreview() {
       if (!deps.preview.enabled) return PREVIEW_OFF;
 
-      if (previewStopped()) deps.preview.start();
-      else await deps.preview.restart();
+      if (previewStopped()) {
+        await rm(paths.previewStopFile, { force: true });
+        deps.preview.start();
+      } else {
+        await deps.preview.restart();
+      }
 
       if (deps.preview.status().state === "sleeping") {
         return { ok: true, message: "The preview is ready. It starts when it is opened." };
@@ -398,6 +404,8 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       if (!deps.preview.enabled) return PREVIEW_OFF;
 
       log.info("Preview stopped by {actor}", { actor });
+      // Stored on disk, so the preview stays stopped after the deployer or the container restarts.
+      await writeFileAtomic(paths.previewStopFile, "", { mode: 0o600 });
       await deps.preview.stop();
       return { ok: true, message: "The preview is stopped until it is started again." };
     },
@@ -406,6 +414,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       if (!deps.preview.enabled) return PREVIEW_OFF;
 
       log.info("Preview started by {actor}", { actor });
+      await rm(paths.previewStopFile, { force: true });
       deps.preview.start();
       return { ok: true, message: "The preview is available again." };
     },

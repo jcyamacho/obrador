@@ -215,6 +215,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     paths.workspace,
     paths.builds,
     paths.backups,
+    paths.state,
     join(paths.releases, "seed"),
   ]) {
     mkdirSync(directory, { recursive: true });
