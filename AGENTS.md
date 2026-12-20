@@ -57,6 +57,8 @@ package. The root `package.json` holds only the scripts below and takes no depen
   folders below it. Keep the file extension, `.ts` or `.tsx`, in every import.
 - Tests import the code under test through `@/`. They import test helpers by relative path,
   because the alias reaches only `src/`.
+- Before you change `services/deployer/`, read `services/deployer/AGENTS.md`. It holds the rules
+  for the deployer's use of Hono and Bun, for the size of its files and for the panel.
 
 ## The template is product content
 
