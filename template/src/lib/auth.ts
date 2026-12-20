@@ -8,6 +8,7 @@ import { env } from "@/env";
 import { safeRedirectPath } from "@/lib/redirect";
 import {
   accessRedirect,
+  directRequestHost,
   hasRole,
   landingPath,
   parseSession,
@@ -23,7 +24,7 @@ const lookupTimeoutMs = 5000;
 async function lookUpSession(incoming: Headers): Promise<Session | null> {
   const url = new URL("/_auth/api/get-session", env.AUTH_INTERNAL_URL);
   const response = await fetch(url, {
-    headers: sessionLookupHeaders(incoming),
+    headers: sessionLookupHeaders(incoming, directRequestHost(env)),
     signal: AbortSignal.timeout(lookupTimeoutMs),
   });
 

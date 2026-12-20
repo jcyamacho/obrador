@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth";
 import { profileDetailsSchema } from "@/lib/account";
 import { imageIdSchema } from "@/lib/media";
 import { usableImageOwner } from "@/lib/media-ownership";
-import { sessionLookupHeaders } from "@/lib/session";
+import { directRequestHost, sessionLookupHeaders } from "@/lib/session";
 
 // The user id always comes from the session. The input never names a user, so one user cannot
 // read or change the profile of another.
@@ -53,7 +53,7 @@ export const updateAvatar = createServerFn({ method: "POST" })
       const owner = await usableImageOwner({
         imageId: data.imageId,
         mediaUrl: env.MEDIA_INTERNAL_URL,
-        headers: sessionLookupHeaders(getRequestHeaders()),
+        headers: sessionLookupHeaders(getRequestHeaders(), directRequestHost(env)),
       });
 
       if (owner !== user.id) {

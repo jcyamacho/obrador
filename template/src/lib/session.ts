@@ -96,10 +96,26 @@ export function toProfile(user: SessionUser): { id: string; name: string; email:
 const lookupHeaderNames = ["cookie", "x-forwarded-host", "x-forwarded-proto"];
 
 /**
- * Headers for the session lookup: the browser's cookie plus the public host and protocol, which
- * the auth server needs to find the cookie it issued for that host.
+ * The host that stands for a request without a public host. Only the dev server gets such a
+ * request: the appliance's proxy names the public host on every request, but someone who opens
+ * the dev server directly, at http://localhost:5173, skips that proxy. The dev server belongs to
+ * the preview, so the request counts as one for the preview host. Outside development there is
+ * no such host.
  */
-export function sessionLookupHeaders(incoming: Headers): Headers {
+export function directRequestHost(env: {
+  NODE_ENV: string;
+  PREVIEW_HOST?: string | undefined;
+}): string | undefined {
+  return env.NODE_ENV === "development" ? env.PREVIEW_HOST : undefined;
+}
+
+/**
+ * Headers for the session lookup: the browser's cookie plus the public host and protocol, which
+ * the auth server needs to find the cookie it issued for that host. The auth server refuses a
+ * lookup that names no host it knows, so a request without a public host is sent as a plain HTTP
+ * request for `directHost`, when there is one.
+ */
+export function sessionLookupHeaders(incoming: Headers, directHost?: string): Headers {
   const headers = new Headers();
 
   for (const name of lookupHeaderNames) {
@@ -108,6 +124,11 @@ export function sessionLookupHeaders(incoming: Headers): Headers {
     if (value !== null) {
       headers.set(name, value);
     }
+  }
+
+  if (!headers.has("x-forwarded-host") && directHost !== undefined) {
+    headers.set("x-forwarded-host", directHost);
+    headers.set("x-forwarded-proto", "http");
   }
 
   return headers;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   accessRedirect,
+  directRequestHost,
   hasRole,
   landingPath,
   parseSession,
@@ -103,6 +104,40 @@ describe("sessionLookupHeaders", () => {
     const headers = sessionLookupHeaders(new Headers());
 
     expect(headers.has("cookie")).toBe(false);
+  });
+
+  it("names the direct host, over plain HTTP, for a request without a public host", () => {
+    const incoming = new Headers({ cookie: "session=abc", host: "localhost:5173" });
+
+    const headers = sessionLookupHeaders(incoming, "preview.example.com");
+
+    expect(Object.fromEntries(headers)).toEqual({
+      cookie: "session=abc",
+      "x-forwarded-host": "preview.example.com",
+      "x-forwarded-proto": "http",
+    });
+  });
+
+  it("keeps the public host of a request that has one", () => {
+    const incoming = new Headers({
+      "x-forwarded-host": "app.example.com",
+      "x-forwarded-proto": "https",
+    });
+
+    const headers = sessionLookupHeaders(incoming, "preview.example.com");
+
+    expect(headers.get("x-forwarded-host")).toBe("app.example.com");
+    expect(headers.get("x-forwarded-proto")).toBe("https");
+  });
+});
+
+describe("directRequestHost", () => {
+  it("is the preview host in development only", () => {
+    const hosts = { PREVIEW_HOST: "preview.example.com" };
+
+    expect(directRequestHost({ NODE_ENV: "development", ...hosts })).toBe("preview.example.com");
+    expect(directRequestHost({ NODE_ENV: "production", ...hosts })).toBeUndefined();
+    expect(directRequestHost({ NODE_ENV: "development" })).toBeUndefined();
   });
 });
 

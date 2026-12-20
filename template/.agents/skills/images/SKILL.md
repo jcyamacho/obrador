@@ -124,7 +124,7 @@ are as clear.
          const owner = await usableImageOwner({
            imageId: data.imageId,
            mediaUrl: env.MEDIA_INTERNAL_URL,
-           headers: sessionLookupHeaders(getRequestHeaders()),
+           headers: sessionLookupHeaders(getRequestHeaders(), directRequestHost(env)),
          });
 
          if (owner === null) {
