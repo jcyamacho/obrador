@@ -1,6 +1,13 @@
 #!/command/with-contenv sh
 set -eu
 
+# The deployer creates this file when an admin stops the agent in the panel, and removes it to
+# start the agent again. The file outlives a restart of the container. Waiting here, as root,
+# keeps the service up without a process of user `agent`.
+while [ -e /data/state/agent-stopped ]; do
+  sleep 1
+done
+
 . /usr/local/lib/obrador/env.sh
 keep_env "$AGENT_ENV"
 

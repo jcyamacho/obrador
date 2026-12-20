@@ -56,6 +56,7 @@ function setup(options: {
     },
     run: async () => ({ code: 0, signal: null, output: "", stdout: "" }),
     stopAllOf: async () => undefined,
+    hasProcessesOf: async () => false,
   };
 
   const preview = createPreview({

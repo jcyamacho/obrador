@@ -20,6 +20,7 @@ import { type Emit, failureHint, type PipelineDeps, StepError } from "./pipeline
 import { type DeployOutcome, runDeploy } from "./pipeline/deploy.ts";
 import { runRollback } from "./pipeline/rollback.ts";
 import { assertCleanTree, resolveMain } from "./pipeline/snapshot.ts";
+import type { Agent, AgentState } from "./process/agent.ts";
 import type { Preview, PreviewStatus } from "./process/preview.ts";
 import { isReleaseId } from "./release-id.ts";
 import {
@@ -56,6 +57,7 @@ export type Status = {
   running: LockHolder | null;
   pending: PendingApproval[];
   preview: PreviewStatus;
+  agent: AgentState;
 };
 
 export type LogKind = "deploy" | "release" | "preview";
@@ -92,6 +94,10 @@ export interface PanelOperations extends SocketOperations {
   // with "obrador preview restart".
   stopPreview(actor: string): Promise<Result>;
   startPreview(actor: string): Promise<Result>;
+  // Stopping ends every process of user `agent`: T3 Code, the agent's tasks and the dev server
+  // of the preview. Only the panel can do it; there is no socket route for it.
+  stopAgent(actor: string): Promise<Result>;
+  startAgent(actor: string): Promise<Result>;
   backups(): Promise<BackupInfo[]>;
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
@@ -110,6 +116,7 @@ export type DeployerDeps = {
   initialDeployMode: DeployMode;
   agentHost: string;
   lock: DeployLock;
+  agent: Agent;
   preview: Preview;
   previewLog: LogSink;
   appEnv: AppEnvSource;
@@ -270,6 +277,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         running: deps.lock.holder(),
         pending: current.pending,
         preview: deps.preview.status(),
+        agent: deps.agent.state(),
       };
     },
 
@@ -400,6 +408,45 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       log.info("Preview started by {actor}", { actor });
       deps.preview.start();
       return { ok: true, message: "The preview is available again." };
+    },
+
+    async stopAgent(actor) {
+      if (deps.agent.state() === "stopped") {
+        return { ok: true, message: "The agent is already stopped." };
+      }
+      if (resettingDev) {
+        return {
+          ok: false,
+          message: "A reset of the development database is running. Try again when it ends.",
+        };
+      }
+      // Builds run as user `agent`, so the agent cannot stop while a deploy runs.
+      const unlock = acquire("stop of the agent", actor);
+      if (unlock === null) return { ok: false, message: busyMessage() };
+
+      log.info("Agent stopped by {actor}", { actor });
+      try {
+        // The preview's dev server also runs as `agent`. Stopped first, it is not restarted
+        // as if it had crashed.
+        const stopped = previewStopped();
+        await deps.preview.stop();
+        await deps.agent.stop();
+        await pipeline.proxy.refresh();
+        if (!stopped) deps.preview.start();
+      } finally {
+        unlock();
+      }
+      return {
+        ok: true,
+        message: "The agent is stopped. Its tasks ended, and it stays off until you start it.",
+      };
+    },
+
+    async startAgent(actor) {
+      log.info("Agent started by {actor}", { actor });
+      await deps.agent.start();
+      await pipeline.proxy.refresh();
+      return { ok: true, message: "The agent is starting. It answers in a few seconds." };
     },
 
     backups: () => listBackups(paths.backups),

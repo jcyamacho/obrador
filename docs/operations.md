@@ -117,6 +117,15 @@ The preview does not run all the time. It starts when someone opens it, from the
 - The home page of the panel has a control to stop the preview. A stopped preview refuses connections, so a tab left open cannot keep it running. It stays stopped until you start it there again, until the agent runs `obrador preview restart`, or until the container restarts. `obrador status` and the panel show it as `stopped`.
 - `PREVIEW_IDLE_MINUTES` sets the time in minutes. With `0` the preview runs all the time, which uses more memory and removes the wait.
 
+## Stopping the agent
+
+The agent holds memory while nobody uses it. The home page of the panel has a control to stop it and to start it again.
+
+- Stopping ends every process of the agent: T3 Code, the tasks that the agent is running, its browser and the preview's dev server. A task that was running is interrupted. T3 Code keeps its projects, threads and messages on disk.
+- While the agent is stopped, its host shows a page with a link to the panel. The panel, the website and the preview keep working. The preview starts again when someone opens it.
+- The agent stays stopped until you start it in the panel, also after the container restarts. After a start, T3 Code takes a few seconds to answer.
+- The panel refuses to stop the agent while a deploy, a rollback or a restore runs, because builds run as the agent's Unix user.
+
 ## The agent's built-in browser
 
 T3 Code runs its browser inside the appliance and streams it to the web interface. The agent opens the preview there at `http://localhost:5173`. That address skips the proxy, but the preview's dev server forwards `/_auth` and `/_media` itself, so sign-in, pages that need a session and image uploads work there.

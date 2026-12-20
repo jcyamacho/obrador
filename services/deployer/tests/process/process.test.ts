@@ -122,6 +122,7 @@ test("a supervised process that exits is started again after a growing delay", a
     },
     run: async () => ({ code: 0, signal: null, output: "", stdout: "" }),
     stopAllOf: async () => undefined,
+    hasProcessesOf: async () => false,
   };
   const spec: CommandSpec = { user: "app", command: "bun", args: ["server"], cwd: "/", env: {} };
   const supervisor = createSupervisor({

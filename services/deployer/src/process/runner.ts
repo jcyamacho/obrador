@@ -31,8 +31,11 @@ export type CommandResult = ExitInfo & { output: string; stdout: string };
 export interface ProcessRunner {
   start(spec: CommandSpec): Promise<ProcessHandle>;
   run(spec: CommandSpec): Promise<CommandResult>;
-  // Signals every process of a user. Used once at boot to clear leftover releases.
-  stopAllOf(user: "app"): Promise<void>;
+  // Signals every process of a user: KILL unless another signal is given. Used at boot to clear
+  // leftover releases, and to stop the agent.
+  stopAllOf(user: "app" | "agent", signal?: "TERM" | "KILL"): Promise<void>;
+  // True while at least one process of the user is alive.
+  hasProcessesOf(user: "agent"): Promise<boolean>;
 }
 
 const MAX_CAPTURED_OUTPUT = 1024 * 1024;
@@ -213,17 +216,27 @@ export function createProcessRunner(options: RunnerOptions): ProcessRunner {
     return { ...exit, output, stdout };
   }
 
-  async function stopAllOf(user: "app"): Promise<void> {
+  async function stopAllOf(user: "app" | "agent", signal: "TERM" | "KILL" = "KILL"): Promise<void> {
     // Without user switching every process belongs to the developer; there is nothing safe to
     // signal.
     if (options.userSwitch === "none") return;
 
-    const killer = spawn("sudo", ["-n", "-u", user, "--", "kill", "-KILL", "--", "-1"], {
+    const killer = spawn("sudo", ["-n", "-u", user, "--", "kill", `-${signal}`, "--", "-1"], {
       env: sudoEnv,
       stdio: "ignore",
     });
     await exitOf(killer);
   }
 
-  return { start, run, stopAllOf };
+  async function hasProcessesOf(user: "agent"): Promise<boolean> {
+    // Without user switching no process belongs to that user.
+    if (options.userSwitch === "none") return false;
+
+    // pgrep exits with 0 when it finds a process and with 1 when it finds none.
+    const finder = spawn("pgrep", ["-u", user], { env: sudoEnv, stdio: "ignore" });
+    const exit = await exitOf(finder);
+    return exit.code === 0;
+  }
+
+  return { start, run, stopAllOf, hasProcessesOf };
 }

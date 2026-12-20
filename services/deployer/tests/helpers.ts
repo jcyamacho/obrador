@@ -111,6 +111,7 @@ export function fakeRunner(options: FakeRunnerOptions = {}): FakeRunner {
       throw new Error("The fake runner does not start long-running processes.");
     },
     stopAllOf: async () => undefined,
+    hasProcessesOf: async () => false,
   };
 }
 
@@ -167,6 +168,8 @@ export type Harness = {
   releases: FakeReleases;
   state: StateStore;
   proxyPorts: Array<number | null>;
+  // How many times the proxy configuration was written again without a new port.
+  proxyRefreshes(): number;
   backups: string[];
   applied: string[];
   // One entry per call that made sure the production database file exists.
@@ -222,6 +225,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
   const releases = fakeReleases({ seed: 5000 });
   const state = createMemoryStateStore(options.initial ?? seedState());
   const proxyPorts: Array<number | null> = [];
+  let proxyRefreshes = 0;
   const backups: string[] = [];
   const applied: string[] = [];
   const ensured: number[] = [];
@@ -258,6 +262,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         if (port !== null && port === options.proxyFailsOnPort) throw new Error("disk full");
         proxyPorts.push(port);
       },
+      refresh: async () => {
+        proxyRefreshes += 1;
+      },
     },
     state,
     probe: async () => options.healthy ?? true,
@@ -279,6 +286,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     releases,
     state,
     proxyPorts,
+    proxyRefreshes: () => proxyRefreshes,
     backups,
     applied,
     ensured,
@@ -305,6 +313,7 @@ export function emptyStatus(): Status {
     running: null,
     pending: [],
     preview: { enabled: true, state: "running", pid: 1, restarts: 0, lastExit: null },
+    agent: "running",
   };
 }
 
@@ -361,6 +370,8 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     restartRelease: (actor) => done("restartRelease", [actor]),
     stopPreview: (actor) => done("stopPreview", [actor]),
     startPreview: (actor) => done("startPreview", [actor]),
+    stopAgent: (actor) => done("stopAgent", [actor]),
+    startAgent: (actor) => done("startAgent", [actor]),
     backups: async () => [],
     restoreBackup: (name, actor) => done("restoreBackup", [name, actor]),
     setDeployMode: (mode, actor) => done("setDeployMode", [mode, actor]),

@@ -277,7 +277,7 @@ export function createFileStateStore(file: string): StateStore {
 }
 
 export type LockHolder = {
-  operation: "deploy" | "rollback" | "restore";
+  operation: "deploy" | "rollback" | "restore" | "stop of the agent";
   by: string;
   since: string;
 };

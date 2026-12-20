@@ -21,6 +21,7 @@ import { createRotatingLog } from "./logs.ts";
 import { createPanelHandler } from "./panel/handler.ts";
 import type { PipelineDeps } from "./pipeline/context.ts";
 import { probeHealth } from "./pipeline/health.ts";
+import { createAgent } from "./process/agent.ts";
 import { createChildEnv } from "./process/child-env.ts";
 import { createPreview } from "./process/preview.ts";
 import { createReleaseProcesses } from "./process/releases.ts";
@@ -108,15 +109,24 @@ async function main(): Promise<void> {
     );
   }
   const lock = createDeployLock(paths.lockFile);
-  const proxy = createProxy(paths.dynamicFile, {
-    appHost: config.appHost,
-    agentHost: config.agentHost,
-    previewHost: config.previewHost,
-    agentGate: config.agentGate,
-    tlsMode: config.tlsMode,
-    deployerPort: config.deployerPort,
-    panelToken,
+  const agent = createAgent({
+    stopFile: paths.agentStopFile,
+    signalAll: (signal) => runner.stopAllOf("agent", signal),
+    anyAlive: () => runner.hasProcessesOf("agent"),
   });
+  const proxy = createProxy(
+    paths.dynamicFile,
+    {
+      appHost: config.appHost,
+      agentHost: config.agentHost,
+      previewHost: config.previewHost,
+      agentGate: config.agentGate,
+      tlsMode: config.tlsMode,
+      deployerPort: config.deployerPort,
+      panelToken,
+    },
+    () => agent.state() === "stopped",
+  );
   const releases = createReleaseProcesses({
     runner,
     releasesDir: paths.releases,
@@ -185,6 +195,7 @@ async function main(): Promise<void> {
     initialDeployMode: config.deployMode,
     agentHost: config.agentHost,
     lock,
+    agent,
     preview,
     previewLog,
     appEnv,

@@ -140,6 +140,8 @@ test("state-changing paths do nothing on GET", async () => {
     "/backups/restore",
     "/preview/stop",
     "/preview/start",
+    "/agent/stop",
+    "/agent/start",
   ];
   for (const path of paths) {
     const response = await handler(request(`/_obrador${path}?release=${SHA_A}&confirm=yes`));
@@ -354,6 +356,41 @@ test("the preview is stopped and started from the home page", async () => {
   assert.doesNotMatch(stoppedPage, /action="\/_obrador\/preview\/stop"/);
   assert.deepEqual(running.calls.at(-1), { name: "stopPreview", args: ["admin@example.com"] });
   assert.deepEqual(stopped.calls.at(-1), { name: "startPreview", args: ["admin@example.com"] });
+});
+
+test("the agent is stopped and started from the home page", async () => {
+  const running = fakeOperations();
+  const stopped = fakeOperations({ status: { ...emptyStatus(), agent: "stopped" } });
+
+  const runningPage = await (
+    await createPanelHandler(running, settings)(request("/_obrador"))
+  ).text();
+  const stoppedPage = await (
+    await createPanelHandler(stopped, settings)(request("/_obrador"))
+  ).text();
+  await createPanelHandler(running, settings)(request("/_obrador/agent/stop", { method: "POST" }));
+  await createPanelHandler(stopped, settings)(request("/_obrador/agent/start", { method: "POST" }));
+
+  assert.match(runningPage, /action="\/_obrador\/agent\/stop"/);
+  assert.doesNotMatch(runningPage, /action="\/_obrador\/agent\/start"/);
+  assert.match(stoppedPage, /action="\/_obrador\/agent\/start"/);
+  assert.doesNotMatch(stoppedPage, /action="\/_obrador\/agent\/stop"/);
+  assert.deepEqual(running.calls.at(-1), { name: "stopAgent", args: ["admin@example.com"] });
+  assert.deepEqual(stopped.calls.at(-1), { name: "startAgent", args: ["admin@example.com"] });
+});
+
+test("the rest of the agent host says that the agent is stopped and links to the panel", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  // What Traefik sends while the agent is stopped: the original path and no panel token.
+  const response = await handler(request("/some/thread", { token: null }));
+  const text = await response.text();
+
+  assert.equal(response.status, 503);
+  assert.match(text, /The agent is stopped/);
+  assert.match(text, /href="\/_obrador\/"/);
+  assert.deepEqual(operations.calls, []);
 });
 
 test("a restore needs the confirmation box", async () => {

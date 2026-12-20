@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "bun:test";
-import { buildDynamicConfig, type ProxyState, renderDynamicConfig } from "@/proxy/traefik.ts";
+import {
+  buildDynamicConfig,
+  createProxy,
+  type ProxyState,
+  renderDynamicConfig,
+} from "@/proxy/traefik.ts";
+import { tempDir } from "../helpers.ts";
 
 const base: ProxyState = {
   appHost: "app.example.com",
@@ -11,6 +19,7 @@ const base: ProxyState = {
   deployerPort: 4200,
   panelToken: "panel-token-value",
   activePort: 5007,
+  agentStopped: false,
 };
 
 test("an active release is served through a failover with a health check", () => {
@@ -218,4 +227,28 @@ test("the media router serves the app and preview hosts without the admin check,
       mode,
     );
   }
+});
+
+test("while the agent is stopped, the deployer answers on its host behind the same admin check", () => {
+  const running = buildDynamicConfig(base).http.routers.agent;
+  const stopped = buildDynamicConfig({ ...base, agentStopped: true }).http.routers.agent;
+
+  assert.equal(running?.service, "t3code");
+  assert.equal(stopped?.service, "deployer");
+  assert.deepEqual(stopped?.middlewares, running?.middlewares);
+});
+
+test("a refresh writes the agent's new state and keeps the active port", async () => {
+  const file = join(tempDir(), "dynamic.yml");
+  const { activePort: _port, agentStopped: _stopped, ...settings } = base;
+  let stopped = false;
+  const proxy = createProxy(file, settings, () => stopped);
+
+  await proxy.apply(5007);
+  stopped = true;
+  await proxy.refresh();
+
+  const written = readFileSync(file, "utf8");
+  assert.match(written, /service: deployer\n/);
+  assert.match(written, /http:\/\/127\.0\.0\.1:5007/);
 });

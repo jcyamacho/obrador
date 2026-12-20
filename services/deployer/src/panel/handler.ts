@@ -8,7 +8,7 @@ import { PROXY_TOKEN_HEADER } from "@/proxy/traefik.ts";
 import { type PairingResult, pairingBaseUrl } from "@/t3/pairing.ts";
 import { type Html, htmlResponse } from "./html.ts";
 import { type Notice, type Place, page, type Shell } from "./layout.ts";
-import { maintenancePage } from "./maintenance.ts";
+import { agentStoppedPage, maintenancePage } from "./maintenance.ts";
 import {
   type ApprovalView,
   approvalsPage,
@@ -266,6 +266,14 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
           const result = await operations.startPreview(actor);
           return releases(noticeOf(result));
         }
+        case "/agent/stop": {
+          const result = await operations.stopAgent(actor);
+          return releases(noticeOf(result));
+        }
+        case "/agent/start": {
+          const result = await operations.startAgent(actor);
+          return releases(noticeOf(result));
+        }
         case "/backups/restore": {
           if (field("confirm") !== "yes") {
             return backups({ kind: "error", message: "Tick the confirmation box to restore." });
@@ -384,9 +392,12 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
     }
 
     const host = request.headers.get("host") ?? "";
+    const onAgentHost = sameHost(host, settings.agentHost);
+    // While the agent is stopped, Traefik sends the rest of the agent host here.
+    if (!underPanel && onAgentHost) return htmlResponse(agentStoppedPage(), 503);
     // Traefik's failover sends requests for the app host here with their original path. Only the
     // agent host, which sits behind the admin check, may reach the panel.
-    if (!underPanel || !sameHost(host, settings.agentHost)) {
+    if (!underPanel || !onAgentHost) {
       return htmlResponse(maintenancePage(settings.agentHost), 503);
     }
 

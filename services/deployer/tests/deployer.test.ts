@@ -21,6 +21,8 @@ type Setup = {
   // The calls that start or stop the preview, in order.
   previewCalls: string[];
   previewState(): string;
+  // One entry per stop or start of the agent, with the state of the preview at that moment.
+  agentCalls: string[];
 };
 
 type SetupOptions = HarnessOptions & { pairingFails?: boolean; modelCredential?: boolean };
@@ -32,12 +34,25 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
   const previewCalls: string[] = [];
   // As the real preview: running until it is stopped, and sleeping once it is started again.
   let previewState: "running" | "sleeping" | "stopped" = "running";
+  const agentCalls: string[] = [];
+  let agentState: "running" | "stopped" = "running";
 
   const deployer = createDeployer({
     pipeline: harness.deps,
     initialDeployMode: mode,
     agentHost: "agent.example.com",
     lock: createDeployLock(),
+    agent: {
+      state: () => agentState,
+      stop: async () => {
+        agentCalls.push(`stop while the preview is ${previewState}`);
+        agentState = "stopped";
+      },
+      start: async () => {
+        agentCalls.push("start");
+        agentState = "running";
+      },
+    },
     preview: {
       enabled: true,
       start: () => {
@@ -78,6 +93,7 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
     previewRestarts,
     previewCalls,
     previewState: () => previewState,
+    agentCalls,
   };
 }
 
@@ -283,6 +299,56 @@ test("the agent starts a stopped preview with a restart", async () => {
   assert.equal(result.ok, true);
   assert.equal(previewState(), "sleeping");
   assert.equal(previewRestarts.length, 0);
+});
+
+test("stopping the agent stops the preview first and makes it available again", async () => {
+  const { deployer, harness, agentCalls, previewCalls, previewState } = setup("auto");
+
+  const result = await deployer.stopAgent("admin@example.com");
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(agentCalls, ["stop while the preview is stopped"]);
+  assert.deepEqual(previewCalls, ["stop", "start"]);
+  assert.equal(previewState(), "sleeping");
+  assert.equal((await deployer.status()).agent, "stopped");
+  assert.equal(harness.proxyRefreshes(), 1);
+});
+
+test("a preview stopped from the panel stays stopped when the agent stops", async () => {
+  const { deployer, previewCalls, previewState } = setup("auto");
+  await deployer.stopPreview("admin@example.com");
+
+  await deployer.stopAgent("admin@example.com");
+
+  assert.equal(previewCalls.includes("start"), false);
+  assert.equal(previewState(), "stopped");
+});
+
+test("the agent cannot be stopped while a deploy runs", async () => {
+  const hold = gate();
+  const { deployer, agentCalls } = setup("auto", { gate: hold.wait });
+
+  const running = deployer.deploy("agent", () => undefined);
+  const result = await deployer.stopAgent("admin@example.com");
+  hold.open();
+  await running;
+
+  assert.equal(result.ok, false);
+  assert.match(result.message, /deploy started by agent/);
+  assert.deepEqual(agentCalls, []);
+  assert.equal((await deployer.status()).agent, "running");
+});
+
+test("starting the agent takes its host back from the stopped page", async () => {
+  const { deployer, harness, agentCalls } = setup("auto");
+  await deployer.stopAgent("admin@example.com");
+
+  const result = await deployer.startAgent("admin@example.com");
+
+  assert.equal(result.ok, true);
+  assert.equal(agentCalls.at(-1), "start");
+  assert.equal((await deployer.status()).agent, "running");
+  assert.equal(harness.proxyRefreshes(), 2);
 });
 
 test("DEPLOY_MODE applies while no mode is stored, and the stored mode wins once it is", async () => {

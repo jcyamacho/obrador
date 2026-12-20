@@ -169,6 +169,10 @@ export function releasesPage(
       ? postForm("/_obrador/preview/start", {}, html`<button class="link">Start</button>`)
       : postForm("/_obrador/preview/stop", {}, html`<button class="link">Stop</button>`);
   const preview = status.preview.enabled ? html`${previewState} ${previewControl}` : "off";
+  const agent =
+    status.agent === "stopped"
+      ? html`stopped ${postForm("/_obrador/agent/start", {}, html`<button class="link">Start</button>`)}`
+      : html`running ${postForm("/_obrador/agent/stop", {}, html`<button class="link" title="Ends the agent's running tasks and frees its memory">Stop</button>`)}`;
 
   // The live version is the signed sheet: framed by crop marks and stamped OK.
   const hero =
@@ -196,7 +200,7 @@ export function releasesPage(
 
   return html`${start}<h1>On your website</h1>
 ${hero}${running}${pending}
-<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div>${mediaUsageLine(media)}</dl>
+<dl class="facts"><div><dt>Last publish</dt><dd>${lastDeploy}</dd></div><div><dt>Agent</dt><dd>${agent}</dd></div><div><dt>Preview</dt><dd>${preview}</dd></div>${mediaUsageLine(media)}</dl>
 <h2>All versions</h2>
 ${table}`;
 }

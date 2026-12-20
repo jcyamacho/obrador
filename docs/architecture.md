@@ -17,7 +17,7 @@ The processes inside the appliance belong to two planes.
 
 ## Processes
 
-s6-overlay starts and supervises the fixed processes. The deployer starts and stops the live preview and the app releases.
+s6-overlay starts and supervises the fixed processes. The deployer starts and stops the live preview and the app releases. An admin can also stop the agent from the panel.
 
 | Process | Unix user | Listens on | Writes to |
 | --- | --- | --- | --- |
@@ -30,6 +30,8 @@ s6-overlay starts and supervises the fixed processes. The deployer starts and st
 | Active release | `app` | One port per release, from `127.0.0.1:5000` to `127.0.0.1:5099` | The production database |
 
 The live preview runs only while it is used. The deployer listens on the preview port. A connection to that port starts the dev server, and the deployer then relays the connection to it without reading its bytes. When no connection has been open for `PREVIEW_IDLE_MINUTES` (15 by default), the deployer stops the dev server. With `PREVIEW_IDLE_MINUTES=0` there is no gate: the dev server listens on port 5173 itself and runs all the time. The reasons are in [ADR-0001](decisions/0001-start-the-live-preview-on-demand-behind-a-deployer-gate.md).
+
+An admin can stop the agent to free its memory. The deployer then creates the file `/data/state/agent-stopped` and ends every process of user `agent`. The T3 Code service of s6-overlay waits while that file exists, so T3 Code does not start again, also after the container restarts. Meanwhile, Traefik sends the agent host to the deployer, which answers with a page that links to the panel. When the admin starts the agent, the deployer removes the file and T3 Code starts.
 
 Before any service starts, an init script runs as root on every container start. It checks the required variables and creates the directories with their owners. It then runs the deployer's init step as `obrador`, which generates the auth secret and writes the environment files. On a new installation, it also creates the workspace from the seed app as `agent`.
 

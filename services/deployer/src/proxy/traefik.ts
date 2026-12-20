@@ -15,6 +15,8 @@ export type ProxyState = {
   panelToken: string;
   // Port of the active release, or null when no release can serve.
   activePort: number | null;
+  // True while an admin has stopped the agent in the panel.
+  agentStopped: boolean;
 };
 
 type Router = {
@@ -96,11 +98,13 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
       service: "deployer",
       ...tls,
     },
+    // While the agent is stopped, the deployer answers on its host with a page that links to
+    // the panel.
     agent: {
       rule: hostRule(state.agentHost),
       priority: 700,
       ...agentMiddlewares,
-      service: "t3code",
+      service: state.agentStopped ? "deployer" : "t3code",
       ...tls,
     },
     ...(hasPreview
@@ -180,17 +184,32 @@ export function renderDynamicConfig(state: ProxyState): string {
 
 export interface TrafficProxy {
   apply(activePort: number | null): Promise<void>;
+  // Writes the configuration again with the same active port, after the agent stops or starts.
+  refresh(): Promise<void>;
 }
 
-export function createProxy(file: string, base: Omit<ProxyState, "activePort">): TrafficProxy {
+export function createProxy(
+  file: string,
+  base: Omit<ProxyState, "activePort" | "agentStopped">,
+  agentStopped: () => boolean,
+): TrafficProxy {
+  let lastPort: number | null = null;
+
+  async function write(): Promise<void> {
+    const state = { ...base, activePort: lastPort, agentStopped: agentStopped() };
+    const content = renderDynamicConfig(state);
+    await mkdir(dirname(file), { recursive: true });
+    // Traefik watches the directory; the rename makes it see a complete file or the old one.
+    // The file holds the panel token: mode 0600 and owner `obrador` keep it from the agent,
+    // which could otherwise send it to the panel port and skip the admin check.
+    await writeFileAtomic(file, content, { mode: 0o600 });
+  }
+
   return {
     async apply(activePort) {
-      const content = renderDynamicConfig({ ...base, activePort });
-      await mkdir(dirname(file), { recursive: true });
-      // Traefik watches the directory; the rename makes it see a complete file or the old one.
-      // The file holds the panel token: mode 0600 and owner `obrador` keep it from the agent,
-      // which could otherwise send it to the panel port and skip the admin check.
-      await writeFileAtomic(file, content, { mode: 0o600 });
+      lastPort = activePort;
+      await write();
     },
+    refresh: write,
   };
 }
