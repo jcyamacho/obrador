@@ -1,0 +1,70 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.59.1",
+  "boundaries": {
+    "zones": [
+      { "name": "main", "patterns": ["src/index.ts", "src/boot.ts"] },
+      { "name": "bin", "patterns": ["src/bin/**"] },
+      { "name": "cli", "patterns": ["cli/**"] },
+      {
+        "name": "core",
+        "patterns": [
+          "src/app-env.ts",
+          "src/config.ts",
+          "src/files.ts",
+          "src/logging.ts",
+          "src/logs.ts",
+          "src/release-id.ts",
+          "src/state.ts",
+          "src/validation.ts"
+        ]
+      },
+      { "name": "env-files", "patterns": ["src/env-files.ts"] },
+      { "name": "process", "patterns": ["src/process/**"] },
+      { "name": "db", "patterns": ["src/db/**"] },
+      { "name": "git", "patterns": ["src/git/**"] },
+      { "name": "proxy", "patterns": ["src/proxy/**"] },
+      { "name": "t3", "patterns": ["src/t3/**"] },
+      { "name": "pipeline", "patterns": ["src/pipeline/**"] },
+      { "name": "deployer", "patterns": ["src/deployer.ts", "src/onboarding.ts"] },
+      { "name": "api", "patterns": ["src/api/**"] },
+      { "name": "panel", "patterns": ["src/panel/**"] }
+    ],
+    "rules": [
+      {
+        "from": "main",
+        "allow": [
+          "core",
+          "env-files",
+          "process",
+          "db",
+          "git",
+          "proxy",
+          "t3",
+          "pipeline",
+          "deployer",
+          "api",
+          "panel"
+        ]
+      },
+      { "from": "bin", "allow": ["core", "env-files", "db"] },
+      { "from": "cli", "allow": [] },
+      { "from": "core", "allow": [] },
+      { "from": "env-files", "allow": ["core", "db"] },
+      { "from": "process", "allow": ["core"] },
+      { "from": "db", "allow": ["core", "process", "bin"] },
+      { "from": "git", "allow": ["core", "process"] },
+      { "from": "proxy", "allow": ["core"] },
+      { "from": "t3", "allow": ["process"] },
+      { "from": "pipeline", "allow": ["core", "process", "db", "git", "proxy"] },
+      { "from": "deployer", "allow": ["core", "process", "db", "git", "t3", "pipeline"] },
+      { "from": "api", "allow": ["core", "pipeline", "deployer"] },
+      { "from": "panel", "allow": ["core", "process", "db", "git", "proxy", "t3", "deployer"] }
+    ],
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["tests/**"]
+    }
+  },
+  "rules": { "boundary-violation": "error" }
+}
