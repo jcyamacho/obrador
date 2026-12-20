@@ -5,10 +5,10 @@ import { serveOptions } from "@/server.ts";
 function options() {
   const errors: unknown[] = [];
   const handle = async () => new Response("handled");
-  return { errors, serve: serveOptions(4100, handle, (error) => errors.push(error)) };
+  return { errors, serve: serveOptions(handle, (error) => errors.push(error)) };
 }
 
-test("the server listens on loopback only, on the given port, without Bun's error page", () => {
+test("the server listens on loopback port 4100 only, without Bun's error page", () => {
   const { serve } = options();
   assert.equal(serve.hostname, "127.0.0.1");
   assert.equal(serve.port, 4100);

@@ -2,6 +2,10 @@ import { MAX_BODY_BYTES } from "./app.ts";
 
 const HOST = "127.0.0.1";
 
+// The deployer, the media service and the website call the auth server at this
+// address as written, so it is not configurable. See docs/auth-contract.md.
+const PORT = 4100;
+
 // Traefik keeps idle connections to this server for 90 seconds. Bun's default
 // of 10 would close one just as Traefik reuses it, and that request would fail
 // with a 502. No handler comes near this: the timer also runs during a request.
@@ -21,13 +25,12 @@ function plainText(message: string, status: number): Response {
  * is set here on purpose.
  */
 export function serveOptions(
-  port: number,
   handle: (request: Request) => Response | Promise<Response>,
   onError: (error: unknown) => void,
 ) {
   return {
     hostname: HOST,
-    port,
+    port: PORT,
     maxRequestBodySize: MAX_BODY_BYTES,
     idleTimeout: IDLE_TIMEOUT_SECONDS,
     development: false,

@@ -44,7 +44,6 @@ test("an error never repeats a value, since several are secrets", () => {
 test("the minimal environment gets the defaults", () => {
   const env = parseEnv(valid);
   assert.deepEqual(env.hosts, ["app.example.com", "agent.example.com"]);
-  assert.equal(env.port, 4100);
   assert.equal(env.admin.email, "admin@example.com");
   assert.equal(env.mail, undefined);
   assert.equal(env.cookieDomain, undefined);
@@ -57,11 +56,9 @@ test("an optional variable passed as an empty string counts as unset", () => {
     PREVIEW_HOST: "",
     SMTP_URL: "",
     COOKIE_DOMAIN: "",
-    AUTH_PORT: "",
   });
   assert.equal(env.hosts.length, 2);
   assert.equal(env.mail, undefined);
-  assert.equal(env.port, 4100);
 });
 
 test("a host keeps only its name: the port and the letter case are dropped", () => {

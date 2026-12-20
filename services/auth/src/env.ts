@@ -72,12 +72,6 @@ const schema = z
     GITHUB_CLIENT_SECRET: nonEmpty.optional(),
     GOOGLE_CLIENT_ID: nonEmpty.optional(),
     GOOGLE_CLIENT_SECRET: nonEmpty.optional(),
-    AUTH_PORT: z.coerce
-      .number("must be a port number")
-      .int("must be a port number")
-      .min(1, "must be a port number")
-      .max(65535, "must be a port number")
-      .default(4100),
   })
   .superRefine((value, context) => {
     const requireTogether = (present: keyof typeof value, missing: keyof typeof value) => {
@@ -145,7 +139,6 @@ export type Env = {
   mail: { smtpUrl: string; from: string } | undefined;
   github: OAuthCredentials | undefined;
   google: OAuthCredentials | undefined;
-  port: number;
 };
 
 export class EnvError extends Error {}
@@ -201,6 +194,5 @@ export function parseEnv(source: EnvSource): Env {
     mail,
     github: oauth(value.GITHUB_CLIENT_ID, value.GITHUB_CLIENT_SECRET),
     google: oauth(value.GOOGLE_CLIENT_ID, value.GOOGLE_CLIENT_SECRET),
-    port: value.AUTH_PORT,
   };
 }

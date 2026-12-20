@@ -89,7 +89,7 @@ async function start(env: Env): Promise<void> {
 
   // Throws when the address cannot be bound, which ends the start like any other failure.
   const server = Bun.serve(
-    serveOptions(env.port, app.fetch, (error) => {
+    serveOptions(app.fetch, (error) => {
       log.error("Unhandled error in the HTTP server: {error}", { error });
     }),
   );
