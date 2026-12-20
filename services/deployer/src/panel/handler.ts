@@ -1,42 +1,43 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { Hono } from "hono";
+import { csrf } from "hono/csrf";
+import { HTTPException } from "hono/http-exception";
+import { secureHeaders } from "hono/secure-headers";
+import { validator } from "hono/validator";
 import { hostWithoutPort } from "@/config.ts";
-import type { LogKind, PanelOperations, Result } from "@/deployer.ts";
-import type { Handler } from "@/http.ts";
+import type { PanelOperations, Result } from "@/deployer.ts";
 import { errorMessage, moduleLogger } from "@/logging.ts";
-import { isReleaseId } from "@/release-id.ts";
 import { PROXY_TOKEN_HEADER } from "@/proxy/traefik.ts";
-import { type PairingResult, pairingBaseUrl } from "@/t3/pairing.ts";
-import { type Html, htmlResponse } from "./html.ts";
-import { type Notice, type Place, page, type Shell } from "./layout.ts";
-import { agentStoppedPage, maintenancePage } from "./maintenance.ts";
+import { pairingBaseUrl } from "@/t3/pairing.ts";
 import {
-  type ApprovalView,
-  approvalsPage,
-  backupsPage,
-  logsPage,
-  messagePage,
-  onboardingBlock,
-  pairingPage,
-  releasesPage,
-  variablesPage,
-} from "./pages.ts";
+  installationPlaces,
+  type PanelContext,
+  type PanelEnv,
+  type PanelSettings,
+  type Scheme,
+} from "./context.ts";
+import { createFlash } from "./flash.ts";
+import {
+  deleteVariableForm,
+  deployModeForm,
+  form,
+  logsQuery,
+  releaseForm,
+  restoreForm,
+  setVariableForm,
+} from "./forms.ts";
+import type { Notice } from "./layout.tsx";
+import { agentStoppedPage, maintenancePage } from "./maintenance.tsx";
+import { documents } from "./renderer.tsx";
+import { createViews } from "./views.ts";
 
 const log = moduleLogger("panel");
 const PREFIX = "/_obrador";
-const LOG_TAIL = 500;
-const LOG_KINDS: readonly string[] = ["deploy", "release", "preview"];
-
-export type PanelSettings = {
-  appHost: string;
-  agentHost: string;
-  previewHost: string | undefined;
-  agentGate: "session" | "pairing";
-  tlsMode: "off" | "acme";
-  // True when the appliance was started with a model credential in its environment.
-  modelCredentialConfigured: boolean;
-  // The value Traefik puts in the proxy token header of every request for the panel.
-  proxyToken: string;
-};
+const OVERVIEW = `${PREFIX}/`;
+const APPROVALS = `${PREFIX}/approvals`;
+const VARIABLES = `${PREFIX}/env`;
+const BACKUPS = `${PREFIX}/backups`;
+const MEMORY = `${PREFIX}/memory`;
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -55,47 +56,57 @@ function sameHost(value: string, agentHost: string): boolean {
   return hostWithoutPort(value).toLowerCase() === hostWithoutPort(agentHost).toLowerCase();
 }
 
-// A state-changing request must come from a page of the agent host. The session cookie alone
-// would also be sent with a form posted from another site.
-export function originAllowed(request: Request, agentHost: string): boolean {
-  const origin = request.headers.get("origin");
-  if (origin === null || !URL.canParse(origin)) return false;
-  return sameHost(new URL(origin).host, agentHost);
-}
-
-// The deploy mode has its own block with a control, because an admin can change it here. The
-// agent gate comes from the environment and only gets a warning.
-export function panelWarnings(settings: Pick<PanelSettings, "agentGate">): string[] {
-  const warnings: string[] = [];
-  if (settings.agentGate === "pairing") {
-    warnings.push(
-      "AGENT_GATE=pairing: the agent is not behind the admin login. Anyone with a T3 Code pairing link can reach it.",
-    );
-  }
-  return warnings;
-}
-
-type Scheme = "http" | "https";
-
-// Links to the other parts use the scheme the admin's browser used for this request.
-export function installationPlaces(settings: PanelSettings, scheme: Scheme): Place[] {
-  const place = (name: string, host: string): Place => ({
-    name,
-    host,
-    href: `${scheme}://${host}/`,
+// The pages carry their styles inline and run no script. Traefik owns the transport, so this
+// server sends no transport policy of its own. A page may show a frame of its own origin, and
+// `framedBy` says who may show the answer in a frame.
+function protectiveHeaders(framedBy: "nobody" | "own origin") {
+  return secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'none'"],
+      styleSrc: ["'unsafe-inline'"],
+      frameSrc: ["'self'"],
+      formAction: ["'self'"],
+      baseUri: ["'none'"],
+      frameAncestors: [framedBy === "nobody" ? "'none'" : "'self'"],
+    },
+    referrerPolicy: "same-origin",
+    xFrameOptions: framedBy === "nobody" ? "DENY" : "SAMEORIGIN",
+    strictTransportSecurity: false,
   });
-  const preview =
-    settings.previewHost === undefined ? [] : [place("Preview", settings.previewHost)];
-
-  return [place("App", settings.appHost), place("Agent", settings.agentHost), ...preview];
 }
 
-function redirect(location: string): Response {
-  return new Response(null, { status: 303, headers: { location } });
+const unframedHeaders = protectiveHeaders("nobody");
+// The memory figures are the only document that the overview shows in a frame.
+const framedHeaders = protectiveHeaders("own origin");
+
+function noticeOf(result: Result): Notice {
+  return { kind: result.ok ? "ok" : "error", message: result.message };
 }
 
-export function createPanelHandler(operations: PanelOperations, settings: PanelSettings): Handler {
-  const warnings = panelWarnings(settings);
+export function createPanelHandler(
+  operations: PanelOperations,
+  settings: PanelSettings,
+): (request: Request) => Promise<Response> {
+  const views = createViews(operations, settings);
+  const flash = createFlash();
+  // Without strict matching, a path answers with or without its last slash: the overview is
+  // both `/_obrador` and `/_obrador/`.
+  const app = new Hono<PanelEnv>({ strict: false });
+  const panel = new Hono<PanelEnv>();
+
+  // An action answers with a redirect to a page, so the address bar shows that page and a reload
+  // does not send the form again. The page shows the notice.
+  function backTo(path: string) {
+    return async (c: PanelContext, notice: Notice): Promise<Response> => {
+      await flash.keep(c, notice);
+      return c.redirect(path, 303);
+    };
+  }
+
+  const toOverview = backTo(OVERVIEW);
+  const toApprovals = backTo(APPROVALS);
+  const toVariables = backTo(VARIABLES);
+  const toBackups = backTo(BACKUPS);
 
   function schemeOf(request: Request): Scheme {
     const forwarded = request.headers.get("x-forwarded-proto");
@@ -103,302 +114,227 @@ export function createPanelHandler(operations: PanelOperations, settings: PanelS
     return settings.tlsMode === "acme" ? "https" : "http";
   }
 
-  // Answers one request. `places` are the links to the parts of the installation, built once
-  // from the scheme of that request, and every page of the answer gets them from here.
-  function answerWith(places: readonly Place[]) {
-    async function render(
-      current: Shell["current"],
-      title: string,
-      body: Html,
-      extra: { notice?: Notice; refreshSeconds?: number; status?: number } = {},
-    ): Promise<Response> {
-      const status = await operations.status();
-      const shell: Shell = {
-        title,
-        current,
-        deployMode: status.deployMode,
-        warnings,
-        pendingCount: status.pending.length,
-        notice: extra.notice,
-        refreshSeconds: extra.refreshSeconds,
-      };
-      return htmlResponse(page(shell, body), extra.status ?? 200);
-    }
+  function onAgentHost(request: Request): boolean {
+    return sameHost(request.headers.get("host") ?? "", settings.agentHost);
+  }
 
-    function noticeOf(result: Result): Notice {
-      return { kind: result.ok ? "ok" : "error", message: result.message };
-    }
-
-    async function releases(
-      notice?: Notice,
-      pairing: PairingResult | null = null,
-    ): Promise<Response> {
-      const status = await operations.status();
-      const onboarding = await operations.onboarding();
-      const start = onboardingBlock(onboarding, {
-        places,
-        deployMode: status.deployMode,
-        modelCredentialConfigured: settings.modelCredentialConfigured,
-        pairing,
-      });
-      const refreshSeconds = status.running === null ? undefined : 5;
-      const media = await operations.mediaUsage();
-      const memory = await operations.memory();
-      const body = releasesPage(status, { start, media, memory, places });
-      return render("releases", "Overview", body, {
-        ...(notice === undefined ? {} : { notice }),
-        ...(refreshSeconds === undefined ? {} : { refreshSeconds }),
-      });
-    }
-
-    async function logs(url: URL): Promise<Response> {
-      const requestedKind = url.searchParams.get("kind") ?? "deploy";
-      const kind = (LOG_KINDS.includes(requestedKind) ? requestedKind : "deploy") as LogKind;
-      const requested = url.searchParams.get("release");
-      const release = requested !== null && isReleaseId(requested) ? requested : undefined;
-
-      const result = await operations.logs({ kind, release, tail: LOG_TAIL });
-      const status = await operations.status();
-      const view = result.ok
-        ? { kind, release: result.release, lines: result.lines, message: null }
-        : { kind, release: release ?? null, lines: [], message: result.message };
-      const refreshSeconds = status.running === null ? undefined : 3;
-      return render(
-        "logs",
-        "Logs",
-        logsPage(view),
-        refreshSeconds === undefined ? {} : { refreshSeconds },
-      );
-    }
-
-    async function approvals(notice?: Notice): Promise<Response> {
-      const status = await operations.status();
-      const views: ApprovalView[] = [];
-      for (const pending of status.pending) {
-        try {
-          const diff = await operations.approvalDiff(pending.release);
-          views.push({ pending, diff, diffError: null });
-        } catch (error) {
-          views.push({ pending, diff: null, diffError: errorMessage(error) });
-        }
-      }
-      const body = approvalsPage(views, status.active?.id ?? null);
-      return render("approvals", "Approvals", body, notice === undefined ? {} : { notice });
-    }
-
-    async function variables(notice?: Notice): Promise<Response> {
-      const listing = await operations.env();
-      const user = await operations.userVariables();
-      const status = await operations.status();
-      const body = variablesPage(listing, user, status.active !== null);
-      return render("variables", "Variables", body, notice === undefined ? {} : { notice });
-    }
-
-    async function backups(notice?: Notice): Promise<Response> {
-      const list = await operations.backups();
-      return render(
-        "backups",
-        "Backups",
-        backupsPage(list),
-        notice === undefined ? {} : { notice },
-      );
-    }
-
-    async function post(path: string, request: Request, actor: string): Promise<Response> {
-      const text = await request.text();
-      const form = new URLSearchParams(text);
-      const field = (name: string) => form.get(name) ?? "";
-      const release = field("release");
-      const env = field("env");
-      const badRelease: Notice = { kind: "error", message: "That is not a release id." };
-      const badEnv: Notice = {
-        kind: "error",
-        message: "Choose the production or the development environment.",
-      };
-
-      switch (path) {
-        case "/rollback": {
-          if (!isReleaseId(release)) return releases(badRelease);
-          const result = await operations.rollback(release, actor);
-          return releases(noticeOf(result));
-        }
-        case "/approvals/approve": {
-          if (!isReleaseId(release)) return approvals(badRelease);
-          const started = await operations.approve(release, actor);
-          if (!started.ok) return approvals({ kind: "error", message: started.message });
-          // The deploy keeps running in the background; the log page follows it.
-          started.finished.catch((error) =>
-            log.error("Approved deploy failed: {message}", { message: errorMessage(error) }),
-          );
-          return redirect(`${PREFIX}/logs?kind=deploy&release=${release}`);
-        }
-        case "/approvals/reject": {
-          if (!isReleaseId(release)) return approvals(badRelease);
-          const result = await operations.reject(release, actor);
-          return approvals(noticeOf(result));
-        }
-        case "/env/set": {
-          if (env !== "prod" && env !== "dev") return variables(badEnv);
-          // Browsers send CRLF line breaks in form fields.
-          const value = field("value").replaceAll("\r\n", "\n");
-          const result = await operations.setVariable(env, field("name").trim(), value, actor);
-          return variables(noticeOf(result));
-        }
-        case "/env/delete": {
-          if (env !== "prod" && env !== "dev") return variables(badEnv);
-          const result = await operations.deleteVariable(env, field("name"), actor);
-          return variables(noticeOf(result));
-        }
-        case "/release/restart": {
-          const result = await operations.restartRelease(actor);
-          return variables(noticeOf(result));
-        }
-        case "/preview/stop": {
-          const result = await operations.stopPreview(actor);
-          return releases(noticeOf(result));
-        }
-        case "/preview/start": {
-          const result = await operations.startPreview(actor);
-          return releases(noticeOf(result));
-        }
-        case "/agent/stop": {
-          const result = await operations.stopAgent(actor);
-          return releases(noticeOf(result));
-        }
-        case "/agent/start": {
-          const result = await operations.startAgent(actor);
-          return releases(noticeOf(result));
-        }
-        case "/backups/restore": {
-          if (field("confirm") !== "yes") {
-            return backups({ kind: "error", message: "Tick the confirmation box to restore." });
-          }
-          const result = await operations.restoreBackup(field("name"), actor);
-          return backups(noticeOf(result));
-        }
-        case "/deploy-mode": {
-          const mode = field("mode");
-          if (mode !== "auto" && mode !== "approve") {
-            return releases({ kind: "error", message: "Choose automatic publishing or approval." });
-          }
-          // Switching to `auto` removes the review step, so the page asks once more first.
-          if (mode === "auto" && field("confirm") !== "yes") {
-            return releases({
-              kind: "error",
-              message: "Confirm the switch to automatic publishing with the control at the top.",
-            });
-          }
-          const result = await operations.setDeployMode(mode, actor);
-          return releases(noticeOf(result));
-        }
-        case "/start/hide":
-        case "/start/show": {
-          const visibility = path === "/start/hide" ? "hidden" : "shown";
-          const result = await operations.setOnboardingVisibility(visibility, actor);
-          return releases(noticeOf(result));
-        }
-        case "/start/credential": {
-          const result = await operations.confirmModelCredential(actor);
-          return releases(noticeOf(result));
-        }
-        case "/pair": {
-          const baseUrl = pairingBaseUrl(settings.agentHost, schemeOf(request));
-          const result = await operations.pairingLink(baseUrl);
-          log.info("Pairing link requested by {actor}", { actor });
-          // Asked from the getting started block: the admin stays on the home page.
-          if (field("from") === "start") return releases(undefined, result);
-          return render("pair", "Link this browser", pairingPage(result));
-        }
-        default:
-          return render(
-            "releases",
-            "Not found",
-            messagePage("Not found", "This page does not exist."),
-            {
-              status: 404,
-            },
-          );
-      }
-    }
-
-    async function get(path: string, url: URL): Promise<Response> {
-      switch (path) {
-        case "":
-        case "/":
-          return releases();
-        case "/logs":
-          return logs(url);
-        case "/approvals":
-          return approvals();
-        case "/env":
-          return variables();
-        case "/backups":
-          return backups();
-        case "/pair":
-          return render("pair", "Link this browser", pairingPage(null));
-        default:
-          return render(
-            "releases",
-            "Not found",
-            messagePage("Not found", "This page does not exist."),
-            {
-              status: 404,
-            },
-          );
-      }
-    }
-
-    async function answer(request: Request, url: URL): Promise<Response> {
-      const path = url.pathname.slice(PREFIX.length);
-      if (request.method === "GET" || request.method === "HEAD") return get(path, url);
-      if (request.method !== "POST") return new Response("Method not allowed.\n", { status: 405 });
-
-      const actor = request.headers.get("x-auth-user-email") ?? "unknown admin";
-      if (!originAllowed(request, settings.agentHost)) {
-        log.warn("Rejected POST {path} from origin {origin}", {
-          path,
-          origin: request.headers.get("origin"),
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) {
+      // The cross-site check is the only one that answers 403 this way.
+      if (error.status === 403) {
+        log.warn("Rejected {method} {path} from origin {origin}", {
+          method: c.req.method,
+          path: c.req.path,
+          origin: c.req.header("origin") ?? null,
         });
-        const body = messagePage(
+        return views.message(
+          c,
+          403,
           "Request refused",
           "This action must be sent from the panel itself.",
         );
-        return render("releases", "Request refused", body, { status: 403 });
       }
-
-      log.info("{actor} posted {path}", { actor, path });
-      return post(path, request, actor);
+      return error.getResponse();
     }
 
-    return answer;
-  }
+    log.error("{route} failed: {message}", {
+      route: `${c.req.method} ${c.req.path}`,
+      message: errorMessage(error),
+    });
+    return c.text("Internal error.\n", 500);
+  });
 
-  return async (request) => {
-    const url = new URL(request.url);
-    if (url.pathname === `${PREFIX}/healthz`) return new Response("ok\n");
+  // What is not under the panel. While the agent is stopped, Traefik sends the rest of the
+  // agent host here. Traefik's failover sends requests for the app host here with their
+  // original path.
+  app.notFound((c) => {
+    const document = onAgentHost(c.req.raw)
+      ? agentStoppedPage()
+      : maintenancePage(settings.agentHost);
+    c.status(503);
+    return c.render(document);
+  });
 
-    const underPanel = url.pathname === PREFIX || url.pathname.startsWith(`${PREFIX}/`);
-    if (underPanel && !cameThroughProxy(request, settings.proxyToken)) {
+  app.use((c, next) => {
+    const headers = c.req.path === MEMORY ? framedHeaders : unframedHeaders;
+    return headers(c, next);
+  });
+  app.use(async (c, next) => {
+    await next();
+    c.header("cache-control", "no-store");
+  });
+  app.use(documents);
+
+  app.all(`${PREFIX}/healthz`, (c) => c.text("ok\n"));
+
+  // The panel port is on loopback, so every request under the panel must prove that it came
+  // through Traefik, and only the agent host, which sits behind the admin check, reaches a page.
+  panel.use(async (c, next) => {
+    const request = c.req.raw;
+    if (!cameThroughProxy(request, settings.proxyToken)) {
       log.warn("Refused {method} {path}: it did not come through the proxy", {
         method: request.method,
-        path: url.pathname,
+        path: c.req.path,
       });
-      return new Response("Forbidden.\n", { status: 403 });
+      return c.text("Forbidden.\n", 403);
     }
-
-    const host = request.headers.get("host") ?? "";
-    const onAgentHost = sameHost(host, settings.agentHost);
-    // While the agent is stopped, Traefik sends the rest of the agent host here.
-    if (!underPanel && onAgentHost) return htmlResponse(agentStoppedPage(), 503);
-    // Traefik's failover sends requests for the app host here with their original path. Only the
-    // agent host, which sits behind the admin check, may reach the panel.
-    if (!underPanel || !onAgentHost) {
-      return htmlResponse(maintenancePage(settings.agentHost), 503);
+    if (!onAgentHost(request)) {
+      c.status(503);
+      return c.render(maintenancePage(settings.agentHost));
     }
 
     // Read only now: after the token check this header comes from Traefik, not from a caller.
-    const places = installationPlaces(settings, schemeOf(request));
-    const answer = answerWith(places);
-    return answer(request, url);
-  };
+    const scheme = schemeOf(request);
+    c.set("scheme", scheme);
+    c.set("places", installationPlaces(settings, scheme));
+    await next();
+  });
+
+  // A state-changing request must come from a page of the agent host. The session cookie alone
+  // would also be sent with a form posted from another site. The browser reaches Traefik, not
+  // this server, so the origin is compared with the agent host and not with the request's URL.
+  panel.use(
+    csrf({
+      origin: (origin) =>
+        URL.canParse(origin) && sameHost(new URL(origin).host, settings.agentHost),
+    }),
+  );
+
+  panel.post("*", async (c, next) => {
+    const path = c.req.path.slice(PREFIX.length);
+    const actor = c.req.header("x-auth-user-email") ?? "unknown admin";
+    log.info("{actor} posted {path}", { actor, path });
+    c.set("actor", actor);
+    await next();
+  });
+
+  // Before the notice is read: this document reloads itself inside the overview, and a notice
+  // belongs to the page that the admin sees next.
+  panel.get("/memory", (c) => views.memory(c));
+
+  panel.get("*", async (c, next) => {
+    c.set("notice", await flash.take(c));
+    await next();
+  });
+
+  panel.get("/", (c) => views.overview(c));
+  panel.get("/approvals", (c) => views.approvals(c));
+  panel.get("/env", (c) => views.variables(c));
+  panel.get("/backups", (c) => views.backups(c));
+  panel.get("/pair", (c) => views.pairing(c, null));
+
+  panel.get(
+    "/logs",
+    validator("query", (value) => logsQuery.parse(value)),
+    (c) => {
+      const { kind, release } = c.req.valid("query");
+      return views.logs(c, kind, release);
+    },
+  );
+
+  panel.post("/rollback", form(releaseForm, toOverview), async (c) => {
+    const { release } = c.req.valid("form");
+    const result = await operations.rollback(release, c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/approvals/approve", form(releaseForm, toApprovals), async (c) => {
+    const { release } = c.req.valid("form");
+    const started = await operations.approve(release, c.var.actor);
+    if (!started.ok) return toApprovals(c, { kind: "error", message: started.message });
+    // The deploy keeps running in the background; the log page follows it.
+    started.finished.catch((error) =>
+      log.error("Approved deploy failed: {message}", { message: errorMessage(error) }),
+    );
+    return c.redirect(`${PREFIX}/logs?kind=deploy&release=${release}`, 303);
+  });
+
+  panel.post("/approvals/reject", form(releaseForm, toApprovals), async (c) => {
+    const { release } = c.req.valid("form");
+    const result = await operations.reject(release, c.var.actor);
+    return toApprovals(c, noticeOf(result));
+  });
+
+  panel.post("/env/set", form(setVariableForm, toVariables), async (c) => {
+    const { env, name, value } = c.req.valid("form");
+    const result = await operations.setVariable(env, name, value, c.var.actor);
+    return toVariables(c, noticeOf(result));
+  });
+
+  panel.post("/env/delete", form(deleteVariableForm, toVariables), async (c) => {
+    const { env, name } = c.req.valid("form");
+    const result = await operations.deleteVariable(env, name, c.var.actor);
+    return toVariables(c, noticeOf(result));
+  });
+
+  panel.post("/release/restart", async (c) => {
+    const result = await operations.restartRelease(c.var.actor);
+    return toVariables(c, noticeOf(result));
+  });
+
+  panel.post("/preview/stop", async (c) => {
+    const result = await operations.stopPreview(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/preview/start", async (c) => {
+    const result = await operations.startPreview(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/agent/stop", async (c) => {
+    const result = await operations.stopAgent(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/agent/start", async (c) => {
+    const result = await operations.startAgent(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/backups/restore", form(restoreForm, toBackups), async (c) => {
+    const { name } = c.req.valid("form");
+    const result = await operations.restoreBackup(name, c.var.actor);
+    return toBackups(c, noticeOf(result));
+  });
+
+  panel.post("/deploy-mode", form(deployModeForm, toOverview), async (c) => {
+    const { mode } = c.req.valid("form");
+    const result = await operations.setDeployMode(mode, c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/start/hide", async (c) => {
+    const result = await operations.setOnboardingVisibility("hidden", c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/start/show", async (c) => {
+    const result = await operations.setOnboardingVisibility("shown", c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/start/credential", async (c) => {
+    const result = await operations.confirmModelCredential(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/pair", async (c) => {
+    const baseUrl = pairingBaseUrl(settings.agentHost, c.var.scheme);
+    const result = await operations.pairingLink(baseUrl);
+    log.info("Pairing link requested by {actor}", { actor: c.var.actor });
+    // Asked from the getting started block: the admin stays on the home page.
+    const { from } = await c.req.parseBody();
+    if (from === "start") return views.overview(c, result);
+    return views.pairing(c, result);
+  });
+
+  panel.on(["GET", "POST"], "*", (c) =>
+    views.message(c, 404, "Not found", "This page does not exist."),
+  );
+  panel.all("*", (c) => c.text("Method not allowed.\n", 405));
+
+  app.route(PREFIX, panel);
+
+  return async (request) => app.fetch(request);
 }

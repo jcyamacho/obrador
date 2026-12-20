@@ -1,0 +1,90 @@
+body {
+  overflow: hidden;
+}
+.memory {
+  padding: 14px 20px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.memory-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.memory-head strong {
+  font-weight: 650;
+}
+.memory-head span {
+  color: var(--ink-2);
+}
+.memory-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--rule-soft);
+}
+.memory-bar span {
+  flex: var(--share) 1 0;
+  background: var(--part);
+}
+.memory-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.memory-key li::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--part);
+}
+.of-website {
+  --part: var(--ok);
+}
+.of-agent {
+  --part: var(--cyan);
+}
+.of-preview {
+  --part: var(--magenta);
+}
+.of-services {
+  --part: var(--ink-2);
+}
+.memory-head,
+.memory-key {
+  white-space: nowrap;
+}
+.memory-none {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+/* The page gives this document a fixed height, so no line may wrap by itself: below this width
+   the head and the key stack, and the page makes the frame taller. */
+@media (max-width: 660px) {
+  .memory-head,
+  .memory-key {
+    flex-direction: column;
+  }
+}
+/* Narrower than this, the sentence about the agent takes two lines. */
+@media (max-width: 330px) {
+  .memory-head span {
+    white-space: normal;
+  }
+}

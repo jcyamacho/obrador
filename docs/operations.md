@@ -6,7 +6,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 | Page | What it does |
 | --- | --- |
-| Overview | Shows the live version, the agent and the preview, each with its state, the memory it holds and its controls: open, stop and start. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
+| Overview | Shows the live version, the agent and the preview, each with its state and its controls: open, stop and start. Shows the memory in use, divided by part. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
 | Logs | Build log of each deploy and output of each release |
 | Approvals | In `approve` mode: shows the diff of each requested deploy and approves or rejects it |
 | Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
@@ -14,7 +14,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 The agent's card on the Overview page has the "Link this browser" button, which creates a one-time T3 Code pairing link for the current browser.
 
-The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high.
+The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high. The figures update every 5 seconds without reloading the page.
 
 ## First start
 

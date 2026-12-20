@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 import type { Status } from "@/deployer.ts";
 import type { Onboarding } from "@/onboarding.ts";
-import { createPanelHandler, type PanelSettings } from "@/panel/handler.ts";
-import { escapeHtml, html } from "@/panel/html.ts";
+import type { PanelSettings } from "@/panel/context.ts";
+import { createPanelHandler } from "@/panel/handler.ts";
 import { emptyStatus, fakeOperations, PROD_SECRET, SHA_A, SHA_B, SHA_C } from "../helpers.ts";
 
 const TOKEN = "token-that-only-traefik-knows";
@@ -15,10 +15,12 @@ const settings: PanelSettings = {
   agentGate: "session",
   tlsMode: "off",
   modelCredentialConfigured: false,
+  memoryByPart: true,
   proxyToken: TOKEN,
 };
 
 const ATTACK = `<script>alert("x")</script>`;
+const ESCAPED_ATTACK = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;";
 
 type RequestOptions = {
   method?: string;
@@ -27,6 +29,7 @@ type RequestOptions = {
   body?: string;
   // The proxy token header. Defaults to the right token, as Traefik sends it; null sends none.
   token?: string | null;
+  cookie?: string;
 };
 
 function request(path: string, options: RequestOptions = {}): Request {
@@ -39,12 +42,25 @@ function request(path: string, options: RequestOptions = {}): Request {
   if (options.method === "POST" && origin !== null) headers.set("origin", origin);
   const token = options.token === undefined ? TOKEN : options.token;
   if (token !== null) headers.set("x-obrador-proxy-token", token);
+  if (options.cookie !== undefined) headers.set("cookie", options.cookie);
 
   return new Request(`http://agent.example.com${path}`, {
     method: options.method ?? "GET",
     headers,
     ...(options.method === "POST" ? { body: options.body ?? "" } : {}),
   });
+}
+
+// The name and value of the cookie that an answer sets, as a browser sends them back.
+function cookieOf(response: Response): string {
+  const header = response.headers.get("set-cookie") ?? "";
+  return header.split(";")[0] ?? "";
+}
+
+// The request a browser makes after an action: it follows the redirect and sends the cookie.
+function followed(response: Response): Request {
+  const location = response.headers.get("location") ?? "";
+  return request(location, { cookie: cookieOf(response) });
 }
 
 function statusWithReleases(): Status {
@@ -117,6 +133,40 @@ test("a POST from another origin is refused and changes nothing", async () => {
   assert.deepEqual(operations.calls, []);
 });
 
+test("a POST that the browser marks as same-origin needs no Origin header", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const incoming = request("/_obrador/agent/stop", { method: "POST", origin: null });
+  incoming.headers.set("sec-fetch-site", "same-origin");
+
+  const response = await handler(incoming);
+
+  assert.equal(response.status, 303);
+  assert.deepEqual(operations.calls, [{ name: "stopAgent", args: ["admin@example.com"] }]);
+});
+
+test("every answer forbids scripts and framing, and is not stored", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+  const answers = [
+    await handler(request("/_obrador/")),
+    await handler(request("/", { host: "app.example.com" })),
+    await handler(request("/_obrador/agent/stop", { method: "POST" })),
+    await handler(request("/_obrador/", { token: null })),
+  ];
+
+  for (const answer of answers) {
+    assert.equal(
+      answer.headers.get("content-security-policy"),
+      "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    assert.equal(answer.headers.get("x-frame-options"), "DENY");
+    assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(answer.headers.get("referrer-policy"), "same-origin");
+    assert.equal(answer.headers.get("cache-control"), "no-store");
+    assert.equal(answer.headers.has("strict-transport-security"), false);
+  }
+});
+
 test("a POST from the agent host runs the action as the signed-in admin", async () => {
   const operations = fakeOperations();
   const handler = createPanelHandler(operations, settings);
@@ -125,8 +175,38 @@ test("a POST from the agent host runs the action as the signed-in admin", async 
     request("/_obrador/rollback", { method: "POST", body: `release=${SHA_A}` }),
   );
 
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "/_obrador/");
   assert.deepEqual(operations.calls, [{ name: "rollback", args: [SHA_A, "admin@example.com"] }]);
+});
+
+test("an action sends the browser to a page that shows the result once", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const answer = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+  const landing = await handler(followed(answer));
+  const reloaded = await handler(request("/_obrador/"));
+
+  assert.equal(answer.status, 303);
+  assert.equal(answer.headers.get("location"), "/_obrador/");
+  assert.match(
+    answer.headers.get("set-cookie") ?? "",
+    /Path=\/_obrador; HttpOnly; SameSite=Strict/,
+  );
+  assert.match(await landing.text(), /stopAgent done/);
+  assert.match(landing.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  assert.equal((await reloaded.text()).includes("stopAgent done"), false);
+});
+
+test("a notice that the panel did not sign is not shown", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+  const answer = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+  const forged = cookieOf(answer).replace("stopAgent", "anything");
+
+  const page = await handler(request("/_obrador/", { cookie: forged }));
+
+  assert.equal(page.status, 200);
+  assert.equal((await page.text()).includes("anything done"), false);
 });
 
 test("state-changing paths do nothing on GET", async () => {
@@ -230,6 +310,20 @@ test("requests for another host get the maintenance page, never the panel", asyn
   assert.deepEqual(operations.calls, []);
 });
 
+test("an operation that fails becomes a 500 without details", async () => {
+  const operations = fakeOperations();
+  operations.backups = async () => {
+    throw new Error("the disk is gone");
+  };
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(request("/_obrador/backups"));
+  const text = await response.text();
+
+  assert.equal(response.status, 500);
+  assert.equal(text.includes("the disk is gone"), false);
+});
+
 test("healthz answers 200 without the token", async () => {
   const handler = createPanelHandler(fakeOperations(), settings);
 
@@ -264,7 +358,7 @@ test("text from a deploy error is escaped", async () => {
   const text = await response.text();
 
   assert.equal(text.includes(ATTACK), false);
-  assert.equal(text.includes(escapeHtml(ATTACK)), true);
+  assert.equal(text.includes(ESCAPED_ATTACK), true);
 });
 
 test("log content is escaped", async () => {
@@ -278,7 +372,7 @@ test("log content is escaped", async () => {
 
   assert.equal(text.includes(ATTACK), false);
   assert.equal(text.includes("<img"), false);
-  assert.equal(text.includes(escapeHtml(ATTACK)), true);
+  assert.equal(text.includes(ESCAPED_ATTACK), true);
 });
 
 test("variable names and values are escaped, and production values are never sent", async () => {
@@ -386,16 +480,19 @@ test("the home page shows the agent and the preview as cards with their links an
 
   assert.match(
     page,
-    /<a class="button primary" href="http:\/\/agent\.example\.com\/">Open the agent<\/a>/,
+    /<a class="button primary" href="http:\/\/agent\.example\.com\/" target="_blank" rel="noopener" aria-label="Open the agent">/,
   );
-  assert.match(page, /<a class="button" href="\/_obrador\/pair">Link this browser<\/a>/);
-  assert.match(page, /href="http:\/\/preview\.example\.com\/">Open the preview<\/a>/);
-  assert.match(page, /href="http:\/\/app\.example\.com\/">Open the website<\/a>/);
+  assert.match(page, /<a class="button" href="\/_obrador\/pair">.*?Link this browser<\/a>/);
+  assert.match(page, /href="http:\/\/preview\.example\.com\/"[^>]* aria-label="Open the preview">/);
+  assert.match(
+    page,
+    /href="http:\/\/app\.example\.com\/"[^>]*><svg.*?<\/svg>Open the website<\/a>/,
+  );
   // The pairing page is reached from the agent's card, not from a tab of its own.
   assert.doesNotMatch(page, /<nav class="tabs-main"[^>]*>.*Link this browser.*<\/nav>/s);
 });
 
-test("a stopped agent or preview offers only its start, and a stopped state of its own", async () => {
+test("a stopped agent or preview keeps its links switched off and offers only its start", async () => {
   const status = { ...emptyStatus(), agent: "stopped" as const };
   status.preview.state = "stopped";
 
@@ -405,11 +502,36 @@ test("a stopped agent or preview offers only its start, and a stopped state of i
 
   assert.equal(page.match(/class="state state-stopped"/g)?.length, 2);
   assert.equal(page.match(/class="part part-idle"/g)?.length, 2);
-  assert.doesNotMatch(page, /Open the agent/);
-  assert.doesNotMatch(page, /Open the preview/);
+  assert.match(page, /<button type="button" disabled="" aria-label="Open the agent">/);
+  assert.match(page, /<button type="button" disabled="" aria-label="Open the preview">/);
+  assert.doesNotMatch(page, /href="http:\/\/(agent|preview)\.example\.com\/"/);
+  assert.doesNotMatch(page, /href="\/_obrador\/pair"/);
+  assert.match(page, /aria-label="Start the agent"/);
+  assert.match(page, /aria-label="Start the preview"/);
 });
 
-test("the home page shows the memory of each part when it is known, and none otherwise", async () => {
+test("in every state the control that turns a part on or off comes last in its card", async () => {
+  const stopped = { ...emptyStatus(), agent: "stopped" as const };
+  stopped.preview.state = "stopped";
+
+  for (const status of [emptyStatus(), stopped]) {
+    const handler = createPanelHandler(fakeOperations({ status }), settings);
+    const page = await (await handler(request("/_obrador"))).text();
+    const cards = [...page.matchAll(/<article class="part[^"]*">[\s\S]*?<\/article>/g)];
+
+    assert.equal(cards.length, 2);
+    for (const [card] of cards) {
+      const actions = card.slice(card.indexOf('<div class="part-actions">'));
+      assert.match(actions, /^<div class="part-actions">.*?Open/s);
+      assert.match(
+        actions,
+        /<div class="part-power">.*?(Start|Stop).*?<\/div><\/div><\/article>$/s,
+      );
+    }
+  }
+});
+
+test("the home page shows the memory figures in a frame that reloads by itself", async () => {
   const mebibyte = 1024 * 1024;
   const memory = {
     website: 50 * mebibyte,
@@ -417,19 +539,54 @@ test("the home page shows the memory of each part when it is known, and none oth
     preview: 250 * mebibyte,
     services: 200 * mebibyte,
   };
+  const handler = createPanelHandler(fakeOperations({ memory }), settings);
 
-  const known = await (
-    await createPanelHandler(fakeOperations({ memory }), settings)(request("/_obrador"))
-  ).text();
-  const unknown = await (
-    await createPanelHandler(fakeOperations(), settings)(request("/_obrador"))
-  ).text();
+  const page = await (await handler(request("/_obrador"))).text();
+  const framed = await handler(request("/_obrador/memory"));
+  const figures = await framed.text();
 
-  assert.match(known, /Memory in use: 1000 MB/);
-  assert.match(known, /Stopping the agent frees about 500 MB/);
-  assert.match(known, /<strong>500 MB<\/strong>/);
-  assert.match(known, /style="--share: 50%"/);
-  assert.doesNotMatch(unknown, /Memory/);
+  assert.match(page, /<iframe class="memory-frame" src="\/_obrador\/memory"/);
+  assert.doesNotMatch(page, /Memory in use: /);
+  assert.equal(framed.status, 200);
+  assert.match(figures, /<meta http-equiv="refresh" content="5"/);
+  assert.match(figures, /Memory in use: 1000 MB/);
+  assert.match(figures, /Stopping the agent frees about 500 MB/);
+  assert.match(figures, /Agent 500 MB/);
+});
+
+test("only the memory figures may be framed, and only by their own origin", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const framed = await handler(request("/_obrador/memory"));
+  const refused = await handler(request("/_obrador/memory", { token: null }));
+
+  for (const answer of [framed, refused]) {
+    assert.match(answer.headers.get("content-security-policy") ?? "", /frame-ancestors 'self'$/);
+    assert.equal(answer.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(answer.headers.get("cache-control"), "no-store");
+  }
+  assert.equal(refused.status, 403);
+});
+
+test("without figures for each part the home page has no memory frame", async () => {
+  const handler = createPanelHandler(fakeOperations(), { ...settings, memoryByPart: false });
+
+  const page = await (await handler(request("/_obrador"))).text();
+  const figures = await (await handler(request("/_obrador/memory"))).text();
+
+  assert.doesNotMatch(page, /<iframe/);
+  assert.match(figures, /cannot be read right now/);
+});
+
+test("the memory figures leave a waiting notice for the page", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+  const answer = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+
+  const figures = await handler(request("/_obrador/memory", { cookie: cookieOf(answer) }));
+  const page = await (await handler(followed(answer))).text();
+
+  assert.equal(figures.headers.has("set-cookie"), false);
+  assert.match(page, /stopAgent done/);
 });
 
 test("without a preview host the preview card says that it is not set up", async () => {
@@ -538,6 +695,25 @@ test("in approve mode the switch to auto sits inside the chip's closed menu", as
   assert.equal(block.includes("onclick"), false);
 });
 
+test("a variable form reaches the deployer with clean fields, and only for a known environment", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const post = (path: string, body: string) => handler(request(path, { method: "POST", body }));
+
+  const unknown = await post("/_obrador/env/set", "env=staging&name=A&value=b");
+  await post("/_obrador/env/delete", "env=staging&name=A");
+  await post("/_obrador/env/set", "env=dev&name=+A+&value=one%0D%0Atwo");
+  await post("/_obrador/env/delete", "env=prod&name=A");
+
+  const page = await handler(followed(unknown));
+  assert.equal(unknown.headers.get("location"), "/_obrador/env");
+  assert.match(await page.text(), /Choose the production or the development environment/);
+  assert.deepEqual(operations.calls, [
+    { name: "setVariable", args: ["dev", "A", "one\ntwo", "admin@example.com"] },
+    { name: "deleteVariable", args: ["prod", "A", "admin@example.com"] },
+  ]);
+});
+
 test("no page tells the admin to set the DEPLOY_MODE variable", async () => {
   for (const mode of ["auto", "approve"] as const) {
     for (const path of ["/_obrador/", "/_obrador/approvals", "/_obrador/env"]) {
@@ -606,21 +782,14 @@ test("AGENT_GATE=pairing shows a warning; the session gate shows none", async ()
   assert.match(pairing, /class="warning"[^>]*>.*AGENT_GATE=pairing/s);
 });
 
-test("the html tag escapes interpolated text and keeps nested markup", () => {
-  const inner = html`<b>${"a & b"}</b>`;
-  const outer = html`<p title="${'"quoted"'}">${inner}${["<i>", 3]}</p>`;
-
-  assert.equal(outer.markup, '<p title="&quot;quoted&quot;"><b>a &amp; b</b>&lt;i&gt;3</p>');
-});
-
 // The links that open a part of the installation, from the overview page: name, host, address.
 function openLinks(page: string): Array<[string, string, string]> {
   const link =
-    /<a class="button primary" href="([^"]*)">Open the (website|agent|preview)<\/a>(?:<span class="host">([^<]*)<\/span>)?/g;
+    /<a class="button primary" href="([^"]*)" target="_blank" rel="noopener"(?: aria-label="Open the (agent|preview)")?><svg.*?<\/svg>(?:Open the (website))?.*?<\/a>(?:<span class="host">([^<]*)<\/span>)?/g;
   return [...page.matchAll(link)].map((match) => [
-    match[2] as string,
+    match[2] ?? (match[3] as string),
     match[1] as string,
-    match[3] ?? "",
+    match[4] ?? "",
   ]);
 }
 
@@ -645,15 +814,27 @@ test("the overview opens the website, the agent and the preview, and names their
   ]);
   assert.match(page, /<p class="host">agent\.example\.com<\/p>/);
   assert.match(page, /<p class="host">preview\.example\.com<\/p>/);
-  assert.equal(page.includes('target="_blank"'), false);
 });
 
-test("no page has a menu of places: the logo leads to the overview", async () => {
+test("every link that opens a part of the installation opens a new tab", async () => {
+  const handler = createPanelHandler(
+    fakeOperations({ onboarding: { visible: true, steps: STEPS } }),
+    settings,
+  );
+  const page = await (await handler(request("/_obrador/"))).text();
+  const outside = [...page.matchAll(/<a [^>]*href="https?:\/\/[^"]*"[^>]*>/g)].map(([tag]) => tag);
+
+  assert.equal(outside.length, 5);
+  for (const tag of outside) assert.match(tag, / target="_blank" rel="noopener"/, tag);
+});
+
+test("no page has a menu of places, and only the Overview tab leads to the overview", async () => {
   for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/backups"]) {
     const response = await createPanelHandler(fakeOperations(), settings)(request(path));
     const page = await response.text();
 
-    assert.match(page, /<a class="brand" href="\/_obrador\/">/, path);
+    assert.match(page, /<span class="brand">/, path);
+    assert.equal(page.split('href="/_obrador/"').length - 1, 1, path);
     assert.equal(page.includes("Go to"), false, path);
   }
 });
@@ -687,14 +868,17 @@ test("host names on the overview are escaped", async () => {
   const page = await overviewWith({ appHost: hostile }, "https");
 
   assert.equal(page.includes("<script>"), false);
-  assert.equal(page.includes(escapeHtml(hostile)), true);
+  assert.equal(
+    page.includes("app.example.com&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
+    true,
+  );
 });
 
 const STEPS: Onboarding["steps"] = [
   { id: "password", title: "Change the initial password", done: true },
+  { id: "mode", title: "Choose how changes are published", done: false },
   { id: "pairing", title: "Link this browser to the agent", done: false },
   { id: "credential", title: "Give the agent a model credential", done: false },
-  { id: "mode", title: "Choose how changes are published", done: false },
   { id: "first-change", title: "Make the first change", done: false },
 ];
 
@@ -707,18 +891,19 @@ async function homeWith(
   return response.text();
 }
 
-function stepMarkup(page: string, id: number): string {
+function stepMarkup(page: string, id: Onboarding["steps"][number]["id"]): string {
   const steps = [
     ...page.matchAll(/<li class="step step-(?:done|pending)(?: step-next)?">[\s\S]*?<\/li>/g),
   ];
-  return steps[id]?.[0] ?? "";
+  const position = STEPS.findIndex((step) => step.id === id);
+  return steps[position]?.[0] ?? "";
 }
 
 test("done and pending steps differ in class and in shape", async () => {
   const page = await homeWith({ visible: true, steps: STEPS });
 
-  const done = stepMarkup(page, 0);
-  const pending = stepMarkup(page, 1);
+  const done = stepMarkup(page, "password");
+  const pending = stepMarkup(page, "pairing");
   assert.match(done, /^<li class="step step-done">/);
   assert.match(pending, /^<li class="step step-pending( step-next)?">/);
   const shape = (step: string) => /<svg class="step-mark"[^>]*>(.*?)<\/svg>/.exec(step)?.[1];
@@ -727,37 +912,79 @@ test("done and pending steps differ in class and in shape", async () => {
   assert.match(page, /1 of 5 done/);
 });
 
+async function modeStepWith(deployMode: "auto" | "approve", chosen: boolean): Promise<string> {
+  const steps = STEPS.map((step) => (step.id === "mode" ? { ...step, done: chosen } : step));
+  const status = { ...emptyStatus(), deployMode };
+  const handler = createPanelHandler(
+    fakeOperations({ status, onboarding: { visible: true, steps } }),
+    settings,
+  );
+  const page = await (await handler(request("/_obrador/"))).text();
+  return stepMarkup(page, "mode");
+}
+
+test("the mode in force is kept with one click and asks for no confirmation", async () => {
+  const auto = await modeStepWith("auto", false);
+  const approve = await modeStepWith("approve", false);
+
+  assert.doesNotMatch(auto, /<details/);
+  assert.match(
+    auto,
+    /class="choice choice-current">.*?Publish without review\..*?name="mode" value="auto".*?name="confirm" value="yes".*?Keep this choice/s,
+  );
+  assert.match(auto, /name="mode" value="approve".*?Require approval<\/button>/s);
+  assert.match(
+    approve,
+    /class="choice choice-current">.*?Require approval\..*?name="mode" value="approve".*?Keep this choice/s,
+  );
+});
+
+test("a mode that an admin chose is marked, without a control of its own", async () => {
+  const step = await modeStepWith("auto", true);
+
+  assert.match(step, /Current choice/);
+  assert.doesNotMatch(step, /Keep this choice/);
+  assert.doesNotMatch(step, /name="mode" value="auto"/);
+});
+
+test("switching to publishing without review asks first, inside its own choice", async () => {
+  const step = await modeStepWith("approve", true);
+
+  assert.match(
+    step,
+    /<details class="takeover">.*?name="mode" value="auto".*?name="confirm" value="yes".*?Publish without review\?.*?<\/details><\/div><\/div>/s,
+  );
+});
+
 test("the getting started block carries each step's action inline", async () => {
   const page = await homeWith({ visible: true, steps: STEPS });
 
   assert.match(
-    stepMarkup(page, 1),
-    /action="\/_obrador\/pair"><input type="hidden" name="from" value="start">/,
+    stepMarkup(page, "pairing"),
+    /action="\/_obrador\/pair"><input type="hidden" name="from" value="start"/,
   );
-  assert.match(stepMarkup(page, 2), /action="\/_obrador\/start\/credential"/);
-  const mode = stepMarkup(page, 3);
-  assert.match(mode, /name="mode" value="approve"/);
+  assert.match(stepMarkup(page, "credential"), /action="\/_obrador\/start\/credential"/);
+  assert.match(stepMarkup(page, "mode"), /name="mode" value="approve"/);
+  const first = stepMarkup(page, "first-change");
+  assert.match(first, /href="http:\/\/agent\.example\.com\/"[^>]*><svg.*?<\/svg>Open the agent/);
   assert.match(
-    mode,
-    /<details class="confirm">[\s\S]*name="mode" value="auto"[\s\S]*name="confirm" value="yes"/,
+    first,
+    /href="http:\/\/preview\.example\.com\/"[^>]*><svg.*?<\/svg>Open the preview/,
   );
-  const first = stepMarkup(page, 4);
-  assert.match(first, /href="http:\/\/agent\.example\.com\/">Open the agent/);
-  assert.match(first, /href="http:\/\/preview\.example\.com\/">Open the preview/);
   assert.match(page, /action="\/_obrador\/start\/hide"/);
 });
 
 test("without a preview host the first-change step links to the agent only", async () => {
   const page = await homeWith({ visible: true, steps: STEPS }, { previewHost: undefined });
 
-  assert.equal(stepMarkup(page, 4).includes("Open the preview"), false);
+  assert.equal(stepMarkup(page, "first-change").includes("Open the preview"), false);
 });
 
 test("with a configured credential the step asks for nothing", async () => {
   const steps = STEPS.map((step) => (step.id === "credential" ? { ...step, done: true } : step));
   const page = await homeWith({ visible: true, steps }, { modelCredentialConfigured: true });
 
-  assert.equal(stepMarkup(page, 2).includes("<form"), false);
+  assert.equal(stepMarkup(page, "credential").includes("<form"), false);
 });
 
 test("a hidden block leaves only a small control to show it again", async () => {
@@ -787,7 +1014,7 @@ test("a pairing link created from the block is shown inside its step", async () 
   const response = await handler(incoming);
   const page = await response.text();
 
-  assert.match(stepMarkup(page, 1), /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
+  assert.match(stepMarkup(page, "pairing"), /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
   assert.match(page, /<h1>On your website<\/h1>/);
 });
 

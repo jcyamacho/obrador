@@ -6,7 +6,11 @@ import { fakeOperations, PROD_SECRET, SHA_A } from "../helpers.ts";
 function request(method: string, path: string, body?: string): Request {
   return new Request(`http://localhost${path}`, {
     method,
-    headers: { "x-obrador-caller": "agent" },
+    headers: {
+      "x-obrador-caller": "agent",
+      // The CLI declares every body as JSON.
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
     ...(body === undefined ? {} : { body }),
   });
 }
@@ -77,10 +81,18 @@ test("rollback accepts a valid release id or none, and nothing else", async () =
   );
   const notJson = await handler(request("POST", "/v1/rollback", "release=seed"));
   const good = await handler(request("POST", "/v1/rollback", JSON.stringify({ release: SHA_A })));
+  const notDeclared = await handler(
+    new Request("http://localhost/v1/rollback", {
+      method: "POST",
+      headers: { "x-obrador-caller": "agent", "content-type": "text/plain" },
+      body: JSON.stringify({ release: SHA_A }),
+    }),
+  );
   const previous = await handler(request("POST", "/v1/rollback", "{}"));
 
   assert.equal(bad.status, 400);
   assert.equal(notJson.status, 400);
+  assert.equal(notDeclared.status, 400);
   assert.equal(good.status, 200);
   assert.equal(previous.status, 200);
   assert.deepEqual(
@@ -129,4 +141,17 @@ test("no socket call changes the deploy mode", async () => {
 
   const changed = operations.calls.filter((call) => call.name === "setDeployMode");
   assert.deepEqual(changed, []);
+});
+
+test("an operation that fails becomes a 500 in the shape of every failure", async () => {
+  const operations = fakeOperations();
+  operations.status = async () => {
+    throw new Error("the disk is gone");
+  };
+  const handler = createSocketHandler(operations);
+
+  const response = await handler(request("GET", "/v1/status"));
+
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { ok: false, message: "Internal error." });
 });

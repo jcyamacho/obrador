@@ -1,0 +1,37 @@
+:root {
+  color-scheme: light;
+  --table: #e8ebee;
+  --paper: #ffffff;
+  --ink: #15171a;
+  --ink-2: #4a5058;
+  --rule: #d3d8dd;
+  --rule-soft: #e6e9ec;
+  --cyan: #0a6a98;
+  --cyan-tint: #e2f1f8;
+  --magenta: #a8165b;
+  --magenta-tint: #fbe7f0;
+  --ok: #1b7340;
+  --ok-tint: #e3f2e8;
+  --void: #b02a1f;
+  --void-tint: #fbe9e7;
+  --caution: #f1c232;
+  --caution-tint: #fff5d4;
+  --surface: var(--paper);
+  --radius: 6px;
+  --shadow: 0 1px 2px rgb(21 23 26 / 6%), 0 4px 14px rgb(21 23 26 / 6%);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}

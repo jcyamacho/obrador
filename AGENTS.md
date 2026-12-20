@@ -54,7 +54,7 @@ package. The root `package.json` holds only the scripts below and takes no depen
   folder. Test helpers also live in `tests/`, and no test file lives in `src/`.
 - The `@/` alias points to `src/`. Use it for every import whose target is outside the importing
   file's folder: write `@/<path>.ts`, never `../<path>.ts`. Use `./` for the same folder and the
-  folders below it. Keep the `.ts` extension in every import.
+  folders below it. Keep the file extension, `.ts` or `.tsx`, in every import.
 - Tests import the code under test through `@/`. They import test helpers by relative path,
   because the alias reaches only `src/`.
 

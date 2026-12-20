@@ -24,6 +24,12 @@ function release(id: string, status: ReleaseRecord["status"]): ReleaseRecord {
   return { id, status, createdAt: "2026-01-01T00:00:00.000Z", port: null, migrations: [] };
 }
 
+test("the step that is done in the panel comes before the steps that lead to the agent", () => {
+  const order = onboardingSteps(EMPTY_STATE, NO_CREDENTIAL).map((step) => step.id);
+
+  assert.deepEqual(order, ["password", "mode", "pairing", "credential", "first-change"]);
+});
+
 test("the password step is always done", () => {
   assert.equal(done(EMPTY_STATE).password, true);
 });

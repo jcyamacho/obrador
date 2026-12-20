@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, chownSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:http";
 import { connect as connectSocket } from "node:net";
 import { join } from "node:path";
 import { createSocketHandler } from "./api/router.ts";
@@ -15,7 +14,6 @@ import { createDeployer } from "./deployer.ts";
 import { renderEnvFiles, resolveEnvFileGroups } from "./env-files.ts";
 import { lookupGroupId } from "./files.ts";
 import { createGitMirror } from "./git/mirror.ts";
-import { toNodeListener } from "./http.ts";
 import { errorMessage, moduleLogger, setupLogging } from "./logging.ts";
 import { createRotatingLog } from "./logs.ts";
 import { createPanelHandler } from "./panel/handler.ts";
@@ -36,6 +34,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAILY_BACKUP_DAYS = 7;
 const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
+// What both servers pass to `Bun.serve`. No request of the deployer carries more than a short
+// form or a small JSON document. A deploy, a rollback or a restore can run for minutes without
+// sending a byte, so a connection is never closed for being idle.
+const SERVER_LIMITS = { maxRequestBodySize: 1024 * 1024, idleTimeout: 0 } as const;
+
 function portInUse(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connectSocket({ port, host: "127.0.0.1" });
@@ -49,21 +52,14 @@ function portInUse(port: number): Promise<boolean> {
   });
 }
 
-function listen(
-  server: Server,
-  target: { path: string } | { port: number; host: string },
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(target, () => resolve());
-  });
-}
-
-async function listenOnSocket(server: Server, config: Config): Promise<void> {
+async function serveOnSocket(
+  handler: (request: Request) => Promise<Response>,
+  config: Config,
+): Promise<Bun.Server<undefined>> {
   const { socket, runDir } = config.paths;
   mkdirSync(runDir, { recursive: true });
   rmSync(socket, { force: true });
-  await listen(server, { path: socket });
+  const server = Bun.serve({ ...SERVER_LIMITS, unix: socket, fetch: handler });
 
   // Until this point the socket is writable by `obrador` only, so nobody else can connect.
   if (config.userSwitch === "sudo") {
@@ -71,6 +67,7 @@ async function listenOnSocket(server: Server, config: Config): Promise<void> {
     chownSync(socket, -1, agentGroup);
   }
   chmodSync(socket, 0o660);
+  return server;
 }
 
 async function main(): Promise<void> {
@@ -221,22 +218,23 @@ async function main(): Promise<void> {
   // cannot start.
   await proxy.apply(null);
 
-  const socketServer = createServer(toNodeListener(createSocketHandler(deployer)));
-  const panelServer = createServer(
-    toNodeListener(
-      createPanelHandler(deployer, {
-        appHost: config.appHost,
-        agentHost: config.agentHost,
-        previewHost: config.previewHost,
-        agentGate: config.agentGate,
-        tlsMode: config.tlsMode,
-        modelCredentialConfigured: config.modelCredentialConfigured,
-        proxyToken: panelToken,
-      }),
-    ),
-  );
-  await listenOnSocket(socketServer, config);
-  await listen(panelServer, { port: config.deployerPort, host: "127.0.0.1" });
+  const panelHandler = createPanelHandler(deployer, {
+    appHost: config.appHost,
+    agentHost: config.agentHost,
+    previewHost: config.previewHost,
+    agentGate: config.agentGate,
+    tlsMode: config.tlsMode,
+    modelCredentialConfigured: config.modelCredentialConfigured,
+    memoryByPart: config.userSwitch === "sudo",
+    proxyToken: panelToken,
+  });
+  const socketServer = await serveOnSocket(createSocketHandler(deployer), config);
+  const panelServer = Bun.serve({
+    ...SERVER_LIMITS,
+    hostname: "127.0.0.1",
+    port: config.deployerPort,
+    fetch: panelHandler,
+  });
   log.info("Listening on {socket} and 127.0.0.1:{port}", {
     socket: paths.socket,
     port: config.deployerPort,
@@ -264,8 +262,8 @@ async function main(): Promise<void> {
     stopping = true;
     log.info("Received {signal}; stopping the preview and the releases", { signal });
     clearInterval(backupTimer);
-    socketServer.close();
-    panelServer.close();
+    void socketServer.stop();
+    void panelServer.stop();
     await Promise.all([preview.stop(), releases.stopAll()]);
     rmSync(paths.socket, { force: true });
     process.exit(0);

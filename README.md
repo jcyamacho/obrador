@@ -74,13 +74,13 @@ If a platform or proxy in front of Obrador handles HTTPS, you need nothing else.
 
 ## First setup
 
-Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: link your browser to the agent, check the model credential, and choose whether changes publish at once or wait for your approval.
+Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, link your browser to the agent, and check the model credential.
 
 ![The panel with its getting-started guide](docs/images/panel.png)
 
 You manage the website in the panel:
 
-- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory that each one holds, every earlier version, and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
+- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory in use by each part, every earlier version, and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
 - **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
 - **Logs**: the build log of each publish and the output of each version.
 - **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values.

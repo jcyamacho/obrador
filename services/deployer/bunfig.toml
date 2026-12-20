@@ -4,9 +4,6 @@ tabWidth = 2
 useTabs = false
 semi = true
 singleQuote = false
-# The panel builds its pages in `html` template literals. Reformatting them would change the
-# markup the server sends, including the whitespace inside <pre>.
-embeddedLanguageFormatting = "off"
 
 [test]
 root = "tests"

@@ -21,7 +21,10 @@ export function onboardingSteps(state: State, input: OnboardingInput): Step[] {
   return [
     // The auth gate sends an admin here only after the initial password was changed.
     { id: "password", title: "Change the initial password", done: true },
-    // T3 Code 0.1.16 offers no signal the deployer could confirm for "a browser is paired", so
+    // What happens in the panel comes first. The pairing link leads to the agent, and the steps
+    // after it happen there.
+    { id: "mode", title: "Choose how changes are published", done: state.deployMode !== null },
+    // T3 Code 0.1.17 offers no signal the deployer could confirm for "a browser is paired", so
     // the step counts as done once a pairing link was created here.
     { id: "pairing", title: "Link this browser to the agent", done: onboarding.pairingLinkCreated },
     {
@@ -29,7 +32,6 @@ export function onboardingSteps(state: State, input: OnboardingInput): Step[] {
       title: "Give the agent a model credential",
       done: input.modelCredentialConfigured || onboarding.modelCredentialConfirmed,
     },
-    { id: "mode", title: "Choose how changes are published", done: state.deployMode !== null },
     { id: "first-change", title: "Make the first change", done: hasOwnRelease },
   ];
 }
