@@ -13,7 +13,7 @@ installation.
 | `services/deployer/` | Deployer, its panel and the `obrador` CLI |
 | `services/media/` | Image upload and serving |
 | `template/` | The starting website, copied into each new installation |
-| `docs/` | Architecture, security, operations and the deployer contract |
+| `docs/` | Architecture, security, operations, the deployer contract and decision records |
 
 The three services and the template are independent Bun packages. Each has its own
 `package.json` and `bun.lock`, and there are no workspaces. Add a dependency from inside its
@@ -21,14 +21,14 @@ package. The root `package.json` holds only the scripts below and takes no depen
 
 ## Validation
 
-- A package's `check` script type checks, lints, checks the format and runs the tests of that
-  package. Run it for every package you changed.
-- Run everything from the root. `bun run check` runs the four checks in parallel, and
-  `bun run setup` installs the dependencies of the four packages exactly as their lockfiles
-  record them. CI runs both before it builds the image.
-- `bun run <package> <script>` runs one script of one package, where the package is `auth`,
-  `deployer`, `media` or `template`: for example `bun run media check`. Arguments after the
-  script name reach it.
+- Run commands from the repository root. `bun run <package> <script>` runs one script of one
+  package, where the package is `auth`, `deployer`, `media` or `template`. Arguments after the
+  script name reach the script.
+- After you change a package, run `bun run <package> check`. It type checks, lints, checks the
+  format and runs the tests of that package.
+- `bun run check` runs the checks of all four packages in parallel, and `bun run setup` installs
+  their dependencies exactly as their lockfiles record them. CI runs both before it builds the
+  image.
 - After a change to the template that can affect its build, also run `bun run template build`.
 - No check covers `appliance/`, or what a service needs when it runs in the image: its start
   command, its user, its environment, and the files it reads from disk. Verify such a change by
@@ -40,25 +40,23 @@ package. The root `package.json` holds only the scripts below and takes no depen
 - Bun is the only runtime and toolchain. The image has no Node.js. Type check, lint, format and
   test with Bun's built-in `bun check`, `bun lint`, `bun fmt` and `bun test`, and do not add
   another tool for those jobs.
+- fallow is the one exception. It checks the import boundaries between the folders of a package,
+  which that package's `.fallowrc.json` declares. Its launcher expects Node.js, so run it under
+  Bun with `bun --bun x fallow`.
 - Inside a package script, call those built-ins with `--no-script`. Without the flag, a command
   whose name matches a script, such as `bun check`, runs that script again.
 - Dependency versions are exact, with no ranges.
-- The Bun version is pinned in the image's base tag, in the `packageManager` field and the
-  `@types/bun` version of every `package.json`, and in the README. Change all of them together
-  and refresh every lockfile.
+- The Bun version is pinned in the image's base tag (`BUN_IMAGE` in `appliance/Dockerfile`), in
+  the `packageManager` field of every `package.json`, in the `@types/bun` version of each
+  package, and in the README. CI reads it from the root `package.json`. Change all of them
+  together and refresh every lockfile.
 
-## Code in `services/`
+## Services
 
-- Tests live in `tests/`, next to `src/`, and mirror its folders: `tests/<path>/<name>.test.ts`
-  tests `src/<path>/<name>.ts`. A test file that covers a whole folder goes in the mirrored
-  folder. Test helpers also live in `tests/`, and no test file lives in `src/`.
-- The `@/` alias points to `src/`. Use it for every import whose target is outside the importing
-  file's folder: write `@/<path>.ts`, never `../<path>.ts`. Use `./` for the same folder and the
-  folders below it. Keep the file extension, `.ts` or `.tsx`, in every import.
-- Tests import the code under test through `@/`. They import test helpers by relative path,
-  because the alias reaches only `src/`.
-- Before you change `services/deployer/`, read `services/deployer/AGENTS.md`. It holds the rules
-  for the deployer's use of Hono and Bun, for the size of its files and for the panel.
+- Before you change a service, read `services/AGENTS.md`. It holds the rules for tests and
+  imports in every service, and for the use of Bun, Zod and Hono.
+- Before you change `services/deployer/`, also read `services/deployer/AGENTS.md`. It holds the
+  rules for the size of the deployer's files and for its panel.
 
 ## The template is product content
 

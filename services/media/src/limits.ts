@@ -24,15 +24,3 @@ const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 export function uploadBodyCap(maxFileBytes: number): number {
   return maxFileBytes + MULTIPART_OVERHEAD_BYTES;
 }
-
-/**
- * Largest decoded image, counted over every frame of an animation. Checked
- * from the header before the pixels are decoded, against decompression bombs.
- */
-export const MAX_PIXELS = 40_000_000;
-
-/** How long a deleted image keeps its files before the purge removes them. */
-export const DELETED_RETENTION_DAYS = 30;
-
-/** Maximum width of each WebP variant. Smaller images are never upscaled. */
-export const VARIANT_WIDTHS = { sm: 320, md: 800, lg: 1600 } as const;

@@ -2,11 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import type { ImageType } from "@/image-type.ts";
-import type { SessionUser } from "@/session.ts";
-import { openStore } from "@/stores.ts";
-import { createRouter } from "@/router.ts";
-import { newImageId } from "@/ids.ts";
+import type { ImageType } from "@/images/format.ts";
+import type { SessionUser } from "@/http/session.ts";
+import { openStore } from "@/storage/stores.ts";
+import { createRouter } from "@/http/router.ts";
+import { newImageId } from "@/storage/ids.ts";
 import { DEFAULT_LIMITS, type Limits } from "@/limits.ts";
 
 export const APP_HOST = "app.example.com";

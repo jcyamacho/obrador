@@ -1,21 +1,6 @@
 # Agent guide: deployer
 
-These rules add to the root `AGENTS.md`. They apply to the deployer, its panel and the `obrador`
-CLI.
-
-## Hono and Bun first
-
-- Before you write a helper, a middleware or a parser, and before you add a dependency, check
-  whether Hono or Bun already provides the piece. If one of them does, use it. Code that repeats
-  what they provide is code that this project must maintain.
-- Check the piece in the installed version: read its type declarations under `node_modules`, or
-  the documentation of that version. Both projects change faster than what you remember of them.
-- Do not use an API that the installed version marks as deprecated. Use the replacement that its
-  declaration names.
-- If the built-in piece does not cover the case, keep the custom code and say in your final
-  response which built-in you checked and what it lacks.
-- If the built-in piece is weaker on a rule of `docs/security.md`, stop before you replace
-  anything. Tell the user what the built-in does not enforce, and let the user choose.
+These rules apply to the deployer, its panel and the `obrador` CLI.
 
 ## Small files
 

@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.59.1",
+  "boundaries": {
+    "zones": [
+      { "name": "main", "patterns": ["src/index.ts", "src/server.ts"] },
+      { "name": "config", "patterns": ["src/env.ts", "src/limits.ts", "src/logging.ts"] },
+      { "name": "http", "patterns": ["src/http/**"] },
+      { "name": "storage", "patterns": ["src/storage/**"] },
+      { "name": "images", "patterns": ["src/images/**"] }
+    ],
+    "rules": [
+      { "from": "main", "allow": ["config", "http", "storage"] },
+      { "from": "config", "allow": [] },
+      { "from": "http", "allow": ["config", "storage", "images"] },
+      { "from": "storage", "allow": ["config", "images"] },
+      { "from": "images", "allow": [] }
+    ],
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": ["tests/**", "drizzle.config.ts"]
+    }
+  },
+  "rules": { "boundary-violation": "error" }
+}

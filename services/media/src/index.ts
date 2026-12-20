@@ -1,12 +1,12 @@
 import { type Env, EnvError, parseEnv } from "./env.ts";
-import { newImageId } from "./ids.ts";
 import { MB } from "./limits.ts";
 import { configureLogging, moduleLogger } from "./logging.ts";
-import { purgeStore } from "./purge.ts";
-import { createRouter } from "./router.ts";
+import { createRouter } from "./http/router.ts";
+import { createSessionLookup } from "./http/session.ts";
 import { serveOptions } from "./server.ts";
-import { createSessionLookup } from "./session.ts";
-import { type OpenStore, openStore, STORE_NAMES } from "./stores.ts";
+import { newImageId } from "./storage/ids.ts";
+import { purgeStore } from "./storage/purge.ts";
+import { type OpenStore, openStore, STORE_NAMES } from "./storage/stores.ts";
 
 const SHUTDOWN_GRACE_SECONDS = 5;
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -67,11 +67,7 @@ async function start(env: Env): Promise<void> {
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.
-  const server = Bun.serve(
-    serveOptions(env.port, env.limits.maxFileBytes, handle, (error) => {
-      log.error("Unhandled error in the HTTP server: {error}", { error });
-    }),
-  );
+  const server = Bun.serve(serveOptions(env.port, env.limits.maxFileBytes, handle));
   log.info("Media server listening on http://{host}:{port}", {
     host: server.hostname,
     port: server.port,

@@ -41,7 +41,7 @@ The agent's interface gives remote code execution by design: whoever gets in can
 **Media service.** Traefik sends `/_media` on the app and preview hosts to the media service without an admin check, so the media service checks each request itself:
 
 - Image files and `GET /_media/api/limits` are public. This is true on the preview host too, even though the rest of the preview needs an admin.
-- Listing images, uploading, reading one image's record (`GET /_media/api/images/:id`) and deleting need a session from the auth server. Uploads and deletes must also come from a page of the same origin. A user who must still change the password cannot upload.
+- Listing images, uploading, reading one image's record (`GET /_media/api/images/:id`) and deleting need a session from the auth server. Uploads and deletes must also come from a page of the same origin. The media service never approves a CORS preflight, so a page on another site can send such a request only with the content types of a form. The media service refuses that request unless the browser marks it as same-origin with `Sec-Fetch-Site`, or its `Origin` is the origin of the host that received it. A user who must still change the password cannot upload.
 - Users manage only their own images. An admin can read the record of any image, use any image in the app, and delete any image. Only an admin can list the images of all users.
 - The app host uses the production store and the preview host the development store. Any other host is refused, so preview uploads never reach the website.
 
