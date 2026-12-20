@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { request } from "node:http";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { cac } from "cac";
@@ -33,39 +32,31 @@ function connectionError(error: NodeJS.ErrnoException): CliError {
   return new CliError(`Could not reach the deployer on ${socketPath}: ${error.message}`);
 }
 
-type Reply = { status: number; text: string };
+async function send(method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+  const headers: Record<string, string> = { "x-obrador-caller": caller() };
+  if (body !== undefined) headers["content-type"] = "application/json";
 
-function send(
-  method: "GET" | "POST",
-  path: string,
-  body?: unknown,
-  onChunk?: (chunk: string) => void,
-): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers: Record<string, string> = { "x-obrador-caller": caller() };
-    if (payload !== undefined) headers["content-type"] = "application/json";
-
-    const outgoing = request({ socketPath, path, method, headers }, (response) => {
-      let text = "";
-      response.setEncoding("utf8");
-      response.on("data", (chunk: string) => {
-        if (onChunk === undefined) text += chunk;
-        else onChunk(chunk);
-      });
-      response.on("end", () => resolve({ status: response.statusCode ?? 0, text }));
-      response.on("error", reject);
+  try {
+    // The request goes to the socket, so the host name is never resolved. A deploy can stay
+    // silent for longer than the idle limit that fetch applies by default.
+    return await fetch(`http://localhost${path}`, {
+      unix: socketPath,
+      method,
+      headers,
+      body: body === undefined ? null : JSON.stringify(body),
+      timeout: false,
     });
-    outgoing.on("error", (error: NodeJS.ErrnoException) => reject(connectionError(error)));
-    outgoing.end(payload);
-  });
+  } catch (error) {
+    throw connectionError(error as NodeJS.ErrnoException);
+  }
 }
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const reply = await send(method, path, body);
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(reply.text);
+    parsed = await reply.json();
   } catch {
     throw new CliError(`The deployer sent an unreadable answer (HTTP ${reply.status}).`);
   }
@@ -89,7 +80,6 @@ type DeployEvent =
   | { type: "error"; step: string | null; message: string; hint: string };
 
 async function deploy(): Promise<void> {
-  let rest = "";
   let outcome: DeployEvent | null = null;
 
   const handle = (event: DeployEvent) => {
@@ -98,11 +88,19 @@ async function deploy(): Promise<void> {
     if (event.type === "done" || event.type === "error") outcome = event;
   };
 
-  await send("POST", "/v1/deploy", undefined, (chunk) => {
-    const lines = (rest + chunk).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) if (line.trim() !== "") handle(JSON.parse(line) as DeployEvent);
-  });
+  // One JSON event per line. A chunk can end in the middle of an event, so the part that is
+  // not complete yet waits for the next chunk.
+  const reply = await send("POST", "/v1/deploy");
+  const chunks = reply.body?.pipeThrough(new TextDecoderStream()) ?? [];
+  let unread = "";
+  for await (const chunk of chunks) {
+    const text = unread + chunk;
+    const parsed = Bun.JSONL.parseChunk(text);
+    if (parsed.error !== null) throw new CliError("The deployer sent an unreadable answer.");
+
+    for (const event of parsed.values) handle(event as DeployEvent);
+    unread = text.slice(parsed.read);
+  }
 
   const result = outcome as DeployEvent | null;
   if (result === null) {
