@@ -13,8 +13,8 @@ The agent's interface gives remote code execution by design: whoever gets in can
 | A stranger reaches the agent | Traefik's `forwardAuth` requires role `admin`, and T3 Code has its own device pairing | A compromised admin account controls the app |
 | The agent changes the proxy, the auth server, the media service or the deployer | Separate Unix users. Their code and configuration belong to `root` or `obrador`. The `obrador` CLI is the only way in. | They share a kernel and a container, so a local privilege escalation breaks the barrier |
 | The agent reads production secrets or data | The environment files and database files belong to other Unix users. The agent can only open the development database. | The code that the agent writes runs in production with access to that data |
-| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode, no person reviews the change. In `approve` mode, the preview still runs unreviewed code in the admin's browser. |
-| The agent follows instructions hidden in a web page or a package | The same barriers. The damage is limited to the workspace and to what the agent publishes. | There is no filter on outbound network traffic |
+| A malicious or induced change reaches production | `approve` mode: an admin reviews the diff before it is published | In `auto` mode, no person reviews the change. In `approve` mode, the preview still runs unreviewed code in the admin's browser, and an agent that acts as an admin can approve its own release. |
+| The agent follows instructions hidden in a web page or a package | The same barriers. The damage is limited to the workspace and to what the agent publishes. | There is no filter on outbound network traffic. The agent can also act as an admin who uses it, as the last section explains. |
 | A migration destroys data | Automatic backup before migrating, the backward-compatibility rule, and restore from the panel | A restore loses the data written after the backup |
 | A broken release takes the site down | Health check before the traffic switch, the previous release stays up, and rollback | Errors that the health check does not detect |
 | A broken app locks the admin out | The auth server and the agent do not depend on the app, and the maintenance page links to the agent | None known |
@@ -70,6 +70,12 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 ## What this design does not promise
 
-An admin's browser on the app and preview hosts is inside the trusted boundary. The agent writes the code that runs there, and the auth server accepts user administration with the admin's session on those hosts. So that code can grant the admin role to another account while an admin has the website or the preview open, and an account with that role opens the agent and the panel. `approve` mode is a review of what gets published, not a barrier against an agent that acts against the admin. The reasons are in [ADR-0002](decisions/0002-trust-the-app-and-preview-hosts-in-an-administrators-browser.md).
+The agent can act as an admin who uses it. This version accepts that risk. The agent has three ways to do it:
+
+- The admin's session cookie reaches the app's server, the preview's dev server and the agent's interface. The agent writes or runs all three, so it can copy the cookie. A request that carries the cookie passes the admin check, also when it comes from inside the container.
+- The admin's password passes through the app's sign-in pages, which the agent writes. [ADR-0002](decisions/0002-give-the-website-its-own-sign-in-pages-over-the-auth-api.md) explains why the app has its own sign-in pages.
+- The agent's code runs in the admin's browser on the app and preview hosts, where the auth server accepts user administration with the admin's session.
+
+As an admin, the agent can use the panel: change the deploy mode, approve its own release, change the app's variables and restore a backup. It can also manage users. So the panel and `approve` mode protect against an agent that makes mistakes. They do not protect against an agent that acts against the admin, for example because it follows instructions hidden in a web page.
 
 The appliance is not a strong sandbox. An agent that exploits a privilege-escalation vulnerability could reach the stable plane. For that level of isolation, the agent and the app must run in separate containers. That works only on hosts with Docker and is not part of this version.
