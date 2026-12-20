@@ -34,9 +34,9 @@ RUN mkdir /seed-release && cp -a .output drizzle /seed-release/
 FROM base AS appliance
 ARG TARGETARCH
 ARG S6_OVERLAY_VERSION=3.2.3.2
-ARG TRAEFIK_VERSION=3.8.2
-ARG T3CODE_VERSION=0.1.16
-ARG CLAUDE_CODE_VERSION=2.1.346
+ARG TRAEFIK_VERSION=3.8.3
+ARG T3CODE_VERSION=0.1.17
+ARG CLAUDE_CODE_VERSION=2.1.352
 
 RUN set -eux; \
   apt-get update; \
