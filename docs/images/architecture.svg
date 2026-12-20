@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 1280 1160" width="1280" height="1160"
+     role="img"
+     aria-labelledby="diagram-title"
+     aria-describedby="diagram-description">
+  <title id="diagram-title">How Obrador works</title>
+  <desc id="diagram-description">Container view of one Obrador installation: one container with one volume. The admin and the website's visitors reach every part through the proxy, which sends each address to its part and lets only admins reach the agent, the preview and the panel. The agent, which uses Claude as its model, edits and commits the code in the workspace. The preview runs that code on example data. To publish, the agent asks the deployer, which builds, checks and starts each new version of the live website and backs up and restores the website's data. The live website reads and writes that data, stores images in the media service and asks the sign-in service who is signed in. The proxy, the deployer and panel, the sign-in service, the media service and the website's data are protected: the agent cannot change them. The agent changes the workspace and the preview directly. The live website runs the agent's code, but it changes only when a new version is published.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#536174"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="1160" fill="#FFFFFF"/>
+
+  <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+    <text x="10" y="44" font-size="30" font-weight="700" fill="#172033">How Obrador works</text>
+    <text x="10" y="76" font-size="19" fill="#536174">The agent changes the website only by asking the deployer, a part that it cannot change.</text>
+  </g>
+
+  <g transform="translate(0 -120)">
+    <g data-boundary-id="obrador" data-boundary-type="software-system">
+      <rect x="200" y="250" width="860" height="890" rx="16"
+            fill="#EFF4FA" stroke="#6F839B" stroke-width="2.2"/>
+      <text x="224" y="284"
+            font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+            font-size="16" font-weight="700" letter-spacing="1.1" fill="#294866">OBRADOR: ONE CONTAINER, ONE VOLUME</text>
+    </g>
+
+    <g fill="none" stroke="#536174" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M 170 540 H 298" data-relationship-id="admin-uses-proxy"
+            data-source="admin" data-target="proxy" marker-end="url(#arrow)"/>
+      <path d="M 170 880 H 298" data-relationship-id="visitor-uses-proxy"
+            data-source="visitor" data-target="proxy" marker-end="url(#arrow)"/>
+
+      <path d="M 420 370 H 558" data-relationship-id="proxy-routes-preview"
+            data-source="proxy" data-target="preview" marker-end="url(#arrow)"/>
+      <path d="M 420 540 H 558" data-relationship-id="proxy-routes-agent"
+            data-source="proxy" data-target="agent" marker-end="url(#arrow)"/>
+      <path d="M 420 710 H 558" data-relationship-id="proxy-routes-panel"
+            data-source="proxy" data-target="deployer" marker-end="url(#arrow)"/>
+      <path d="M 420 880 H 558" data-relationship-id="proxy-routes-website"
+            data-source="proxy" data-target="website" marker-end="url(#arrow)"/>
+      <path d="M 420 1050 H 558" data-relationship-id="proxy-checks-signin"
+            data-source="proxy" data-target="signin" marker-end="url(#arrow)"/>
+
+      <path d="M 750 370 H 878" data-relationship-id="preview-runs-workspace"
+            data-source="preview" data-target="workspace" marker-end="url(#arrow)"/>
+      <path d="M 750 510 H 960 V 444" data-relationship-id="agent-edits-workspace"
+            data-source="agent" data-target="workspace" marker-end="url(#arrow)"/>
+      <path d="M 750 570 H 1098" data-relationship-id="agent-uses-claude"
+            data-source="agent" data-target="claude" marker-end="url(#arrow)"/>
+      <path d="M 655 600 V 648" data-relationship-id="agent-asks-deployer"
+            data-source="agent" data-target="deployer" marker-end="url(#arrow)"/>
+
+      <path d="M 750 710 H 878" data-relationship-id="deployer-backs-up-data"
+            data-source="deployer" data-target="data" marker-end="url(#arrow)"/>
+      <path d="M 655 770 V 818" data-relationship-id="deployer-starts-website"
+            data-source="deployer" data-target="website" marker-end="url(#arrow)"/>
+
+      <path d="M 750 850 H 960 V 784" data-relationship-id="website-uses-data"
+            data-source="website" data-target="data" marker-end="url(#arrow)"/>
+      <path d="M 750 910 H 960 V 988" data-relationship-id="website-uses-media"
+            data-source="website" data-target="media" marker-end="url(#arrow)"/>
+      <path d="M 655 940 V 988" data-relationship-id="website-asks-signin"
+            data-source="website" data-target="signin" marker-end="url(#arrow)"/>
+    </g>
+
+    <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+       text-anchor="middle">
+      <g data-element-id="admin" data-element-type="person">
+        <rect x="10" y="475" width="160" height="130" rx="12"
+              fill="#FFFFFF" stroke="#748295" stroke-width="2.5"/>
+        <circle cx="90" cy="503" r="10" fill="#536174"/>
+        <path d="M 70 545 Q 68 545 68 542 V 533 C 68 523 78 517 90 517
+                 C 102 517 112 523 112 533 V 542 Q 112 545 110 545 Z" fill="#536174"/>
+        <text x="90" y="574" font-size="18" font-weight="650" fill="#172033">Admin</text>
+        <text x="90" y="596" font-size="16" fill="#536174">you</text>
+      </g>
+
+      <g data-element-id="visitor" data-element-type="person">
+        <rect x="10" y="815" width="160" height="130" rx="12"
+              fill="#FFFFFF" stroke="#748295" stroke-width="2.5"/>
+        <circle cx="90" cy="843" r="10" fill="#536174"/>
+        <path d="M 70 885 Q 68 885 68 882 V 873 C 68 863 78 857 90 857
+                 C 102 857 112 863 112 873 V 882 Q 112 885 110 885 Z" fill="#536174"/>
+        <text x="90" y="914" font-size="18" font-weight="650" fill="#172033">Visitor</text>
+        <text x="90" y="936" font-size="16" fill="#536174">your users</text>
+      </g>
+
+      <g data-element-id="proxy" data-element-type="container" data-parent-id="obrador">
+        <rect x="300" y="310" width="120" height="800" rx="10"
+              fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <text x="360" y="342" font-size="18" font-weight="650" fill="#172033">Proxy</text>
+        <text x="360" y="366" font-size="15" font-weight="700" letter-spacing="0.6" fill="#3D4F66">PROTECTED</text>
+        <text x="360" y="394" font-size="16" fill="#536174">Traefik</text>
+        <text x="360" y="432" font-size="16" fill="#536174">one address</text>
+        <text x="360" y="454" font-size="16" fill="#536174">per part;</text>
+        <text x="360" y="476" font-size="16" fill="#536174">only admins</text>
+        <text x="360" y="498" font-size="16" fill="#536174">reach the</text>
+        <text x="360" y="520" font-size="16" fill="#536174">agent, the</text>
+        <text x="360" y="542" font-size="16" fill="#536174">preview and</text>
+        <text x="360" y="564" font-size="16" fill="#536174">the panel</text>
+      </g>
+
+      <g data-element-id="preview" data-element-type="container" data-parent-id="obrador">
+        <rect x="560" y="310" width="190" height="120" rx="10"
+              fill="#EEF5FF" stroke="#3D6FB4" stroke-width="2.5" stroke-dasharray="9 6"/>
+        <text x="655" y="342" font-size="18" font-weight="650" fill="#172033">Preview</text>
+        <text x="655" y="366" font-size="15" font-weight="700" letter-spacing="0.6" fill="#2E5A99">AGENT WRITES</text>
+        <text x="655" y="392" font-size="16" fill="#536174">the change, before</text>
+        <text x="655" y="414" font-size="16" fill="#536174">visitors see it</text>
+      </g>
+
+      <g data-element-id="agent" data-element-type="container" data-parent-id="obrador">
+        <rect x="560" y="480" width="190" height="120" rx="10"
+              fill="#EEF5FF" stroke="#3D6FB4" stroke-width="2.5" stroke-dasharray="9 6"/>
+        <text x="655" y="512" font-size="18" font-weight="650" fill="#172033">Agent</text>
+        <text x="655" y="536" font-size="15" font-weight="700" letter-spacing="0.6" fill="#2E5A99">AGENT WRITES</text>
+        <text x="655" y="562" font-size="16" fill="#536174">T3 Code with</text>
+        <text x="655" y="584" font-size="16" fill="#536174">Claude Code</text>
+      </g>
+
+      <g data-element-id="deployer" data-element-type="container" data-parent-id="obrador">
+        <rect x="560" y="650" width="190" height="120" rx="10"
+              fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <text x="655" y="682" font-size="18" font-weight="650" fill="#172033">Deployer and panel</text>
+        <text x="655" y="706" font-size="15" font-weight="700" letter-spacing="0.6" fill="#3D4F66">PROTECTED</text>
+        <text x="655" y="732" font-size="16" fill="#536174">builds, checks,</text>
+        <text x="655" y="754" font-size="16" fill="#536174">publishes, goes back</text>
+      </g>
+
+      <g data-element-id="website" data-element-type="container" data-parent-id="obrador">
+        <rect x="560" y="820" width="190" height="120" rx="10"
+              fill="#FFFFFF" stroke="#3D6FB4" stroke-width="2.5"/>
+        <text x="655" y="852" font-size="18" font-weight="650" fill="#172033">Live website</text>
+        <text x="655" y="876" font-size="15" font-weight="700" letter-spacing="0.6" fill="#2E5A99">PUBLISHED</text>
+        <text x="655" y="902" font-size="16" fill="#536174">the published</text>
+        <text x="655" y="924" font-size="16" fill="#536174">version</text>
+      </g>
+
+      <g data-element-id="signin" data-element-type="container" data-parent-id="obrador">
+        <rect x="560" y="990" width="190" height="120" rx="10"
+              fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <text x="655" y="1022" font-size="18" font-weight="650" fill="#172033">Sign-in</text>
+        <text x="655" y="1046" font-size="15" font-weight="700" letter-spacing="0.6" fill="#3D4F66">PROTECTED</text>
+        <text x="655" y="1072" font-size="16" fill="#536174">accounts for website,</text>
+        <text x="655" y="1094" font-size="16" fill="#536174">agent and panel</text>
+      </g>
+
+      <g data-element-id="workspace" data-element-type="container" data-parent-id="obrador">
+        <path d="M 880 322 V 428 A 80 12 0 0 0 1040 428 V 322"
+              fill="#EEF5FF" stroke="#3D6FB4" stroke-width="2.5" stroke-dasharray="9 6"/>
+        <ellipse cx="960" cy="322" rx="80" ry="12"
+                 fill="#EEF5FF" stroke="#3D6FB4" stroke-width="2.5" stroke-dasharray="9 6"/>
+        <text x="960" y="358" font-size="18" font-weight="650" fill="#172033">Workspace</text>
+        <text x="960" y="380" font-size="15" font-weight="700" letter-spacing="0.6" fill="#2E5A99">AGENT WRITES</text>
+        <text x="960" y="404" font-size="16" fill="#536174">code and</text>
+        <text x="960" y="424" font-size="16" fill="#536174">example data</text>
+      </g>
+
+      <g data-element-id="data" data-element-type="container" data-parent-id="obrador">
+        <path d="M 880 662 V 768 A 80 12 0 0 0 1040 768 V 662"
+              fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <ellipse cx="960" cy="662" rx="80" ry="12"
+                 fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <text x="960" y="698" font-size="18" font-weight="650" fill="#172033">Website data</text>
+        <text x="960" y="720" font-size="15" font-weight="700" letter-spacing="0.6" fill="#3D4F66">PROTECTED</text>
+        <text x="960" y="744" font-size="16" fill="#536174">live database</text>
+        <text x="960" y="764" font-size="16" fill="#536174">and backups</text>
+      </g>
+
+      <g data-element-id="media" data-element-type="container" data-parent-id="obrador">
+        <rect x="880" y="990" width="160" height="120" rx="10"
+              fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+        <text x="960" y="1022" font-size="18" font-weight="650" fill="#172033">Media</text>
+        <text x="960" y="1046" font-size="15" font-weight="700" letter-spacing="0.6" fill="#3D4F66">PROTECTED</text>
+        <text x="960" y="1072" font-size="16" fill="#536174">uploaded images</text>
+        <text x="960" y="1094" font-size="16" fill="#536174">and their copies</text>
+      </g>
+
+      <g data-element-id="claude" data-element-type="software-system">
+        <rect x="1100" y="480" width="170" height="120" rx="12"
+              fill="#FFFFFF" stroke="#748295" stroke-width="2.5"/>
+        <text x="1185" y="512" font-size="18" font-weight="650" fill="#172033">Claude</text>
+        <text x="1185" y="536" font-size="15" font-weight="700" letter-spacing="0.6" fill="#536174">OUTSIDE</text>
+        <text x="1185" y="562" font-size="16" fill="#536174">the model behind</text>
+        <text x="1185" y="584" font-size="16" fill="#536174">the agent</text>
+      </g>
+    </g>
+
+    <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+       font-size="16" font-weight="500" fill="#536174"
+       paint-order="stroke" stroke="#EFF4FA" stroke-width="5" stroke-linejoin="round">
+      <text x="250" y="492" text-anchor="middle">chats,</text>
+      <text x="250" y="510" text-anchor="middle">previews,</text>
+      <text x="250" y="528" text-anchor="middle">publishes</text>
+      <text x="250" y="850" text-anchor="middle">visits the</text>
+      <text x="250" y="868" text-anchor="middle">website</text>
+
+      <text x="489" y="358" text-anchor="middle">preview address</text>
+      <text x="489" y="528" text-anchor="middle">agent address</text>
+      <text x="489" y="678" text-anchor="middle">agent address,</text>
+      <text x="489" y="698" text-anchor="middle">/_obrador</text>
+      <text x="489" y="868" text-anchor="middle">website address</text>
+      <text x="489" y="1018" text-anchor="middle">checks admin</text>
+      <text x="489" y="1038" text-anchor="middle">access</text>
+
+      <text x="814" y="340" text-anchor="middle">runs it with</text>
+      <text x="814" y="358" text-anchor="middle">example data</text>
+      <text x="855" y="498" text-anchor="middle">edits and commits code</text>
+      <text x="1010" y="558" text-anchor="middle">asks the model</text>
+      <text x="665" y="630" text-anchor="start">asks to publish</text>
+      <text x="814" y="680" text-anchor="middle">backs up,</text>
+      <text x="814" y="698" text-anchor="middle">restores</text>
+      <text x="665" y="800" text-anchor="start">starts each new version</text>
+      <text x="855" y="838" text-anchor="middle">reads and writes</text>
+      <text x="855" y="932" text-anchor="middle">stores images</text>
+      <text x="665" y="970" text-anchor="start">asks who is signed in</text>
+    </g>
+  </g>
+
+  <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+     font-size="16" fill="#536174">
+    <rect x="200" y="1048" width="40" height="24" rx="5"
+          fill="#F7F9FC" stroke="#3D4F66" stroke-width="2.5"/>
+    <text x="252" y="1066">Protected: the agent cannot change it</text>
+    <rect x="600" y="1048" width="40" height="24" rx="5"
+          fill="#EEF5FF" stroke="#3D6FB4" stroke-width="2.5" stroke-dasharray="9 6"/>
+    <text x="652" y="1066">Agent writes: the agent changes it directly</text>
+    <rect x="200" y="1084" width="40" height="24" rx="5"
+          fill="#FFFFFF" stroke="#3D6FB4" stroke-width="2.5"/>
+    <text x="252" y="1102">Published: runs the agent's code, and changes only when a new version is published</text>
+    <text x="200" y="1140">Arrows point from the part that acts to the part that it uses.</text>
+  </g>
+</svg>

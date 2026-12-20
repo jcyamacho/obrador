@@ -8,15 +8,17 @@ Your own website, changed by an AI agent when you ask for it. You run one contai
 
 1. **Ask the agent.** Describe the change in your own words in the agent's chat: "add an opening hours section", "make the menu a page".
 2. **Look at it.** While the agent works, the preview shows the change with example data. Your visitors do not see it yet.
-3. **Publish.** Tell the agent to publish, or approve the change in the panel. The new version replaces the old one only after it has started and answers correctly.
+3. **Publish.** Tell the agent to publish. If publishing needs your approval, the change then waits in the panel until you approve it. The new version replaces the old one only after it has started and answers correctly.
 
-If a published version has problems, one click in the panel puts the previous version back. Your data is backed up every day and before every change to its structure.
+If a published version has problems, one click in the panel puts the previous version back. Going back changes the code, not the data.
 
-The agent cannot change the parts that let you recover from its mistakes: the sign-in, the panel, the publishing system and your production data. A broken website never locks you out.
+Every day, Obrador backs up the website's data and the sign-in accounts. It also backs up the website's data before every change to its structure. The backups stay in the same volume as the data and do not include the uploaded images, so also keep your own copy of the volume (see [Run it](#run-it)).
+
+The agent cannot change the parts that let you recover from its mistakes: the sign-in, the panel and the publishing system. It cannot open your production data either: the code it writes reaches that data only after it is published. A broken website never locks you out.
 
 ## Run it
 
-You need Docker and a model credential for the agent: a [Claude API key](https://platform.claude.com), or a Claude subscription token from `claude setup-token`.
+You need Docker. The agent also needs a model credential: a [Claude API key](https://platform.claude.com), or a Claude subscription token from `claude setup-token`. You can set it when you start the container, as below, or leave it out and sign in to Claude from the agent's interface later. The agent's work is billed to that key or counts against that subscription.
 
 ```sh
 docker run -d --name obrador -p 80:8080 -v obrador-data:/data --shm-size=1g \
@@ -29,12 +31,7 @@ docker run -d --name obrador -p 80:8080 -v obrador-data:/data --shm-size=1g \
   ghcr.io/jcyamacho/obrador:latest
 ```
 
-Then open `http://agent.localhost/`. Browsers send every `*.localhost` address to your own machine, so this works without DNS changes.
-
-Everything is stored in the `obrador-data` volume: your website's code, its versions, the databases, the uploaded images and the backups. If you keep that volume, you keep the installation.
-
-<details>
-<summary>The same with Docker Compose</summary>
+Or, with Docker Compose, save this as `compose.yaml` and run `docker compose up -d`:
 
 ```yaml
 services:
@@ -55,13 +52,13 @@ volumes:
   obrador-data:
 ```
 
-</details>
+Then open `http://agent.localhost/`. Browsers send every `*.localhost` address to your own machine, so this works without DNS changes.
 
-To run it on Railway, see [railway/README.md](railway/README.md).
+Everything is stored in the `obrador-data` volume: your website's code, its versions, the databases, the uploaded images and the backups. If you keep that volume, you keep the installation. If you lose it, you also lose the backups inside it, so copy the volume elsewhere regularly or use your platform's volume backups.
 
 ### On your own domain
 
-Point the `app`, `agent` and `preview` subdomains (or a wildcard, `*.example.com`) at the server, and set:
+Point the addresses of your website, the agent and the preview at the server, for example `example.com`, `agent.example.com` and `preview.example.com` (a wildcard record, `*.example.com`, covers the last two), and set:
 
 ```sh
 APP_HOST=example.com          # or app.example.com
@@ -74,23 +71,23 @@ If a platform or proxy in front of Obrador handles HTTPS, you need nothing else.
 
 ## First setup
 
-Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, link your browser to the agent, and check the model credential.
+Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, link your browser to the agent, and check the model credential. Linking is a one-time pairing that the agent's interface asks for in each browser or device.
 
 ![The panel with its getting-started guide](docs/images/panel.png)
 
 You manage the website in the panel:
 
-- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory in use by each part, every earlier version, and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
+- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory in use by each part, the earlier versions kept for going back (5 by default), and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
 - **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
 - **Logs**: the build log of each publish and the output of each version.
-- **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values.
-- **Backups**: restore the data from before a change or from any of the last seven days.
+- **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values. A new live value takes effect at the next publish, or when you restart the live version from this page.
+- **Backups**: restore the website's data from before a change or from any of the last seven days. A restore loses what was written after the backup. The sign-in accounts can only be restored by hand, as [Operations](docs/operations.md#restoring-the-auth-database) explains, and a deleted image cannot be restored.
 
 The Overview page has the buttons that open the website, the agent and the preview.
 
 ## Your website's users
 
-The starting website already has sign-up, sign-in, password recovery and an account page for each user. As admin, you see everyone who signed up, can make other people admins, and can close sign-up.
+The starting website already has sign-up, sign-in, password recovery and an account page for each user. Password recovery and email verification need an email server, set with `SMTP_URL` and `MAIL_FROM`. Without one, your users cannot recover a forgotten password. As admin, you see everyone who signed up, can make other people admins, and can close sign-up.
 
 ![The admin page of the starting website](docs/images/admin.png)
 
@@ -142,6 +139,8 @@ Updating the image updates Obrador itself. Your website, its versions and its da
 
 One container with one volume. Inside it, separate Unix users keep the agent away from the parts it must not change.
 
+![How Obrador works: the agent edits the workspace and asks the protected deployer to publish the live website](docs/images/architecture.svg)
+
 | Part | Built with |
 | --- | --- |
 | Proxy | Traefik |
@@ -165,7 +164,6 @@ services/auth/      sign-in server
 services/deployer/  deployer, `obrador` CLI and panel
 services/media/     image upload and serving
 template/           starting website, copied into a new installation
-railway/            Railway notes and config
 docs/               architecture, security, operations, deployer contract
 ```
 
