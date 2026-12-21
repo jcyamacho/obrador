@@ -139,7 +139,7 @@ Updating the image updates Obrador itself. Your website, its versions and its da
 
 One container with one volume. Inside it, separate Unix users keep the agent away from the parts it must not change.
 
-![How Obrador works: the agent edits the workspace and asks the protected deployer to publish the live website](docs/images/architecture.svg)
+![How Obrador works: the agent edits the workspace and asks the protected deployer to publish the live website. Each database lives in the /data volume](docs/images/architecture.svg)
 
 | Part | Built with |
 | --- | --- |
