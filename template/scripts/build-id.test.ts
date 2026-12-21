@@ -3,8 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Runs two real builds, so it is not part of `bun run check`. Run it with `bun run test:build`
-// after a change to how the build id is produced or to the Vite configuration.
+// Runs two real builds, each into its own temporary directory.
 setDefaultTimeout(120_000);
 
 const idPattern = /build-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;

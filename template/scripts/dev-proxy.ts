@@ -1,4 +1,4 @@
-import type { ProxyOptions } from "vite";
+import type { Plugin, ProxyOptions } from "vite";
 
 // The dev server's proxy to the appliance's stable services. Behind the appliance's own proxy
 // the browser never needs it: /_auth and /_media are routed to the services before a request
@@ -10,6 +10,9 @@ import type { ProxyOptions } from "vite";
 // through here can read or write the live site's images.
 
 const services = { "/_auth": "http://127.0.0.1:4100", "/_media": "http://127.0.0.1:4400" };
+
+/** Where each service prefix is forwarded to. */
+export type ServiceTargets = Record<keyof typeof services, string>;
 
 /**
  * The `Origin` to send on. The services accept a write only from their own origin, which for
@@ -28,12 +31,15 @@ export function forwardedOrigin(
 }
 
 /** The `server.proxy` entries for the stable services, or none without a preview host. */
-export function stableServiceProxy(previewHost: string | undefined): Record<string, ProxyOptions> {
+export function stableServiceProxy(
+  previewHost: string | undefined,
+  targets: ServiceTargets = services,
+): Record<string, ProxyOptions> {
   if (!previewHost) {
     return {};
   }
 
-  const entries = Object.entries(services).map(([prefix, target]): [string, ProxyOptions] => [
+  const entries = Object.entries(targets).map(([prefix, target]): [string, ProxyOptions] => [
     prefix,
     {
       target,
@@ -55,4 +61,28 @@ export function stableServiceProxy(previewHost: string | undefined): Record<stri
   ]);
 
   return Object.fromEntries(entries);
+}
+
+/**
+ * The Vite plugin that installs the proxy. Nitro's dev middleware runs before Vite's own
+ * middlewares, the proxy among them, and answers every path it does not recognize with the app.
+ * It leaves alone a path on which another middleware is mounted, so a pass-through middleware
+ * on each prefix lets those requests reach the proxy.
+ */
+export function stableServices(
+  previewHost: string | undefined,
+  targets: ServiceTargets = services,
+): Plugin {
+  const proxy = stableServiceProxy(previewHost, targets);
+
+  return {
+    name: "obrador:stable-services",
+    apply: "serve",
+    config: () => ({ server: { proxy } }),
+    configureServer(server) {
+      for (const prefix of Object.keys(proxy)) {
+        server.middlewares.use(prefix, (_request, _response, next) => next());
+      }
+    },
+  };
 }

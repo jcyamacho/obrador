@@ -10,7 +10,6 @@
     "check": "bun run typecheck && bun run lint && bun fmt --check --no-script && bun test",
     "typecheck": "bun scripts/generate-routes.ts && bun check --no-script",
     "lint": "bun lint --no-script",
-    "test:build": "bun test ./scripts/build-id.build-test.ts",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
     "db:seed": "bun src/db/seed.ts"
