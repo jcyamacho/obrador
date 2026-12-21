@@ -2,15 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
-import { BrandMark } from "@/components/brand-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { hasRole, type Session } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const navLinkClass =
-  "flex h-full items-center border-b-2 border-transparent px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground";
-const activeNavLinkClass = "border-foreground font-semibold text-foreground";
+const navLinkClass = buttonVariants({ variant: "ghost", size: "sm" });
+const activeNavLinkClass = "bg-muted text-foreground";
 
 /**
  * The header of every page with the site's frame: the brand, the admin pages for admins, and the
@@ -20,15 +18,14 @@ export function SiteHeader({ session }: { session: Session | null }) {
   const isAdmin = session !== null && hasRole(session.user, "admin");
 
   return (
-    <header className="sticky top-0 z-10 border-b bg-card">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4 sm:px-6">
-        <Link to="/" className="flex items-center gap-2.5 font-bold tracking-tight">
-          <BrandMark className="size-5.5" />
+    <header className="border-b">
+      <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 sm:px-6">
+        <Link to="/" className="font-semibold">
           Obrador
         </Link>
         {isAdmin && <AdminNav />}
         {session ? (
-          <div className="ml-auto flex h-full items-center gap-1">
+          <div className="ml-auto flex items-center gap-1">
             <AccountLink name={session.user.name} avatarImageId={session.avatarImageId} />
             <SignOutButton />
           </div>
@@ -49,7 +46,7 @@ export function SiteHeader({ session }: { session: Session | null }) {
 
 function AdminNav() {
   return (
-    <nav aria-label="Admin pages" className="flex h-full items-center">
+    <nav aria-label="Admin pages" className="flex items-center">
       <Link
         to="/admin"
         activeOptions={{ exact: true }}
@@ -73,10 +70,10 @@ function AccountLink({ name, avatarImageId }: AccountLinkProps) {
     <Link
       to="/account"
       aria-label={`Your account: ${name}`}
-      className={cn(navLinkClass, "gap-2")}
+      className={cn(navLinkClass, "gap-2 pl-1")}
       activeProps={{ className: activeNavLinkClass }}
     >
-      <Avatar name={name} imageId={avatarImageId} size={28} />
+      <Avatar name={name} imageId={avatarImageId} size={20} />
       <span className="hidden max-w-40 truncate sm:inline">{name}</span>
     </Link>
   );

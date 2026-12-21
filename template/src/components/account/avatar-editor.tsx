@@ -63,7 +63,10 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
         await deleteImage(next);
       }
 
-      setStatus({ kind: "problem", message: "The photo was not saved. Try again." });
+      setStatus({
+        kind: "problem",
+        message: "The photo was not saved. Try again.",
+      });
     }
   }
 
@@ -145,7 +148,7 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
             {status.label}
           </span>
         )}
-        {status.kind === "saved" && <span className="text-ok">{status.label}</span>}
+        {status.kind === "saved" && <span className="text-emerald-700">{status.label}</span>}
       </p>
     </div>
   );
