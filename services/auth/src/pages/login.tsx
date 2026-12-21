@@ -7,6 +7,8 @@ import { ProviderButtons } from "./providers.tsx";
 export type LoginPageProps = {
   redirect: string;
   signupEnabled: boolean;
+  /** False when the auth server cannot send reset emails, so the page offers no recovery. */
+  recoveryEnabled: boolean;
   providers: readonly Provider[];
 };
 
@@ -34,9 +36,11 @@ export function LoginPage(props: LoginPageProps) {
       </form>
       <ProviderButtons providers={props.providers} />
       <nav class="links">
-        <PageLink page="forgot-password" redirect={redirect}>
-          Forgot your password?
-        </PageLink>
+        {props.recoveryEnabled && (
+          <PageLink page="forgot-password" redirect={redirect}>
+            Forgot your password?
+          </PageLink>
+        )}
         {props.signupEnabled && (
           <PageLink page="signup" redirect={redirect}>
             Create an account

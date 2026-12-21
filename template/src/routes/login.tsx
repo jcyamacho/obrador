@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { destinationAfterSignIn } from "@/lib/auth";
+import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
@@ -18,10 +19,12 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/login")({
   validateSearch: searchSchema,
+  loader: () => getAuthSettings(),
   component: LoginPage,
 });
 
 function LoginPage() {
+  const { signupEnabled, recoveryEnabled } = Route.useLoaderData();
   const search = Route.useSearch();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -82,16 +85,20 @@ function LoginPage() {
           {pending ? "Signing in…" : "Sign in"}
         </Button>
         <div className="flex justify-between text-sm text-muted-foreground">
-          <Link
-            to="/signup"
-            search={{ redirect: search.redirect }}
-            className="underline-offset-4 hover:underline"
-          >
-            Create an account
-          </Link>
-          <Link to="/forgot-password" className="underline-offset-4 hover:underline">
-            Forgot password?
-          </Link>
+          {signupEnabled && (
+            <Link
+              to="/signup"
+              search={{ redirect: search.redirect }}
+              className="underline-offset-4 hover:underline"
+            >
+              Create an account
+            </Link>
+          )}
+          {recoveryEnabled && (
+            <Link to="/forgot-password" className="ml-auto underline-offset-4 hover:underline">
+              Forgot password?
+            </Link>
+          )}
         </div>
       </form>
     </AuthCard>

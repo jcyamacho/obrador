@@ -1,33 +1,40 @@
+/* The neutral palette of shadcn's base-nova theme, which the template app starts from. The panel
+   runs no script, so it follows the system's light or dark setting. Status colors are the only
+   hues: green for what is live or done, amber for what waits on the admin or needs care, red for
+   what failed or cannot be undone. */
 :root {
-  color-scheme: light;
-  --table: #e8ebee;
-  --paper: #ffffff;
-  --ink: #15171a;
-  --ink-2: #4a5058;
-  --rule: #d3d8dd;
-  --rule-soft: #e6e9ec;
-  --cyan: #0a6a98;
-  --cyan-tint: #e2f1f8;
-  --magenta: #a8165b;
-  --magenta-tint: #fbe7f0;
-  --ok: #1b7340;
-  --ok-tint: #e3f2e8;
-  --void: #b02a1f;
-  --void-tint: #fbe9e7;
-  --caution: #f1c232;
-  --caution-tint: #fff5d4;
-  --surface: var(--paper);
-  --radius: 6px;
-  --shadow: 0 1px 2px rgb(21 23 26 / 6%), 0 4px 14px rgb(21 23 26 / 6%);
+  color-scheme: light dark;
+  --bg: light-dark(oklch(0.985 0 0), oklch(0.145 0 0));
+  --surface: light-dark(oklch(1 0 0), oklch(0.205 0 0));
+  --subtle: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
+  --text: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+  --muted: light-dark(oklch(0.48 0 0), oklch(0.708 0 0));
+  --border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 12%));
+  --border-strong: light-dark(oklch(0.82 0 0), oklch(1 0 0 / 24%));
+  --primary: light-dark(oklch(0.205 0 0), oklch(0.922 0 0));
+  --primary-hover: light-dark(oklch(0.3 0 0), oklch(0.82 0 0));
+  --on-primary: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
+  --ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+  --ok: light-dark(oklch(0.52 0.13 150), oklch(0.72 0.15 150));
+  --warn: light-dark(oklch(0.55 0.13 70), oklch(0.8 0.14 80));
+  --danger: light-dark(oklch(0.577 0.215 27), oklch(0.704 0.191 22));
+  --danger-hover: light-dark(oklch(0.5 0.2 27), oklch(0.62 0.19 22));
+  /* Tints are opaque, so a confirmation or a toast that uses one hides what is under it. */
+  --ok-tint: color-mix(in oklab, var(--ok) 12%, var(--surface));
+  --warn-tint: color-mix(in oklab, var(--warn) 14%, var(--surface));
+  --danger-tint: color-mix(in oklab, var(--danger) 12%, var(--surface));
+  --radius: 8px;
+  --shadow: 0 1px 2px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 30%));
+  --shadow-float: 0 8px 24px light-dark(oklch(0 0 0 / 12%), oklch(0 0 0 / 50%));
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  color: var(--ink);
+  color: var(--text);
   font:
-    15px/1.5 system-ui,
+    14px/1.5 system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,

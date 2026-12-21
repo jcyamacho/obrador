@@ -63,6 +63,14 @@ export function ChangePasswordPage(props: ChangePasswordPageProps) {
         <p id="password-hint" class="hint">
           At least 8 characters, and different from the current one.
         </p>
+        <label for="confirmPassword">New password, again</label>
+        <input
+          id="confirmPassword"
+          name="confirmPassword"
+          type="password"
+          autocomplete="new-password"
+          required
+        />
         <button class="primary" type="submit">
           Change password
         </button>

@@ -30,14 +30,12 @@ export function SiteHeader({ session }: { session: Session | null }) {
             <SignOutButton />
           </div>
         ) : (
-          <div className="ml-auto flex items-center gap-2">
-            <Link to="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              Sign in
-            </Link>
-            <Link to="/signup" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Create an account
-            </Link>
-          </div>
+          <Link
+            to="/login"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-auto")}
+          >
+            Sign in
+          </Link>
         )}
       </div>
     </header>

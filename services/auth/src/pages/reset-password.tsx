@@ -55,6 +55,14 @@ export function ResetPasswordPage(props: ResetPasswordPageProps) {
         <p id="password-hint" class="hint">
           At least 8 characters.
         </p>
+        <label for="confirmPassword">New password, again</label>
+        <input
+          id="confirmPassword"
+          name="confirmPassword"
+          type="password"
+          autocomplete="new-password"
+          required
+        />
         <button class="primary" type="submit">
           Save password
         </button>

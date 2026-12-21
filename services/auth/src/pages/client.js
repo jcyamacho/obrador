@@ -116,6 +116,13 @@ form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData(form));
 
+  // The pages that set a new password ask for it twice: a typo would lock the person out, and
+  // an installation without email has no way to recover from it.
+  if ("confirmPassword" in fields && fields.confirmPassword !== fields.newPassword) {
+    showStatus("error", "The two passwords do not match.");
+    return;
+  }
+
   setBusy(true);
   const outcome = await actions[page](fields).catch(() => ({ error: NETWORK_ERROR }));
 

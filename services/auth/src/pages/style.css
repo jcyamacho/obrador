@@ -1,23 +1,24 @@
 /* The same neutral palette, radius and type as the seed app's shadcn theme, so moving between
-   the app's pages and these ones does not look like leaving the site. Light only, like the app. */
+   the app's pages and these ones does not look like leaving the site. The pages follow the
+   system's light or dark setting, as the panel does. */
 :root {
-  color-scheme: light;
-  --bg: oklch(1 0 0);
-  --card: oklch(1 0 0);
-  --field: oklch(1 0 0);
-  --text: oklch(0.145 0 0);
-  --muted: oklch(0.556 0 0);
-  --border: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --accent: oklch(0.205 0 0);
-  --on-accent: oklch(0.985 0 0);
+  color-scheme: light dark;
+  --bg: light-dark(oklch(1 0 0), oklch(0.145 0 0));
+  --card: light-dark(oklch(1 0 0), oklch(0.205 0 0));
+  --field: light-dark(oklch(1 0 0), oklch(1 0 0 / 4%));
+  --text: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
+  --muted: light-dark(oklch(0.556 0 0), oklch(0.708 0 0));
+  --border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
+  --ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+  --accent: light-dark(oklch(0.205 0 0), oklch(0.922 0 0));
+  --on-accent: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
   --radius: 0.625rem;
-  --error: #b42318;
-  --error-bg: #fdecea;
-  --success: #18794e;
-  --success-bg: #e6f6ee;
-  --warn: #9a5b00;
-  --warn-bg: #fff4dc;
+  --error: light-dark(oklch(0.52 0.19 27), oklch(0.704 0.191 22));
+  --error-bg: color-mix(in oklab, var(--error) 12%, var(--card));
+  --success: light-dark(oklch(0.52 0.13 155), oklch(0.72 0.15 155));
+  --success-bg: color-mix(in oklab, var(--success) 12%, var(--card));
+  --warn: light-dark(oklch(0.52 0.12 65), oklch(0.8 0.14 80));
+  --warn-bg: color-mix(in oklab, var(--warn) 14%, var(--card));
 }
 
 * {
@@ -102,7 +103,7 @@ a:hover {
 }
 
 :is(input, button, a):focus-visible {
-  outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
+  outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
   outline-offset: 1px;
 }
 

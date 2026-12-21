@@ -41,6 +41,7 @@ export function createPageRoutes(deps: PageRoutesDeps): Hono<PageRoutesEnv> {
       <LoginPage
         redirect={redirectOf(c)}
         signupEnabled={signupEnabled}
+        recoveryEnabled={deps.recoveryEnabled}
         providers={deps.providers}
       />,
     );

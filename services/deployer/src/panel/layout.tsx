@@ -132,21 +132,10 @@ function ShieldIcon(): JSX.Element {
   );
 }
 
-// A printer's registration target: the panel is where proofs are checked before they print.
-function BrandMark(): JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-      <path d="M12 1.5v21M1.5 12h21" stroke="currentColor" stroke-width="1.6" />
-      <circle cx="12" cy="12" r="2.6" fill="currentColor" />
-    </svg>
-  );
-}
-
 const MODE_ACTION = "/_obrador/deploy-mode";
 
 // One chip in the bar of every page. The two modes differ in color and shape before any text: a
-// yellow caution chip with a triangle for `auto`, a green outlined chip with a shield for
+// solid amber chip with a triangle for `auto`, a green outlined chip with a shield for
 // `approve`. The chip opens a menu with the control to change the mode. It is a <details>
 // element, so it needs no script, and the menu hangs below the chip without moving the page.
 // Switching to `auto` removes a review step: its button exists only inside the opened menu.
@@ -258,10 +247,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
       </head>
       <body>
         <header class="bar">
-          <span class="brand">
-            <BrandMark />
-            Obrador
-          </span>
+          <span class="brand">Obrador</span>
           <nav class="tabs-main" aria-label="Panel">
             {links}
           </nav>

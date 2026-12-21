@@ -3,9 +3,9 @@ body {
 }
 .memory {
   padding: 14px 20px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 .memory-head {
   display: flex;
@@ -17,10 +17,10 @@ body {
   font-size: 14px;
 }
 .memory-head strong {
-  font-weight: 650;
+  font-weight: 600;
 }
 .memory-head span {
-  color: var(--ink-2);
+  color: var(--muted);
 }
 .memory-bar {
   display: flex;
@@ -28,7 +28,7 @@ body {
   height: 10px;
   border-radius: 5px;
   overflow: hidden;
-  background: var(--rule-soft);
+  background: var(--subtle);
 }
 .memory-bar span {
   flex: var(--share) 1 0;
@@ -41,7 +41,7 @@ body {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--ink-2);
+  color: var(--muted);
   font-size: 13px;
 }
 .memory-key li::before {
@@ -56,14 +56,15 @@ body {
 .of-website {
   --part: var(--ok);
 }
+/* A chart color, not a status: the agent's share needs a hue apart from the others. */
 .of-agent {
-  --part: var(--cyan);
+  --part: light-dark(oklch(0.55 0.15 255), oklch(0.7 0.14 255));
 }
 .of-preview {
-  --part: var(--magenta);
+  --part: var(--warn);
 }
 .of-services {
-  --part: var(--ink-2);
+  --part: var(--muted);
 }
 .memory-head,
 .memory-key {
@@ -71,7 +72,7 @@ body {
 }
 .memory-none {
   margin: 0;
-  color: var(--ink-2);
+  color: var(--muted);
   font-size: 14px;
 }
 /* The page gives this document a fixed height, so no line may wrap by itself: below this width

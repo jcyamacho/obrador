@@ -87,7 +87,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
   const website = place("App");
   const openWebsite =
     website === undefined ? null : (
-      <div class="sheet-open">
+      <div class="hero-open">
         <OpenLink href={website.href} primary={true}>
           Open the website
         </OpenLink>
@@ -95,27 +95,26 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
       </div>
     );
 
-  // The live version is the signed sheet: framed by crop marks and stamped OK.
   const hero =
     active === null ? (
-      <section class="sheet none">
-        <span class="stamp-big void">Off</span>
-        <div class="sheet-main">
-          <p class="sheet-title">Your website is not serving</p>
-          <p class="sheet-sub">
+      <section class="hero hero-off">
+        <StateBadge visual="failed" label="Off" />
+        <div class="hero-main">
+          <p class="hero-title">Your website is not serving</p>
+          <p class="hero-sub">
             Visitors see the maintenance page. Go back to a version that worked from the list below.
           </p>
         </div>
         {openWebsite}
       </section>
     ) : (
-      <section class="sheet">
-        <span class="stamp-big">Live</span>
-        <div class="sheet-main">
-          <p class="sheet-title">
+      <section class="hero">
+        <StateBadge visual="active" />
+        <div class="hero-main">
+          <p class="hero-title">
             <VersionName id={active.id} />
           </p>
-          <p class="sheet-sub">
+          <p class="hero-sub">
             On your website since <Time iso={active.createdAt} />
           </p>
         </div>
@@ -126,7 +125,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
   return (
     <>
       <h1>On your website</h1>
-      <div class="sheet-frame">{hero}</div>
+      {hero}
       {status.running === null ? null : (
         <p class="notice" role="status">
           A {status.running.operation} started by {status.running.by} is running.{" "}
