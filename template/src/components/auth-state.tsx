@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { AuthHomeLink } from "@/components/auth-card";
 
 interface AuthStateProps {
   icon: LucideIcon;
@@ -15,7 +16,8 @@ interface AuthStateProps {
  */
 export function AuthState({ icon: Icon, title, children, actions }: AuthStateProps) {
   return (
-    <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center px-6 py-16">
+    <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-16">
+      <AuthHomeLink />
       <section className="flex flex-col items-center gap-4 rounded-xl border border-dashed bg-muted/40 p-8 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <Icon className="size-5" />

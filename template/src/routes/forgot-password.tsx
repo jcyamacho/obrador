@@ -64,13 +64,16 @@ function RecoveryForm() {
   if (requested) {
     return (
       <AuthCard title="Check your email" description="The request was received.">
-        <Alert>
-          <MailCheck />
-          <AlertDescription>
-            If the address has an account, a link to choose a new password is on its way. The link
-            works for a limited time.
-          </AlertDescription>
-        </Alert>
+        <div className="flex flex-col gap-4">
+          <Alert>
+            <MailCheck />
+            <AlertDescription>
+              If the address has an account, a link to choose a new password is on its way. The link
+              works for a limited time.
+            </AlertDescription>
+          </Alert>
+          <BackToSignIn />
+        </div>
       </AuthCard>
     );
   }
@@ -91,13 +94,16 @@ function RecoveryForm() {
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send reset link"}
         </Button>
-        <Link
-          to="/login"
-          className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-        >
-          Back to sign in
-        </Link>
+        <BackToSignIn />
       </form>
     </AuthCard>
+  );
+}
+
+function BackToSignIn() {
+  return (
+    <Link to="/login" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+      Back to sign in
+    </Link>
   );
 }

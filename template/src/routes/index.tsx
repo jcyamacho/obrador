@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { BrandMark } from "@/components/brand-mark";
+import { SiteHeader } from "@/components/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { hasRole } from "@/lib/session";
@@ -24,34 +24,10 @@ const STEPS = [
 
 function Home() {
   const { session, panelUrl } = Route.useLoaderData();
-  const user = session?.user;
 
   return (
     <div className="min-h-svh">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4 sm:px-6">
-          <span className="flex items-center gap-2.5 font-bold tracking-tight">
-            <BrandMark className="size-5.5" />
-            Obrador
-          </span>
-          <nav className="ml-auto flex items-center gap-2 text-sm">
-            {user ? (
-              <Link to="/account" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                {user.name}
-              </Link>
-            ) : (
-              <>
-                <Link to="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                  Sign in
-                </Link>
-                <Link to="/signup" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Create an account
-                </Link>
-              </>
-            )}
-          </nav>
-        </div>
-      </header>
+      <SiteHeader session={session} />
 
       <main className="mx-auto flex max-w-5xl flex-col gap-14 px-4 py-14 sm:px-6 sm:py-20">
         <section className="crop-marks p-3.5">
@@ -75,7 +51,7 @@ function Home() {
                   </a>
                 </div>
               ) : (
-                !user && (
+                !session && (
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <Link to="/login" className={buttonVariants({ size: "lg" })}>
                       Sign in to start

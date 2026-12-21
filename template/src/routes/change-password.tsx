@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { KeyRound, TriangleAlert } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { z } from "zod";
@@ -100,6 +100,14 @@ function ChangePasswordPage() {
         <Button type="submit" disabled={pending}>
           {pending ? "Changing…" : "Change password"}
         </Button>
+        {!session.user.mustChangePassword && (
+          <Link
+            to="/account"
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            Back to your account
+          </Link>
+        )}
       </form>
     </AuthCard>
   );

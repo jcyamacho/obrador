@@ -1,7 +1,7 @@
-import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
@@ -21,9 +21,14 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         <AlertTitle>Something went wrong</AlertTitle>
         <AlertDescription>{detail}</AlertDescription>
       </Alert>
-      <Button variant="outline" onClick={retry}>
-        Try again
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={retry}>
+          Try again
+        </Button>
+        <Link to="/" className={buttonVariants({ variant: "ghost" })}>
+          Back to the home page
+        </Link>
+      </div>
     </main>
   );
 }

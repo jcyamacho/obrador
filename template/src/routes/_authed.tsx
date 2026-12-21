@@ -15,7 +15,7 @@ function AuthedLayout() {
   const { session } = Route.useRouteContext();
 
   return (
-    <AppShell user={session.user} avatarImageId={session.avatarImageId}>
+    <AppShell session={session}>
       <Outlet />
     </AppShell>
   );

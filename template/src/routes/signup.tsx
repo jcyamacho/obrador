@@ -3,6 +3,7 @@ import { Lock, MailCheck, TriangleAlert } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { z } from "zod";
 import { AuthCard } from "@/components/auth-card";
+import { AuthState } from "@/components/auth-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,20 +33,17 @@ function SignupPage() {
 
 function SignupClosed() {
   return (
-    <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center px-6 py-16">
-      <section className="flex flex-col items-center gap-4 rounded-xl border border-dashed bg-muted/40 p-8 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Lock className="size-5" />
-        </div>
-        <h1 className="text-lg font-semibold">Sign-up is closed</h1>
-        <p className="text-sm text-muted-foreground">
-          New accounts are not being accepted right now. If you already have one, sign in.
-        </p>
+    <AuthState
+      icon={Lock}
+      title="Sign-up is closed"
+      actions={
         <Link to="/login" className={buttonVariants({ variant: "outline" })}>
           Sign in
         </Link>
-      </section>
-    </main>
+      }
+    >
+      New accounts are not being accepted right now. If you already have one, sign in.
+    </AuthState>
   );
 }
 
