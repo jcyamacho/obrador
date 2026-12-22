@@ -56,7 +56,7 @@ function sameHost(value: string, agentHost: string): boolean {
   return hostWithoutPort(value).toLowerCase() === hostWithoutPort(agentHost).toLowerCase();
 }
 
-// The pages carry their styles inline and run no script. Traefik owns the transport, so this
+// The pages carry their styles and their icon inline and run no script. Traefik owns the transport, so this
 // server sends no transport policy of its own. A page may show a frame of its own origin, and
 // `framedBy` says who may show the answer in a frame.
 function protectiveHeaders(framedBy: "nobody" | "own origin") {
@@ -64,6 +64,7 @@ function protectiveHeaders(framedBy: "nobody" | "own origin") {
     contentSecurityPolicy: {
       defaultSrc: ["'none'"],
       styleSrc: ["'unsafe-inline'"],
+      imgSrc: ["data:"],
       frameSrc: ["'self'"],
       formAction: ["'self'"],
       baseUri: ["'none'"],

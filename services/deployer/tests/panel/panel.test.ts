@@ -145,6 +145,16 @@ test("a POST that the browser marks as same-origin needs no Origin header", asyn
   assert.deepEqual(operations.calls, [{ name: "stopAgent", args: ["admin@example.com"] }]);
 });
 
+test("the panel and the maintenance page carry their icon inline", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const panel = await (await handler(request("/_obrador/"))).text();
+  const maintenance = await (await handler(request("/", { host: "app.example.com" }))).text();
+
+  assert.match(panel, /<link rel="icon"[^>]* href="data:image\/svg\+xml,/);
+  assert.match(maintenance, /<link rel="icon"[^>]* href="data:image\/svg\+xml,/);
+});
+
 test("every answer forbids scripts and framing, and is not stored", async () => {
   const handler = createPanelHandler(fakeOperations(), settings);
   const answers = [
@@ -157,7 +167,7 @@ test("every answer forbids scripts and framing, and is not stored", async () => 
   for (const answer of answers) {
     assert.equal(
       answer.headers.get("content-security-policy"),
-      "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
     assert.equal(answer.headers.get("x-frame-options"), "DENY");
     assert.equal(answer.headers.get("x-content-type-options"), "nosniff");

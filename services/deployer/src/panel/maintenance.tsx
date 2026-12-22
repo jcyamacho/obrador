@@ -1,6 +1,7 @@
 import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
+import { Favicon } from "./favicon.tsx";
 import STYLES from "./maintenance.css" with { type: "text" };
 
 function StaticPage({ title, children }: { title: string; children: Child }): JSX.Element {
@@ -11,6 +12,7 @@ function StaticPage({ title, children }: { title: string; children: Child }): JS
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
         <title>{title}</title>
+        <Favicon />
         <style>{raw(STYLES)}</style>
       </head>
       <body>

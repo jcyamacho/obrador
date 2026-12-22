@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { DeployMode } from "@/state.ts";
 import BASE from "./base.css" with { type: "text" };
+import { Favicon } from "./favicon.tsx";
 import STYLES from "./layout.css" with { type: "text" };
 
 export type Visual = "active" | "healthy" | "failed" | "pending" | "stopped";
@@ -239,6 +240,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
           <meta http-equiv="refresh" content={String(shell.refreshSeconds)} />
         )}
         <title>{shell.title} · Obrador</title>
+        <Favicon />
         {/* The stylesheet is a file of this code base. JSX would escape its quotes and its `>`. */}
         <style>
           {raw(BASE)}
