@@ -52,17 +52,14 @@ export function AdminPageSkeleton() {
       </Card>
 
       <Card aria-hidden="true">
-        <CardHeader>
-          <CardTitle>Users</CardTitle>
-          <CardDescription>
-            <Skeleton className="my-0.5 h-4 w-40" />
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2">
+            Users
+            <Skeleton className="h-5 w-8 rounded-full" />
+          </CardTitle>
+          <Skeleton className="h-8 w-full rounded-lg sm:w-72" />
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex gap-2">
-            <Skeleton className="h-8 w-full max-w-xs rounded-lg" />
-            <Skeleton className="h-8 w-20 shrink-0 rounded-lg" />
-          </div>
+        <CardContent>
           <Table>
             <TableHeader>
               <TableRow>

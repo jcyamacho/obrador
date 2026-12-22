@@ -20,6 +20,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import type { AdminUser } from "@/lib/auth-admin";
 import { isPreview } from "@/lib/build-version";
 import { hasRole, type Role } from "@/lib/session";
+import { findMatch } from "@/lib/user-list";
 import { cn } from "@/lib/utils";
 
 export interface UserActions {
@@ -31,18 +32,22 @@ export interface UserActions {
 
 interface UserRowProps extends UserActions {
   user: AdminUser;
+  /** The search that found the user. Empty when the list shows every user. */
+  search: string;
   isSelf: boolean;
   disabled: boolean;
 }
 
-export function UserRow({ user, isSelf, disabled, ...actions }: UserRowProps) {
+export function UserRow({ user, search, isSelf, disabled, ...actions }: UserRowProps) {
   return (
     <TableRow className={cn(user.blocked && "bg-muted/60 text-muted-foreground")}>
       <TableCell className={cn("font-medium", user.blocked && "line-through")}>
         {user.name}
         {isSelf && <span className="ml-2 text-xs font-normal text-muted-foreground">You</span>}
       </TableCell>
-      <TableCell>{user.email}</TableCell>
+      <TableCell>
+        <MatchedText text={user.email} term={search} />
+      </TableCell>
       <TableCell>
         <div className="flex items-center gap-1.5">
           {user.blocked && (
@@ -68,6 +73,27 @@ export function UserRow({ user, isSelf, disabled, ...actions }: UserRowProps) {
         {!isSelf && <UserMenu user={user} disabled={disabled} {...actions} />}
       </TableCell>
     </TableRow>
+  );
+}
+
+interface MatchedTextProps {
+  text: string;
+  term: string;
+}
+
+function MatchedText({ text, term }: MatchedTextProps) {
+  const found = findMatch(text, term);
+
+  if (!found) {
+    return text;
+  }
+
+  return (
+    <>
+      {found.before}
+      <mark className="rounded-xs bg-amber-200 text-amber-950">{found.match}</mark>
+      {found.after}
+    </>
   );
 }
 

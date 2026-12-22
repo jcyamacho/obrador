@@ -35,3 +35,21 @@ export function userListPage(requested: number, total: number): UserListPage {
     last: Math.min(offset + userPageSize, total),
   };
 }
+
+export interface TextMatch {
+  before: string;
+  match: string;
+  after: string;
+}
+
+/** The first place where `text` contains `term`, in upper or lower case. */
+export function findMatch(text: string, term: string): TextMatch | null {
+  const start = text.toLowerCase().indexOf(term.toLowerCase());
+
+  if (term === "" || start === -1) {
+    return null;
+  }
+
+  const end = start + term.length;
+  return { before: text.slice(0, start), match: text.slice(start, end), after: text.slice(end) };
+}

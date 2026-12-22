@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Lock, LockOpen, SearchX, TriangleAlert } from "lucide-react";
+import { Lock, LockOpen, TriangleAlert, UserRoundSearch } from "lucide-react";
 import { useState } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPageSkeleton } from "@/components/admin/admin-page-skeleton";
@@ -9,6 +9,7 @@ import { UserPager, UserSearch } from "@/components/admin/user-list-controls";
 import { UserRow } from "@/components/admin/user-row";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -17,7 +18,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -61,7 +69,7 @@ export const Route = createFileRoute("/_admin/admin/")({
 
 function AdminPage() {
   const { userList, position, settings } = Route.useLoaderData();
-  const { email } = Route.useSearch();
+  const { email = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { session } = Route.useRouteContext();
   const router = useRouter();
@@ -69,6 +77,14 @@ function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const removeData = useServerFn(deleteUserData);
+
+  function search(next: string) {
+    void navigate({
+      search: next === "" ? {} : { email: next },
+      // One step back leaves the search, however many times it was refined.
+      replace: email !== "",
+    });
+  }
 
   /** Makes a change and reloads the page's data. Returns whether the change was made. */
   async function apply(change: () => Promise<void>): Promise<boolean> {
@@ -143,29 +159,31 @@ function AdminPage() {
       />
 
       <Card>
-        <CardHeader>
-          <CardTitle>Users</CardTitle>
-          <CardDescription>
-            {userList.total === 0
-              ? "None found"
-              : `${position.first}–${position.last} of ${userList.total}, newest first`}
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2">
+            Users
+            <Badge variant="secondary" role="status" className="tabular-nums">
+              {userList.total}
+              <span className="sr-only">{userList.total === 1 ? " user" : " users"}</span>
+            </Badge>
+          </CardTitle>
+          <UserSearch email={email} onSearch={search} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <UserSearch
-            email={email ?? ""}
-            onSearch={(next) => navigate({ search: next === "" ? {} : { email: next } })}
-          />
           {userList.total === 0 ? (
-            <Empty>
+            <Empty className="border py-10">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <SearchX />
+                  <UserRoundSearch />
                 </EmptyMedia>
-                <EmptyTitle>
-                  {email ? `No user has “${email}” in their email` : "There are no users"}
-                </EmptyTitle>
+                <EmptyTitle>No users found</EmptyTitle>
+                <EmptyDescription>No email contains “{email}”.</EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <Button variant="outline" onClick={() => search("")}>
+                  Clear search
+                </Button>
+              </EmptyContent>
             </Empty>
           ) : (
             <Table>
@@ -184,6 +202,7 @@ function AdminPage() {
                   <UserRow
                     key={user.id}
                     user={user}
+                    search={email}
                     isSelf={user.id === session.user.id}
                     disabled={busy}
                     onRoleChange={(role) => apply(() => setUserRole(user.id, role))}
@@ -197,7 +216,7 @@ function AdminPage() {
               </TableBody>
             </Table>
           )}
-          <UserPager email={email} page={position.page} pageCount={position.pageCount} />
+          <UserPager email={email || undefined} position={position} total={userList.total} />
         </CardContent>
       </Card>
 

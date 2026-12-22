@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { userListPage, userPageSize } from "@/lib/user-list.ts";
+import { findMatch, userListPage, userPageSize } from "@/lib/user-list.ts";
 
 describe("userListPage", () => {
   it("gives the positions of a full page and of a last page that is not full", () => {
@@ -24,5 +24,20 @@ describe("userListPage", () => {
 
   it("shows a single page when no user matches", () => {
     expect(userListPage(4, 0)).toEqual({ page: 1, pageCount: 1, first: 0, last: 0 });
+  });
+});
+
+describe("findMatch", () => {
+  it("finds a part of an email in upper or lower case and keeps the original text", () => {
+    expect(findMatch("ada.Demo@example.com", "dEMO")).toEqual({
+      before: "ada.",
+      match: "Demo",
+      after: "@example.com",
+    });
+  });
+
+  it("finds nothing without a search or when the text does not contain it", () => {
+    expect(findMatch("ada@example.com", "")).toBeNull();
+    expect(findMatch("ada@example.com", "demo")).toBeNull();
   });
 });

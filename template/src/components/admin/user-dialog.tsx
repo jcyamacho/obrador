@@ -45,8 +45,9 @@ export function UserDialog({ state, error, busy, onConfirm, onClose }: UserDialo
             busy={busy}
             onConfirm={onConfirm}
           >
-            <Email user={state.user} /> is signed out everywhere, and the current password stops
-            working. You get a temporary password to hand over.
+            This will sign <Email user={state.user} /> out on all devices, and their current
+            password will stop working. You'll get a temporary password to give them. They must
+            change it when they sign in.
           </Confirmation>
         )}
         {state.kind === "confirm-delete" && (
@@ -59,8 +60,9 @@ export function UserDialog({ state, error, busy, onConfirm, onClose }: UserDialo
             busy={busy}
             onConfirm={onConfirm}
           >
-            The account, profile and photo of <Email user={state.user} /> are deleted. This cannot
-            be undone. Other images they uploaded stay. To only keep the user out, block them.
+            This will delete <Email user={state.user} />
+            's account, profile and photo. You can't undo this. Other images they uploaded will
+            stay. If you only want to keep them out, block them instead.
           </Confirmation>
         )}
         {state.kind === "temporary-password" && (
