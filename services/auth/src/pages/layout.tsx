@@ -5,6 +5,7 @@ import type { PropsWithChildren } from "hono/jsx";
 import { jsxRenderer, useRequestContext } from "hono/jsx-renderer";
 import { NONCE, type SecureHeadersVariables, secureHeaders } from "hono/secure-headers";
 import SCRIPT from "./client.js" with { type: "text" };
+import { Favicon } from "./favicon.tsx";
 import type { PageName } from "./page-link.tsx";
 import STYLE from "./style.css" with { type: "text" };
 
@@ -39,6 +40,7 @@ export function Page(props: PageProps) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
         <title>{props.title}</title>
+        <Favicon />
         <style nonce={nonce}>{raw(STYLE)}</style>
       </head>
       <body data-page={props.name} data-redirect={props.redirect}>
@@ -67,6 +69,7 @@ const pageHeaders = secureHeaders({
     defaultSrc: ["'none'"],
     scriptSrc: [NONCE],
     styleSrc: [NONCE],
+    imgSrc: ["data:"],
     connectSrc: ["'self'"],
     baseUri: ["'none'"],
     formAction: ["'none'"],

@@ -49,3 +49,13 @@ test("the inline style and script carry the nonce that the policy allows", async
   assert.ok(html.includes(`<script nonce="${nonce}">`));
   assert.ok(html.includes(`<style nonce="${nonce}">`));
 });
+
+test("the page carries its icon inline and the policy allows it", async () => {
+  const response = await render(
+    <Page name="login" title="Sign in" redirect="/">
+      <p>content</p>
+    </Page>,
+  );
+  assert.match(response.headers.get("content-security-policy") ?? "", /img-src data:(;|$)/);
+  assert.match(await response.text(), /<link rel="icon"[^>]* href="data:image\/svg\+xml,/);
+});
