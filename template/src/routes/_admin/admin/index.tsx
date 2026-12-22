@@ -2,6 +2,8 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Lock, LockOpen, SearchX, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { AdminPageSkeleton } from "@/components/admin/admin-page-skeleton";
 import { UserDialog, type UserDialogState } from "@/components/admin/user-dialog";
 import { UserPager, UserSearch } from "@/components/admin/user-list-controls";
 import { UserRow } from "@/components/admin/user-row";
@@ -52,7 +54,7 @@ export const Route = createFileRoute("/_admin/admin/")({
 
     return { userList, position, settings };
   },
-  pendingComponent: () => <p className="text-muted-foreground">Loading users…</p>,
+  pendingComponent: AdminPageSkeleton,
   head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
   component: AdminPage,
 });
@@ -125,10 +127,7 @@ function AdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Admin</h1>
-        <p className="text-muted-foreground">Manage who can use the app.</p>
-      </header>
+      <AdminPageHeader />
 
       {error && !dialog && (
         <Alert variant="destructive">
