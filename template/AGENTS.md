@@ -209,6 +209,11 @@ for images that are part of the design.
   cross-site check registered in `src/start.ts`. After a deploy, the guard makes a tab that
   still runs the previous build load the new one. Without it, that tab would fail on renamed
   files and server functions. Do not remove it, and do not call server functions around it.
+- Keep the admin dock: the `AdminDock` component from `src/components/admin-dock.tsx` that the
+  root route mounts, and `getAdminLinks` in `src/server/admin.ts`. It is the bar with which an
+  admin opens the agent, the preview and the panel from every page of the website. It floats
+  over the page, so a new header or layout does not need its links. The preview does not show
+  it. You can change its colors and the corner where it starts.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
   allowed, and no fixed HMR host or port is set. Keep its proxy for `/_auth` and `/_media`

@@ -32,7 +32,8 @@ export function createFlash() {
       await setSignedCookie(c, COOKIE, value, key, {
         path: PATH,
         httpOnly: true,
-        sameSite: "Strict",
+        // Not `Strict`: a link from the website, which can be another site, may end in a notice.
+        sameSite: "Lax",
         secure: c.var.scheme === "https",
         maxAge: SECONDS_TO_LIVE,
       });

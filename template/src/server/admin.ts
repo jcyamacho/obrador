@@ -1,15 +1,49 @@
 import { createServerFn } from "@tanstack/react-start";
 import { env } from "@/env";
-import { requireRole } from "@/server/auth";
+import { hasRole } from "@/lib/session";
+import { getSession } from "@/server/auth";
+import { callerHeaders } from "@/server/caller-headers.server";
+
+/** The parts of the installation that an admin opens from the website. */
+export interface AdminLinks {
+  /**
+   * A page of the panel that opens the agent and links this browser to it when it is not linked
+   * yet. The agent's own address would ask such a browser for a token.
+   */
+  agent: string;
+  /** `null` when the installation has no preview. It has no slash at the end. */
+  preview: string | null;
+  panel: string;
+}
 
 /**
- * The address of the Obrador panel, the one way from the app to the rest of the installation. The
- * app cannot tell whether this browser is paired with the agent, and the panel leads to pairing
- * when it is not. The address is protocol-relative, so it keeps the scheme of the page that shows
- * it.
+ * The addresses for the admin dock, or `null` when the visitor is not an admin. They are
+ * protocol-relative, so they keep the scheme of the page that shows them.
+ *
+ * Every page asks for them, so a failed session lookup hides the dock and does not break the page.
  */
-export const getPanelUrl = createServerFn({ method: "GET" }).handler(async () => {
-  await requireRole("admin");
+export const getAdminLinks = createServerFn({ method: "GET" }).handler(
+  async (): Promise<AdminLinks | null> => {
+    // A visitor without cookies has no session, so most page views need no lookup.
+    if (!callerHeaders().has("cookie")) {
+      return null;
+    }
 
-  return `//${env.AGENT_HOST}/_obrador/`;
-});
+    try {
+      const session = await getSession();
+
+      if (session === null || !hasRole(session.user, "admin")) {
+        return null;
+      }
+    } catch (error) {
+      console.error("The admin links are hidden because the session lookup failed.", error);
+      return null;
+    }
+
+    return {
+      agent: `//${env.AGENT_HOST}/_obrador/agent`,
+      preview: env.PREVIEW_HOST === undefined ? null : `//${env.PREVIEW_HOST}`,
+      panel: `//${env.AGENT_HOST}/_obrador/`,
+    };
+  },
+);

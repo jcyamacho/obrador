@@ -2,7 +2,9 @@
 
 Your own website, changed by an AI agent when you ask for it. You run one container and get a working website with sign-in, a chat with a coding agent that edits the website, a live preview of every change, and a panel to publish changes or go back to an earlier version. You need no terminal, no CI pipeline and no hosting setup beyond the container.
 
-![The starting website of a new installation](docs/images/app.png)
+[![Watch the tutorial: ask the agent for a change, check it in the preview and publish it](docs/media/tutorial.jpg)](docs/media/tutorial.mp4)
+
+[Watch the tutorial](docs/media/tutorial.mp4) (2 minutes, with sound).
 
 ## How it works
 
@@ -71,13 +73,17 @@ If a platform or proxy in front of Obrador handles HTTPS, you need nothing else.
 
 ## First setup
 
-Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, link your browser to the agent, and check the model credential. Linking is a one-time pairing that the agent's interface asks for in each browser or device.
+Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, open the agent, and check the model credential.
+
+While you are signed in as admin, every page of your website shows a small bar with three buttons: edit with the agent, see the same page in the preview, and open the panel. Only admins see the bar. If it covers something, drag it to another place, and your browser remembers it.
+
+The agent accepts only browsers that are linked to it. The bar and the panel link your browser the first time that you open the agent from them.
 
 ![The panel with its getting-started guide](docs/images/panel.png)
 
 You manage the website in the panel:
 
-- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory in use by each part, the earlier versions kept for going back (5 by default), and "go back to this version". The agent's card has "Link this browser", which pairs another browser or device with the agent.
+- **Overview**: the version that is live now, the agent and the preview with buttons to open, stop and start them, the memory in use by each part, the earlier versions kept for going back (5 by default), and "go back to this version". The agent's card also has "Link another device", which creates a link that works once and gives another device access to the agent.
 - **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
 - **Logs**: the build log of each publish and the output of each version.
 - **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values. A new live value takes effect at the next publish, or when you restart the live version from this page.

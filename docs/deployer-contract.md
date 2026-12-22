@@ -37,6 +37,8 @@ The deployer sets these variables for the release and the production variable ch
 | `APP_HOST`, `AGENT_HOST` | The configured hosts | Same |
 | `PREVIEW_HOST` | The preview host, only when the installation has one | Same |
 
+The app can send an admin to the agent with a link to `//<AGENT_HOST>/_obrador/agent`. The panel answers there, pairs the browser with the agent if it is not paired yet, and then opens the agent. The panel itself is at `//<AGENT_HOST>/_obrador/`.
+
 The deployer adds the app variables that an admin defines in the panel. It writes the result to `/data/env/app.prod.env` and `/data/env/app.dev.env`. The workspace's `.env` is a link to the development file.
 
 Every process that the deployer starts also gets `PATH`, `HOME`, `USER`, `LOGNAME` and `LANG` from the deployer, and the development steps get `CI=true`. These values replace app variables with the same names.

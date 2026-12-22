@@ -389,5 +389,9 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
       record("pairingLink", [baseUrl]);
       return { kind: "link", url: `${baseUrl}/pair#token=abc` };
     },
+    openAgent: async (baseUrl, cookies) => {
+      record("openAgent", [baseUrl, cookies]);
+      return { kind: "open", url: `${baseUrl}/pair#token=abc` };
+    },
   };
 }

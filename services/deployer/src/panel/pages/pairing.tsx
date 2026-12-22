@@ -1,9 +1,6 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { PairingResult } from "@/t3/pairing.ts";
 
-// The control that asked for a pairing link. The answer is shown next to it.
-export type PairingAnswer = { askedFrom: "agent-card" | "getting-started"; result: PairingResult };
-
 export function PairingOutcome({ result }: { result: PairingResult }): JSX.Element {
   if (result.kind === "link") {
     return (
@@ -13,7 +10,7 @@ export function PairingOutcome({ result }: { result: PairingResult }): JSX.Eleme
             {result.url}
           </a>
         </p>
-        <p>It works once. Open it in the browser you want to link.</p>
+        <p>It works once. Open it on the device you want to link.</p>
       </>
     );
   }

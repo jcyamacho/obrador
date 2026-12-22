@@ -1,21 +1,19 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSession } from "@/server/auth";
-import { hasRole } from "@/lib/session";
-import { getPanelUrl } from "@/server/admin";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
     const session = await getSession();
-    const isAdmin = session !== null && hasRole(session.user, "admin");
-    const panelUrl = isAdmin ? await getPanelUrl() : null;
-    return { session, panelUrl };
+    return { session };
   },
   component: Home,
 });
+
+const rootRoute = getRouteApi("__root__");
 
 const STEPS = [
   {
@@ -33,7 +31,8 @@ const STEPS = [
 ];
 
 function Home() {
-  const { session, panelUrl } = Route.useLoaderData();
+  const { session } = Route.useLoaderData();
+  const { adminLinks } = rootRoute.useLoaderData();
 
   return (
     <div className="min-h-svh">
@@ -48,11 +47,16 @@ function Home() {
             This page is the starting point. Tell the agent what your website is for, and it turns
             this into it.
           </p>
-          {panelUrl ? (
+          {adminLinks ? (
             <div className="flex flex-wrap items-center gap-3">
-              <a href={panelUrl} className={buttonVariants({ size: "lg" })}>
-                Open the panel
-                <ArrowRight />
+              <a
+                href={adminLinks.agent}
+                target="_blank"
+                rel="noopener"
+                className={buttonVariants({ size: "lg" })}
+              >
+                <Sparkles />
+                Edit with the agent
               </a>
             </div>
           ) : (

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { ChildEnv } from "@/process/child-env.ts";
 import type { ProcessRunner } from "@/process/runner.ts";
 
-// Everything that knows about T3 Code lives in this file.
+// Everything that knows about T3 Code lives in this folder.
 
 export const T3CODE_PORT = 4300;
 const PAIR_MARKER = "/pair#token=";

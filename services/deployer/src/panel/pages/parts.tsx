@@ -95,31 +95,25 @@ type PartCardProps = { status: Status; place: Place | undefined };
 
 type AgentLinksProps = { place: Place | undefined; pairing: PairingResult | null };
 
-// Once a pairing link exists, both controls keep their place: the first one opens the link, and
-// the second one goes back to the card without it.
+// Opening the agent links this browser by itself. While the link for another device is shown, the
+// control that asked for it goes back to the card without it.
 function AgentLinks({ place, pairing }: AgentLinksProps): JSX.Element {
-  if (pairing?.kind === "link") {
-    return (
-      <>
-        <OpenLink href={pairing.url} primary={true} label="Open the agent and link this browser">
-          Open and link
-        </OpenLink>
+  return (
+    <>
+      <Open place={place} label="Open the agent" on={true} />
+      {pairing?.kind === "link" ? (
         <a class="button" href="/_obrador/" aria-label="Close the link">
           <CancelIcon />
           Close
         </a>
-      </>
-    );
-  }
-  return (
-    <>
-      <Open place={place} label="Open the agent" on={true} />
-      <PostForm action="/_obrador/pair">
-        <button>
-          <LinkIcon />
-          Link this browser
-        </button>
-      </PostForm>
+      ) : (
+        <PostForm action="/_obrador/pair">
+          <button>
+            <LinkIcon />
+            Link another device
+          </button>
+        </PostForm>
+      )}
     </>
   );
 }
@@ -141,7 +135,7 @@ export function AgentCard({ status, place, pairing }: AgentCardProps): JSX.Eleme
             <Open place={place} label="Open the agent" on={false} />
             <button type="button" disabled>
               <LinkIcon />
-              Link this browser
+              Link another device
             </button>
           </>
         }

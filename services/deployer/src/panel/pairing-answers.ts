@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import type { PairingResult } from "@/t3/pairing.ts";
 import type { PanelContext } from "./context.ts";
-import type { PairingAnswer } from "./pages/pairing.tsx";
 
 const COOKIE = "obrador_pairing";
 const PATH = "/_obrador";
@@ -11,10 +11,10 @@ const SECONDS_TO_LIVE = 60;
 // reads it once. The answer can hold a link that gives access to the agent, so it stays in this
 // process, and the browser gets only a random id for it.
 export function createPairingAnswers() {
-  const waiting = new Map<string, PairingAnswer>();
+  const waiting = new Map<string, PairingResult>();
 
   return {
-    keep(c: PanelContext, answer: PairingAnswer): void {
+    keep(c: PanelContext, answer: PairingResult): void {
       const id = randomBytes(32).toString("base64url");
       waiting.set(id, answer);
       setTimeout(() => waiting.delete(id), SECONDS_TO_LIVE * 1000).unref();
@@ -28,7 +28,7 @@ export function createPairingAnswers() {
       });
     },
 
-    take(c: PanelContext): PairingAnswer | null {
+    take(c: PanelContext): PairingResult | null {
       const id = getCookie(c, COOKIE);
       if (id === undefined) return null;
 

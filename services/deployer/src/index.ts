@@ -28,6 +28,7 @@ import { createProcessRunner } from "./process/runner.ts";
 import { createProxy } from "./proxy/traefik.ts";
 import { activeRelease, createDeployLock, createFileStateStore } from "./state.ts";
 import { createPairingLink } from "./t3/pairing.ts";
+import { readBrowserLink } from "./t3/session.ts";
 
 const log = moduleLogger("main");
 const HOUR_MS = 60 * 60 * 1000;
@@ -212,6 +213,7 @@ async function main(): Promise<void> {
         { runner, childEnv, t3Bin: config.t3Bin, agentHome: paths.agentHome },
         baseUrl,
       ),
+    readBrowserLink: (cookies) => readBrowserLink(cookies),
   });
 
   // Written before anything else so that the auth and agent routes exist even if the app

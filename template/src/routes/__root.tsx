@@ -1,10 +1,15 @@
-import { createRootRoute, HeadContent, Link, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { AdminDock } from "@/components/admin-dock";
 import { BuildVersionGuard } from "@/components/build-version-guard";
 import { buttonVariants } from "@/components/ui/button";
+import { getAdminLinks } from "@/server/admin";
 import appCss from "../styles/app.css?url";
 
 export const Route = createRootRoute({
+  loader: async () => ({ adminLinks: await getAdminLinks() }),
+  // Signing in and out loads a new document, so one lookup per document is enough.
+  staleTime: Number.POSITIVE_INFINITY,
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -16,9 +21,21 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.ico" },
     ],
   }),
+  component: Root,
   notFoundComponent: NotFound,
   shellComponent: RootDocument,
 });
+
+function Root() {
+  const { adminLinks } = Route.useLoaderData();
+
+  return (
+    <>
+      <Outlet />
+      <AdminDock links={adminLinks} />
+    </>
+  );
+}
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (

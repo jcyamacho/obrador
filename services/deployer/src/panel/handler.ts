@@ -14,6 +14,7 @@ import {
   type PanelContext,
   type PanelEnv,
   type PanelSettings,
+  PREFIX,
   type Scheme,
 } from "./context.ts";
 import { createFlash } from "./flash.ts";
@@ -33,7 +34,6 @@ import { documents } from "./renderer.tsx";
 import { createViews } from "./views.ts";
 
 const log = moduleLogger("panel");
-const PREFIX = "/_obrador";
 const OVERVIEW = `${PREFIX}/`;
 const APPROVALS = `${PREFIX}/approvals`;
 const VARIABLES = `${PREFIX}/env`;
@@ -215,6 +215,19 @@ export function createPanelHandler(
   // belongs to the page that the admin sees next.
   panel.get("/memory", (c) => views.memory(c));
 
+  // Every link to the agent, in the panel and in the website, leads here. It is a GET because it
+  // is a link, and all it changes is that the admin's own browser gets access to the agent. The
+  // one-time link goes only into the redirect, which no page of another origin can read.
+  panel.get("/agent", async (c) => {
+    const baseUrl = pairingBaseUrl(settings.agentHost, c.var.scheme);
+    const opening = await operations.openAgent(baseUrl, c.req.header("cookie"));
+
+    if (opening.kind === "unavailable") {
+      return toOverview(c, { kind: "error", message: opening.message });
+    }
+    return c.redirect(opening.url, 303);
+  });
+
   panel.get("*", async (c, next) => {
     c.set("notice", await flash.take(c));
     await next();
@@ -327,9 +340,7 @@ export function createPanelHandler(
     const baseUrl = pairingBaseUrl(settings.agentHost, c.var.scheme);
     const result = await operations.pairingLink(baseUrl);
     log.info("Pairing link requested by {actor}", { actor: c.var.actor });
-    const { from } = await c.req.parseBody();
-    const askedFrom = from === "start" ? "getting-started" : "agent-card";
-    pairingAnswers.keep(c, { askedFrom, result });
+    pairingAnswers.keep(c, result);
     return c.redirect(OVERVIEW, 303);
   });
 

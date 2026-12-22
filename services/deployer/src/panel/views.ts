@@ -2,6 +2,7 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { LogKind, PanelOperations } from "@/deployer.ts";
 import { errorMessage } from "@/logging.ts";
+import type { PairingResult } from "@/t3/pairing.ts";
 import { type PanelContext, type PanelSettings, panelWarnings } from "./context.ts";
 import type { Shell } from "./layout.tsx";
 import { type ApprovalView, approvalsPage } from "./pages/approvals.tsx";
@@ -11,7 +12,6 @@ import { memoryDocument } from "./pages/memory.tsx";
 import { messagePage } from "./pages/message.tsx";
 import { onboardingBlock } from "./pages/onboarding.tsx";
 import { releasesPage } from "./pages/overview.tsx";
-import type { PairingAnswer } from "./pages/pairing.tsx";
 import { variablesPage } from "./pages/variables.tsx";
 
 const LOG_TAIL = 500;
@@ -45,7 +45,7 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
   }
 
   return {
-    async overview(c: PanelContext, pairing: PairingAnswer | null): Promise<Response> {
+    async overview(c: PanelContext, pairing: PairingResult | null): Promise<Response> {
       const status = await operations.status();
       const onboarding = await operations.onboarding();
       const { places } = c.var;
@@ -53,7 +53,6 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
         places,
         deployMode: status.deployMode,
         modelCredentialConfigured: settings.modelCredentialConfigured,
-        pairing: pairing?.askedFrom === "getting-started" ? pairing.result : null,
       });
       const media = await operations.mediaUsage();
       const { memoryByPart } = settings;
@@ -62,7 +61,7 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
         media,
         memoryByPart,
         places,
-        pairing: pairing?.askedFrom === "agent-card" ? pairing.result : null,
+        pairing,
       });
       // A pairing link is shown only once, so a page that shows one does not reload itself.
       const reloads = status.running !== null && pairing === null;

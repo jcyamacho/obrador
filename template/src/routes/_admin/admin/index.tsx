@@ -1,9 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { ExternalLink, Lock, LockOpen, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Lock, LockOpen, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/table";
 import { type AdminUser, listUsers, setSignupEnabled, setUserRole } from "@/lib/auth-admin";
 import { hasRole, type Role } from "@/lib/session";
-import { getPanelUrl } from "@/server/admin";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/_admin/admin/")({
@@ -31,20 +30,16 @@ export const Route = createFileRoute("/_admin/admin/")({
   // loader has to run in the browser.
   ssr: false,
   loader: async () => {
-    const [userList, settings, panelUrl] = await Promise.all([
-      listUsers(),
-      getAuthSettings(),
-      getPanelUrl(),
-    ]);
+    const [userList, settings] = await Promise.all([listUsers(), getAuthSettings()]);
 
-    return { userList, settings, panelUrl };
+    return { userList, settings };
   },
   pendingComponent: () => <p className="text-muted-foreground">Loading users…</p>,
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { userList, settings, panelUrl } = Route.useLoaderData();
+  const { userList, settings } = Route.useLoaderData();
   const { session } = Route.useRouteContext();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -66,15 +61,9 @@ function AdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">Admin</h1>
-          <p className="text-muted-foreground">Manage who can use the app.</p>
-        </div>
-        <a href={panelUrl} className={buttonVariants({ variant: "outline" })}>
-          Open the panel
-          <ExternalLink />
-        </a>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold">Admin</h1>
+        <p className="text-muted-foreground">Manage who can use the app.</p>
       </header>
 
       {error && (

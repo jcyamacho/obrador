@@ -42,6 +42,7 @@ import {
   withPending,
 } from "./state.ts";
 import type { PairingResult } from "./t3/pairing.ts";
+import type { BrowserLink } from "./t3/session.ts";
 
 const log = moduleLogger("deployer");
 
@@ -85,6 +86,9 @@ export interface SocketOperations {
   env(): Promise<EnvListing>;
 }
 
+// Where to send a browser that asked for the agent, or why it cannot go there.
+export type AgentOpening = { kind: "open"; url: string } | { kind: "unavailable"; message: string };
+
 export interface PanelOperations extends SocketOperations {
   approve(release: string, actor: string): Promise<ApprovalStart>;
   reject(release: string, actor: string): Promise<Result>;
@@ -104,6 +108,9 @@ export interface PanelOperations extends SocketOperations {
   backups(): Promise<BackupInfo[]>;
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
+  // Finds the address that opens the agent in the browser that sent `cookies`. A browser that is
+  // not linked to the agent yet gets a one-time link, which links it on arrival.
+  openAgent(baseUrl: string, cookies: string | undefined): Promise<AgentOpening>;
   onboarding(): Promise<Onboarding>;
   // Images in the production media store, or null when the figure cannot be read.
   mediaUsage(): Promise<MediaUsage | null>;
@@ -131,6 +138,7 @@ export type DeployerDeps = {
   // Replaces the production database with the given backup file.
   restoreProdDatabase(backup: string): Promise<void>;
   createPairingLink(baseUrl: string): Promise<PairingResult>;
+  readBrowserLink(cookies: string | undefined): Promise<BrowserLink>;
   // `previewGroup` is the process group of the preview's dev server, or null when it is not
   // running.
   readMemory(previewGroup: number | null): Promise<PartsMemory | null>;
@@ -180,6 +188,19 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
     const message = `Release ${sha} waits for approval. An admin approves it at //${deps.agentHost}/_obrador/approvals; 'obrador status' shows when it is live.`;
     emit({ type: "done", release: sha, pending: true, message });
+  }
+
+  // A linked browser had a pairing link, whether or not the panel created it.
+  async function completePairingStep(): Promise<void> {
+    const current = await state.read();
+    if (current.onboarding.pairingLinkCreated) return;
+    await state.update((value) => withOnboarding(value, { pairingLinkCreated: true }));
+  }
+
+  async function pairingLink(baseUrl: string): Promise<PairingResult> {
+    const result = await deps.createPairingLink(baseUrl);
+    if (result.kind === "link") await completePairingStep();
+    return result;
   }
 
   // The dev database belongs to the agent, so every step here runs as `agent`.
@@ -493,12 +514,31 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       }
     },
 
-    async pairingLink(baseUrl) {
-      const result = await deps.createPairingLink(baseUrl);
-      if (result.kind === "link") {
-        await state.update((value) => withOnboarding(value, { pairingLinkCreated: true }));
+    pairingLink,
+
+    async openAgent(baseUrl, cookies) {
+      if (deps.agent.state() === "stopped") {
+        return { kind: "unavailable", message: "The agent is off. Start it to open it." };
       }
-      return result;
+
+      const link = await deps.readBrowserLink(cookies);
+      if (link === "unreachable") {
+        return {
+          kind: "unavailable",
+          message: "The agent does not answer yet. Try again in a few seconds.",
+        };
+      }
+      if (link === "linked") {
+        await completePairingStep();
+        return { kind: "open", url: `${baseUrl}/` };
+      }
+
+      const pairing = await pairingLink(baseUrl);
+      if (pairing.kind === "link") return { kind: "open", url: pairing.url };
+      return {
+        kind: "unavailable",
+        message: `This browser could not be linked to the agent. T3 Code printed: ${pairing.output}`,
+      };
     },
 
     async onboarding() {

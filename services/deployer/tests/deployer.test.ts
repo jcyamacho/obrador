@@ -4,6 +4,7 @@ import { test } from "bun:test";
 import type { AppEnv, Variables } from "@/app-env.ts";
 import { createDeployer, type PanelOperations } from "@/deployer.ts";
 import type { DeployEvent } from "@/pipeline/context.ts";
+import type { BrowserLink } from "@/t3/session.ts";
 import { activeRelease, createDeployLock } from "@/state.ts";
 import {
   createHarness,
@@ -26,7 +27,11 @@ type Setup = {
   agentCalls: string[];
 };
 
-type SetupOptions = HarnessOptions & { pairingFails?: boolean; modelCredential?: boolean };
+type SetupOptions = HarnessOptions & {
+  pairingFails?: boolean;
+  modelCredential?: boolean;
+  browserLink?: BrowserLink;
+};
 
 function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
   const harness = createHarness(options);
@@ -91,6 +96,7 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
       options.pairingFails
         ? { kind: "raw", output: "error: not ready" }
         : { kind: "link", url: `${baseUrl}/pair#token=abc` },
+    readBrowserLink: async () => options.browserLink ?? "not-linked",
     modelCredentialConfigured: options.modelCredential ?? false,
   });
   return {
@@ -480,6 +486,46 @@ test("creating a pairing link completes the pairing step; a failed attempt does 
   const working = setup("auto");
   await working.deployer.pairingLink("https://agent.example.com");
   assert.equal((await stepsDone(working.deployer)).pairing, true);
+});
+
+const AGENT_URL = "https://agent.example.com";
+
+test("opening the agent in a browser that is not linked leads through a one-time link", async () => {
+  const { deployer } = setup("auto", { browserLink: "not-linked" });
+
+  const opening = await deployer.openAgent(AGENT_URL, undefined);
+
+  assert.deepEqual(opening, { kind: "open", url: `${AGENT_URL}/pair#token=abc` });
+  assert.equal((await stepsDone(deployer)).pairing, true);
+});
+
+test("opening the agent in a linked browser goes straight to it", async () => {
+  const { deployer } = setup("auto", { browserLink: "linked" });
+
+  const opening = await deployer.openAgent(AGENT_URL, "t3_session=abc");
+
+  assert.deepEqual(opening, { kind: "open", url: `${AGENT_URL}/` });
+  assert.equal((await stepsDone(deployer)).pairing, true);
+});
+
+test("an agent that is stopped, starting or gives no link is not opened, and the reason is told", async () => {
+  const stopped = setup("auto");
+  await stopped.deployer.stopAgent("admin@example.com");
+  const starting = setup("auto", { browserLink: "unreachable" });
+  const failing = setup("auto", { pairingFails: true });
+
+  const reasons: Array<[Setup, RegExp]> = [
+    [stopped, /agent is off/],
+    [starting, /does not answer yet/],
+    [failing, /error: not ready/],
+  ];
+  for (const [{ deployer }, reason] of reasons) {
+    const opening = await deployer.openAgent(AGENT_URL, undefined);
+
+    assert.ok(opening.kind === "unavailable");
+    assert.match(opening.message, reason);
+    assert.equal((await stepsDone(deployer)).pairing, false);
+  }
 });
 
 test("the steps follow what the admin and the agent do", async () => {

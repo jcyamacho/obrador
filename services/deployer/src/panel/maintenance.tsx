@@ -23,8 +23,7 @@ function StaticPage({ title, children }: { title: string; children: Child }): JS
 }
 
 // Static on purpose: it must render when the app, the database and the agent are all down. It
-// links to the panel, not to the agent: the panel works when this browser is not paired with the
-// agent, and leads to pairing.
+// links to the panel, which says what is wrong and leads to the agent and to the earlier versions.
 export function maintenancePage(agentHost: string): JSX.Element {
   return (
     <StaticPage title="Under maintenance">

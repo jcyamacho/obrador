@@ -55,7 +55,7 @@
       { "from": "db", "allow": ["core", "process", "bin"] },
       { "from": "git", "allow": ["core", "process"] },
       { "from": "proxy", "allow": ["core"] },
-      { "from": "t3", "allow": ["process"] },
+      { "from": "t3", "allow": ["core", "process"] },
       { "from": "pipeline", "allow": ["core", "process", "db", "git", "proxy"] },
       { "from": "deployer", "allow": ["core", "process", "db", "git", "t3", "pipeline"] },
       { "from": "api", "allow": ["core", "pipeline", "deployer"] },

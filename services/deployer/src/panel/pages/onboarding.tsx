@@ -2,10 +2,8 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Onboarding, Step } from "@/onboarding.ts";
 import type { Place } from "@/panel/layout.tsx";
 import type { DeployMode } from "@/state.ts";
-import type { PairingResult } from "@/t3/pairing.ts";
 import { CheckIcon } from "./icons.tsx";
 import { OpenLink } from "./open-link.tsx";
-import { PairingOutcome } from "./pairing.tsx";
 import { PostForm } from "./post-form.tsx";
 
 // A filled disc with a check for a finished step.
@@ -48,8 +46,6 @@ export type OnboardingContext = {
   places: readonly Place[];
   deployMode: DeployMode;
   modelCredentialConfigured: boolean;
-  // The answer to a pairing link created from this block, shown inside its step.
-  pairing: PairingResult | null;
 };
 
 type CurrentChoiceProps = { mode: DeployMode; chosen: boolean };
@@ -126,21 +122,21 @@ function StepBody({ step, context }: { step: Step; context: OnboardingContext })
   switch (step.id) {
     case "password":
       return <>You are signed in with your own password.</>;
-    case "pairing":
+    case "pairing": {
+      const agent = place("Agent");
       return (
         <>
           <p>
-            The agent asks every browser to pair once. Create a one-time link and open it in this
-            browser.
+            The agent is where you ask for changes. The first time, this links your browser to it.
           </p>
-          <PostForm action="/_obrador/pair" fields={{ from: "start" }}>
-            <button class={step.done ? "" : "primary"}>
-              {step.done ? "Create another pairing link" : "Create pairing link"}
-            </button>
-          </PostForm>
-          {context.pairing === null ? null : <PairingOutcome result={context.pairing} />}
+          {agent === undefined ? null : (
+            <OpenLink href={agent.href} primary={!step.done}>
+              Open the agent
+            </OpenLink>
+          )}
         </>
       );
+    }
     case "credential":
       if (context.modelCredentialConfigured) {
         return <>The appliance was started with a model credential.</>;

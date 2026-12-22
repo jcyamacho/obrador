@@ -64,7 +64,7 @@ The auth server is a separate service built on Better Auth. One auth server hand
 - The app uses only Better Auth's browser client. Its forms call `/_auth/api/*` on their own origin. Its server does not run Better Auth: it asks the auth server over `127.0.0.1` who the current user is.
 - The app keeps a `profiles` table with the auth user id, name and email, and updates it from the session. App tables reference `profiles`, so the app never reads the auth database.
 - When all hosts are under one parent domain and `COOKIE_DOMAIN` is set, one sign-in covers every host. Otherwise the admin signs in once on each host, with the same account.
-- T3 Code also has its own access control, which pairs each browser with the agent. The panel's "Link this browser" button creates a one-time pairing link, so the admin never needs a terminal.
+- T3 Code also has its own access control, which pairs each browser with the agent. The panel pairs a browser when an admin opens the agent through `/_obrador/agent`. That route sends the browser's cookies to T3 Code's session endpoint (`/api/auth/session`) to find out whether the browser is paired. If it is, the route redirects to the agent. If it is not, the route creates a one-time pairing link and redirects to that link. For another device, the panel shows a pairing link. The admin never needs a terminal.
 
 ## Publishing a release
 

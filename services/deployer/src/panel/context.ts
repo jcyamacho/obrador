@@ -44,14 +44,22 @@ export function panelWarnings(settings: Pick<PanelSettings, "agentGate">): strin
   return warnings;
 }
 
+export const PREFIX = "/_obrador";
+// Links the browser to the agent when it is not linked yet, and then opens the agent.
+export const OPEN_AGENT = `${PREFIX}/agent`;
+
 export function installationPlaces(settings: PanelSettings, scheme: Scheme): Place[] {
-  const place = (name: string, host: string): Place => ({
+  const place = (name: string, host: string, path = "/"): Place => ({
     name,
     host,
-    href: `${scheme}://${host}/`,
+    href: `${scheme}://${host}${path}`,
   });
   const preview =
     settings.previewHost === undefined ? [] : [place("Preview", settings.previewHost)];
 
-  return [place("App", settings.appHost), place("Agent", settings.agentHost), ...preview];
+  return [
+    place("App", settings.appHost),
+    place("Agent", settings.agentHost, OPEN_AGENT),
+    ...preview,
+  ];
 }
