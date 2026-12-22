@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { decideBootstrap } from "@/accounts/bootstrap.ts";
+import { decideBootstrap, isBlocked } from "@/accounts/bootstrap.ts";
 
 test("an empty installation gets its first admin", () => {
   assert.deepEqual(decideBootstrap({ roles: [], userIdWithAdminEmail: null }), { kind: "create" });
@@ -25,4 +25,16 @@ test("with no admin left, the ADMIN_EMAIL account is promoted instead of duplica
     kind: "promote",
     userId: "u1",
   });
+});
+
+test("a block holds until it expires, and one without an end holds forever", () => {
+  const now = new Date("2026-06-01T12:00:00Z");
+  const before = new Date("2026-06-01T11:59:59Z");
+  const after = new Date("2026-06-01T12:00:01Z");
+
+  assert.equal(isBlocked({ banned: true, banExpires: null }, now), true);
+  assert.equal(isBlocked({ banned: true, banExpires: after }, now), true);
+  assert.equal(isBlocked({ banned: true, banExpires: before }, now), false);
+  assert.equal(isBlocked({ banned: false, banExpires: null }, now), false);
+  assert.equal(isBlocked({ banned: null, banExpires: null }, now), false);
 });

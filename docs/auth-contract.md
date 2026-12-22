@@ -38,11 +38,34 @@ The website's pages call the auth server from the browser, on the website's own 
 - Email sign-in, sign-up and sign-out
 - Password change, password reset request and password reset
 - User update
-- The Admin plugin's user list and role change
+- The Admin plugin's user list, with its search by email, its order by creation date, its `limit` and `offset`, and the `total` of users that match
+- The Admin plugin's role change
+- The Admin plugin's block (`ban-user`), unblock (`unban-user`) and deletion (`remove-user`) of a user
 
 The website keeps the Better Auth client version that its template had. A Better Auth upgrade in the auth server must keep these endpoints and their requests and answers working for that older client.
 
 The API enforces every rule about who may sign in or register, because a visitor can call it without the website's pages. While registration is closed, a sign-up gets `403` with the code `SIGNUP_DISABLED`. A password reset accepts as its target page only a path on the host of the request, and refuses any other target with the code `INVALID_REDIRECT`.
+
+Blocking or deleting a user ends all of the user's sessions, so the next session lookup answers `null`. A blocked user who signs in with the right password gets `403` with the code `BANNED_USER`. The Admin plugin refuses with `400` when admins try to block or delete their own account.
+
+Deleting a user removes only the account and its sessions. The website deletes its own data about the user, and the user's photo in the media service, before it calls `remove-user`.
+
+## Temporary password: `POST /_auth/users/<id>/temporary-password`
+
+The website's admin page sends this request, without a body, from the browser. The auth server generates a random password for the user, ends all of the user's sessions and sets `mustChangePassword`. A user who only had a social account gets a password too. A blocked user stays blocked.
+
+It answers `200` with `{ "temporaryPassword": "<password>" }`. The auth server stores only the hash and does not log the password, so this answer is the only place where it can be read.
+
+The `Origin`, `Sec-Fetch-Site` and admin rules of `POST /_auth/settings` below also apply here. A refusal is a `4xx` status with a JSON body that has a `message`:
+
+| Status | When |
+| --- | --- |
+| `400` | The user is the admin who sent the request |
+| `401` | No session |
+| `403` | The request comes from another origin, or the session does not belong to an admin |
+| `404` | The user does not exist |
+
+The Admin plugin's own `set-user-password` does not end the sessions or set `mustChangePassword`, so the website does not use it.
 
 ## Registration and recovery settings: `/_auth/settings`
 
@@ -60,5 +83,6 @@ New fields can be added to both answers. Removing or renaming a field breaks the
 
 ## User fields and roles
 
-- `mustChangePassword` is true for the first admin and for an admin account that the auth server restores from the environment. A successful password change or reset clears it. While it is true, the website sends the user to its password change page, and the media service refuses the user's uploads.
+- `mustChangePassword` is true for the first admin, for an admin account that the auth server restores from the environment, and for a user whose password an admin reset. A successful password change or reset clears it. While it is true, the website sends the user to its password change page, and the media service refuses the user's uploads.
+- `banned` in the user list is true while a user is blocked.
 - The Admin plugin stores the roles of a user as a comma-separated list in `role`. The roles are `admin` and `user`. The website and the media service split the list at the commas.

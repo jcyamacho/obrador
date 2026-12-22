@@ -3,7 +3,7 @@ import { Eye, GripVertical, type LucideIcon, SlidersHorizontal, Sparkles } from 
 import { type KeyboardEvent, type PointerEvent, useRef, useSyncExternalStore } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { buildId } from "@/lib/build-version";
+import { isPreview } from "@/lib/build-version";
 import {
   defaultDockPosition,
   type DockPosition,
@@ -63,8 +63,6 @@ function moveTo(next: DockPosition) {
  * part of the design under review.
  */
 export function AdminDock({ links }: { links: AdminLinks | null }) {
-  const isPreview = buildId === "";
-
   return links === null || isPreview ? null : <Dock links={links} />;
 }
 

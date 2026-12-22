@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { createAuthGateway } from "./accounts/better-auth.ts";
 import { bootstrapAdmin } from "./accounts/bootstrap.ts";
 import { createMailer } from "./accounts/mail.ts";
+import { setTemporaryPassword } from "./accounts/temporary-password.ts";
 import { createApp } from "./app.ts";
 import { openDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -45,19 +46,18 @@ async function start(env: Env): Promise<void> {
   runMigrations(sqlite, db);
   log.info("Database migrations are up to date");
 
-  const bootstrap = await bootstrapAdmin({
-    db,
-    admin: env.admin,
-    hashPassword,
-    newId: () => generateId(),
-  });
+  const credentialDeps = { db, hashPassword, newId: () => generateId() };
+  const bootstrap = await bootstrapAdmin({ ...credentialDeps, admin: env.admin });
   if (bootstrap.kind === "create") {
     log.info("Created the first admin {email}", { email: env.admin.email });
   }
   if (bootstrap.kind === "promote") {
-    log.warning("No admin was left: restored admin access for {email} from the environment", {
-      email: env.admin.email,
-    });
+    log.warning(
+      "No admin who can sign in was left: restored admin access for {email} from the environment",
+      {
+        email: env.admin.email,
+      },
+    );
   }
 
   const settings = createSettingsStore(db);
@@ -85,6 +85,7 @@ async function start(env: Env): Promise<void> {
       await db.run(sql`select 1`);
     },
     recoveryEnabled: mailer !== undefined,
+    setTemporaryPassword: (userId) => setTemporaryPassword(credentialDeps, userId),
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.

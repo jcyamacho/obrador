@@ -7,6 +7,9 @@
 /** The id of the build this code belongs to. Empty in development and in tests. */
 export const buildId = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "";
 
+/** True on the dev server, which serves the preview. */
+export const isPreview = buildId === "";
+
 export type VersionTrigger =
   /** The tab became visible again. */
   | "visible"

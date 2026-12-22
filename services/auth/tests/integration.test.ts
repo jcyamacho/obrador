@@ -5,6 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
 import { createAuthGateway } from "@/accounts/better-auth.ts";
 import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
+import { setTemporaryPassword } from "@/accounts/temporary-password.ts";
 import { createApp } from "@/app.ts";
 import * as schema from "@/db/schema.ts";
 import { parseEnv } from "@/env.ts";
@@ -43,6 +44,7 @@ const app = createApp({
     await db.run(sql`select 1`);
   },
   recoveryEnabled: false,
+  setTemporaryPassword: (userId) => setTemporaryPassword(bootstrapDeps, userId),
 });
 
 afterAll(() => database.close());
@@ -282,6 +284,126 @@ test("an admin manages users through the Admin plugin endpoints", async () => {
   assert.ok(emails.includes("ada@example.com"));
 });
 
+test("the user list is searched by a part of the email and paged, with the total that matches", async () => {
+  const query = "searchField=email&searchOperator=contains&sortBy=createdAt&sortDirection=desc";
+  const list = async (search: string, offset: number) => {
+    const path = `/_auth/api/admin/list-users?${query}&searchValue=${search}&limit=1&offset=${offset}`;
+    const { users, total } = await (await call(path, { cookie: adminCookie })).json();
+    return { emails: users.map((entry: { email: string }) => entry.email), total };
+  };
+
+  assert.deepEqual(await list("ADA@", 0), { emails: ["ada@example.com"], total: 1 });
+  const first = await list("example.com", 0);
+  const second = await list("example.com", 1);
+  assert.ok(first.total > 1);
+  assert.equal(second.total, first.total);
+  assert.notDeepEqual(second.emails, first.emails);
+});
+
+async function sessionOf(cookie: string) {
+  return (await call("/_auth/api/get-session", { cookie })).json();
+}
+
+/** Signs a new user up and returns the id and the cookie of the open session. */
+async function signUp(email: string, password: string) {
+  const response = await call("/_auth/api/sign-up/email", {
+    body: { name: "Someone", email, password },
+  });
+  assert.equal(response.status, 200);
+  const { user } = await response.json();
+  return { id: String(user.id), cookie: cookieHeader(response) };
+}
+
+async function resetPassword(userId: string): Promise<string> {
+  const response = await call(`/_auth/users/${userId}/temporary-password`, {
+    cookie: adminCookie,
+    body: {},
+  });
+  assert.equal(response.status, 200);
+  const { temporaryPassword } = await response.json();
+  return temporaryPassword;
+}
+
+test("a reset ends the sessions and leaves a password that must be changed", async () => {
+  const user = await signUp("reset@example.com", "own-password-1");
+  const temporary = await resetPassword(user.id);
+  assert.match(temporary, /^[A-Za-z0-9]{16}$/);
+  assert.notEqual(await resetPassword(user.id), temporary);
+
+  const current = await resetPassword(user.id);
+  assert.equal(await sessionOf(user.cookie), null);
+  assert.equal((await signIn("reset@example.com", "own-password-1")).response.status, 401);
+
+  const { response, cookie } = await signIn("reset@example.com", current);
+  assert.equal(response.status, 200);
+  assert.equal((await sessionOf(cookie)).user.mustChangePassword, true);
+
+  const changed = await call("/_auth/api/change-password", {
+    cookie,
+    body: { currentPassword: current, newPassword: "own-password-2" },
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await sessionOf(cookie)).user.mustChangePassword, false);
+});
+
+test("a reset gives a password to a user who only had a social account", async () => {
+  const user = await signUp("social@example.com", "own-password-1");
+  await db.delete(schema.account).where(eq(schema.account.userId, user.id));
+
+  const temporary = await resetPassword(user.id);
+  assert.equal((await signIn("social@example.com", temporary)).response.status, 200);
+});
+
+test("a blocked user is signed out and cannot sign in until unblocked", async () => {
+  const user = await signUp("blocked@example.com", "own-password-1");
+  const blocked = await call("/_auth/api/admin/ban-user", {
+    cookie: adminCookie,
+    body: { userId: user.id },
+  });
+  assert.equal(blocked.status, 200);
+  assert.equal(await sessionOf(user.cookie), null);
+
+  const refused = await signIn("blocked@example.com", "own-password-1");
+  assert.equal(refused.response.status, 403);
+  assert.equal((await refused.response.json()).code, "BANNED_USER");
+
+  const temporary = await resetPassword(user.id);
+  assert.equal((await signIn("blocked@example.com", temporary)).response.status, 403);
+
+  const unblocked = await call("/_auth/api/admin/unban-user", {
+    cookie: adminCookie,
+    body: { userId: user.id },
+  });
+  assert.equal(unblocked.status, 200);
+  assert.equal((await signIn("blocked@example.com", temporary)).response.status, 200);
+});
+
+test("a deleted user is signed out and leaves no account behind", async () => {
+  const user = await signUp("deleted@example.com", "own-password-1");
+  const deleted = await call("/_auth/api/admin/remove-user", {
+    cookie: adminCookie,
+    body: { userId: user.id },
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(await sessionOf(user.cookie), null);
+  assert.equal((await signIn("deleted@example.com", "own-password-1")).response.status, 401);
+
+  const accounts = await db.select().from(schema.account).where(eq(schema.account.userId, user.id));
+  assert.deepEqual(accounts, []);
+});
+
+test("admins cannot block or delete themselves", async () => {
+  const { user } = await sessionOf(adminCookie);
+  for (const action of ["ban-user", "remove-user"]) {
+    const refused = await call(`/_auth/api/admin/${action}`, {
+      cookie: adminCookie,
+      body: { userId: user.id },
+    });
+    assert.equal(refused.status, 400, action);
+  }
+  assert.equal((await sessionOf(adminCookie)).user.id, user.id);
+});
+
 test("when no admin is left, a restart restores the ADMIN_EMAIL account from the environment", async () => {
   await db
     .update(schema.user)
@@ -299,4 +421,15 @@ test("when no admin is left, a restart restores the ADMIN_EMAIL account from the
   const session = await (await call("/_auth/api/get-session", { cookie })).json();
   assert.equal(session.user.role, "admin");
   assert.equal(session.user.mustChangePassword, true);
+});
+
+test("a blocked admin does not count as an admin who is left", async () => {
+  await db
+    .update(schema.user)
+    .set({ banned: true })
+    .where(eq(schema.user.email, "admin@example.com"));
+
+  assert.equal((await bootstrapAdmin(bootstrapDeps)).kind, "promote");
+  const { response } = await signIn("admin@example.com", "initial-password");
+  assert.equal(response.status, 200);
 });

@@ -36,7 +36,7 @@ export function ChangePasswordPage(props: ChangePasswordPageProps) {
 
   return (
     <Page name="change-password" title="Change your password" redirect={redirect}>
-      {props.required && <div class="banner">Change the initial password to continue.</div>}
+      {props.required && <div class="banner">Choose your own password to continue.</div>}
       <h1>Change your password</h1>
       <StatusBox />
       <form method="post">

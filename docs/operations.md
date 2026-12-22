@@ -25,7 +25,25 @@ The memory figures are resident memory. A page that several processes share coun
 3. Sign in on the agent host with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. You must change the password before you can do anything else.
 4. In the panel, press "Open" on the agent's card. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
 
-If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in.
+If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin who can sign in exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in. A blocked admin does not count as one who can sign in.
+
+## Users
+
+The admin page of the starting website, `/admin` on the app host, lists the users, newest first and 25 on each page. To find a user on any page, search for a part of the email address. The menu of each user has these actions:
+
+| Action | Effect |
+| --- | --- |
+| Make admin, Make user | Changes the role. |
+| Reset password | Shows a temporary password once, for you to give to the user. The old password stops working, the user is signed out everywhere, and the user must choose a new password after signing in with the temporary one. This works without an email server. |
+| Block, Unblock | Signs the user out everywhere and refuses new sign-ins until you unblock the user. Nothing is deleted. |
+| Delete | Deletes the account, the profile and the photo. It cannot be undone. Other images that the user uploaded stay in the media service, because pages of the website can use them. |
+
+- You cannot do any of this to your own account, so the admin who acts always remains.
+- The website and the preview share the accounts, so a block or a reset in the preview also applies to the website. The preview does not offer Delete, because it cannot reach the website's data about the user.
+- If a deletion fails halfway, the user stays in the list as blocked. Delete the user again. If it keeps failing, a table of the website probably still refers to the user: the release output has the cause.
+- An admin who had the agent or the preview open when you blocked them can keep that open connection until it closes, because Traefik checks the session when a connection starts. To end it at once, stop the agent from the panel.
+
+A website created from an older image does not have these actions, because an image update does not change its code. The auth server supports them for every website, so you can ask the agent to add them.
 
 ## Deploy mode
 

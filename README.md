@@ -93,7 +93,7 @@ The Overview page has the buttons that open the website, the agent and the previ
 
 ## Your website's users
 
-The starting website already has sign-up, sign-in, password recovery and an account page for each user. Password recovery and email verification need an email server, set with `SMTP_URL` and `MAIL_FROM`. Without one, your users cannot recover a forgotten password. As admin, you see everyone who signed up, can make other people admins, and can close sign-up.
+The starting website already has sign-up, sign-in, password recovery and an account page for each user. Password recovery and email verification need an email server, set with `SMTP_URL` and `MAIL_FROM`. Without one, your users cannot recover a forgotten password by themselves, but you can give them a temporary one. As admin, you see everyone who signed up, can make other people admins, can block or delete users, and can close sign-up.
 
 ![The admin page of the starting website](docs/images/admin.png)
 

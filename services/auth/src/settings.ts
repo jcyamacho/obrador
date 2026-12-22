@@ -4,9 +4,7 @@ import { z } from "zod";
 import type { Database } from "./db/client.ts";
 import { SETTINGS_ROW_ID, settings } from "./db/schema.ts";
 import type { SessionLookup } from "./accounts/better-auth.ts";
-import { ADMIN_ROLE, hasRole } from "./accounts/roles.ts";
-import type { OriginEnv } from "./origin/middleware.ts";
-import { isSameOriginRequest } from "./origin/same-origin.ts";
+import { type AdminEnv, requireAdmin } from "./accounts/require-admin.ts";
 
 const settingsSchema = z.strictObject({ signupEnabled: z.boolean() });
 
@@ -49,8 +47,8 @@ export type SettingsRoutesDeps = {
 };
 
 /** `/_auth/settings`: anyone may read the settings, and only an admin may change them. */
-export function createSettingsRoutes(deps: SettingsRoutesDeps): Hono<OriginEnv> {
-  const app = new Hono<OriginEnv>();
+export function createSettingsRoutes(deps: SettingsRoutesDeps): Hono<AdminEnv> {
+  const app = new Hono<AdminEnv>();
 
   app.get("/", async (c) => {
     const value = await deps.store.get();
@@ -59,22 +57,7 @@ export function createSettingsRoutes(deps: SettingsRoutesDeps): Hono<OriginEnv> 
 
   app.post(
     "/",
-    async (c, next) => {
-      const { headers } = c.req.raw;
-      const { origin } = c.var;
-      if (origin === null || !isSameOriginRequest(headers, origin)) {
-        return c.json({ message: "Cross-origin request rejected." }, 403);
-      }
-
-      const user = await deps.getSessionUser(headers, origin.proto);
-      if (user === null) {
-        return c.json({ message: "Sign in first." }, 401);
-      }
-      if (!hasRole(user.role, ADMIN_ROLE)) {
-        return c.json({ message: "Only an admin can change the settings." }, 403);
-      }
-      await next();
-    },
+    requireAdmin(deps.getSessionUser),
     // A body that is not JSON, or that comes without a JSON content type, reaches
     // the schema as nothing and fails it.
     validator("json", (value, c) => {

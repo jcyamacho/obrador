@@ -188,7 +188,13 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
         },
       },
     },
-    plugins: [admin({ defaultRole: USER_ROLE, adminRoles: [ADMIN_ROLE] })],
+    plugins: [
+      admin({
+        defaultRole: USER_ROLE,
+        adminRoles: [ADMIN_ROLE],
+        bannedUserMessage: "This account is blocked. Contact an administrator of this site.",
+      }),
+    ],
     databaseHooks: {
       user: {
         create: {

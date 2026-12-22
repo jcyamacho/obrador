@@ -49,6 +49,10 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 **First admin.** The admin must change the initial password from `ADMIN_PASSWORD` at the first sign-in. Until then, the agent host redirects to the change-password page.
 
+**Temporary passwords.** When an admin resets a user's password, the auth server generates the new one, ends the user's sessions and marks the password as one to change. The auth server's admin check, the website's pages for signed-in users and the media service's uploads all refuse the user until then. The password goes only to the admin's browser, in one answer that is not logged or cached. As with every page of the website, code that the agent wrote runs in that browser.
+
+**Blocked and deleted users.** Every request looks the session up in the auth database, so a block, a deletion or a reset takes effect on the next request. A connection that is already open, such as the agent's WebSocket, is not checked again.
+
 ## Choices that weaken the defaults
 
 | Setting | Effect |

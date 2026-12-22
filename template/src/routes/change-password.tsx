@@ -69,7 +69,7 @@ function ChangePasswordPage() {
         {session.user.mustChangePassword && (
           <Alert className="border-amber-300 bg-amber-50 text-amber-950">
             <KeyRound />
-            <AlertTitle>Change your initial password to continue</AlertTitle>
+            <AlertTitle>This password is temporary</AlertTitle>
             <AlertDescription className="text-amber-900">
               The rest of the site opens once you have chosen your own password.
             </AlertDescription>

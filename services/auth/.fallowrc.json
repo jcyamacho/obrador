@@ -9,6 +9,7 @@
       { "name": "origin", "patterns": ["src/origin/**"] },
       { "name": "accounts", "patterns": ["src/accounts/**"] },
       { "name": "settings", "patterns": ["src/settings.ts"] },
+      { "name": "users", "patterns": ["src/users.ts"] },
       { "name": "pages", "patterns": ["src/pages/**"] },
       { "name": "verify", "patterns": ["src/verify.tsx"] },
       { "name": "http", "patterns": ["src/app.ts"] }
@@ -20,9 +21,13 @@
       { "from": "origin", "allow": [] },
       { "from": "accounts", "allow": ["config", "db", "origin"] },
       { "from": "settings", "allow": ["db", "origin", "accounts"] },
+      { "from": "users", "allow": ["accounts"] },
       { "from": "pages", "allow": ["origin", "accounts", "settings"] },
       { "from": "verify", "allow": ["origin", "accounts", "pages"] },
-      { "from": "http", "allow": ["config", "origin", "accounts", "settings", "pages", "verify"] }
+      {
+        "from": "http",
+        "allow": ["config", "origin", "accounts", "settings", "users", "pages", "verify"]
+      }
     ],
     "coverage": {
       "requireAllFiles": true,

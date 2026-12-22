@@ -176,7 +176,7 @@ for images that are part of the design.
 - The pages the auth server itself serves under `/_auth/` (its own login, change password and
   recovery pages) are the administrator's fallback for when the app is broken. You cannot
   change them. Do not link to them from the app.
-- A user who still has an initial password is sent to `/change-password` by every other
+- A user who still has an initial password, or a temporary one from an admin, is sent to `/change-password` by every other
   signed-in page. That page lies outside `_authed/` for this reason. Keep that redirect.
 - In the browser, sign-in, sign-up, sign-out and user administration go through the client
   exported by `src/lib/auth-client.ts`.
@@ -187,7 +187,8 @@ for images that are part of the design.
   decides what the browser shows, and anyone can call a server function directly.
 - A server function never takes a user id from its input. The id comes from the session, and
   the input schema lists only the fields a user can set, so a request cannot reach another
-  user's row or a column that is not meant to be edited.
+  user's row or a column that is not meant to be edited. The exception is a function for admins
+  that acts on another user: it calls `requireRole("admin")` before it uses the id.
 - The photo on the account page at `/account` is the worked example of data that belongs to one
   user. Read the page's route, `src/server/account.ts`, `src/lib/account.ts` and
   `src/db/profiles.ts` before you build a feature with user-owned data.
@@ -197,6 +198,22 @@ for images that are part of the design.
   name and email, updated on every session lookup, plus the fields the app owns. At the start
   that is only the photo's id: add a column when the site needs another field about its users.
   Tables that belong to a user reference `profiles.id`.
+- An admin can delete a user on the admin page, and that deletes the user's `profiles` row. For
+  every foreign key to `profiles.id`, choose what happens to the rows: `onDelete: "cascade"`
+  deletes them with the user, and `onDelete: "set null"` on a nullable column keeps them without
+  an owner. Without `onDelete`, a user who has rows in that table cannot be deleted. When it is
+  not clear whether the content must stay, ask the user.
+- Deleting a user also deletes the photo, but not the other images the user uploaded, because
+  a page can still show them. When a table stores image ids that belong to one user, return them
+  from `deleteUserData` in `src/server/admin.ts` too and delete them in `src/lib/user-deletion.ts`.
+- The admin page keeps its search and its page number in the URL, and the auth server does the
+  searching and the paging. Do not load all users to filter them in the browser.
+- The admin page blocks a user, deletes a user and resets a password through
+  `src/lib/auth-admin.ts`. A password reset answers with a temporary password: show it to the
+  admin once, and never store it, log it or send it to a server function.
+- The preview and the live site share the accounts but not the data. Blocking a user or resetting
+  a password in the preview changes the real account, so try it only with an account made for
+  testing. The preview does not offer to delete a user, because the live data would stay behind.
 
 ## What you must not change, and what is out of reach
 

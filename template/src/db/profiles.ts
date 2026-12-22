@@ -42,6 +42,21 @@ export async function syncProfile(
 }
 
 /**
+ * Deletes the user's row and returns the avatar it had, so that the caller can have the image
+ * deleted. Returns null when there was no avatar or no row. A table that references
+ * `profiles.id` decides with `onDelete` what happens to its own rows: without it, a user who has
+ * rows there cannot be deleted.
+ */
+export async function deleteProfile(db: AppDatabase, userId: string): Promise<string | null> {
+  const [deleted] = await db
+    .delete(profiles)
+    .where(eq(profiles.id, userId))
+    .returning({ avatarImageId: profiles.avatarImageId });
+
+  return deleted?.avatarImageId ?? null;
+}
+
+/**
  * Sets or clears the user's avatar and returns the id it replaced, so that the caller can have
  * the old image deleted. Returns undefined when the user has no profile row.
  */

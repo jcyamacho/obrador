@@ -1,9 +1,8 @@
-import { and, eq, like } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import type { Database } from "@/db/client.ts";
-import { account, session, user } from "@/db/schema.ts";
+import { user } from "@/db/schema.ts";
+import { imposePassword, insertPassword } from "./password-credential.ts";
 import { ADMIN_ROLE, hasRole } from "./roles.ts";
-
-const CREDENTIAL_PROVIDER = "credential";
 
 export type BootstrapAction =
   { kind: "none" } | { kind: "create" } | { kind: "promote"; userId: string };
@@ -11,7 +10,8 @@ export type BootstrapAction =
 /**
  * Decides what the startup bootstrap does. An installation with no admin left
  * (for example after the last one demoted itself) cannot reach the agent, so
- * the account named by ADMIN_EMAIL is restored from the environment.
+ * the account named by ADMIN_EMAIL is restored from the environment. `roles`
+ * are those of the users who can sign in: a blocked admin is no way in.
  */
 export function decideBootstrap(state: {
   roles: readonly (string | null)[];
@@ -27,6 +27,14 @@ export function decideBootstrap(state: {
   return { kind: "create" };
 }
 
+/** True while a block set through the Admin plugin keeps the user from signing in. */
+export function isBlocked(
+  state: { banned: boolean | null; banExpires: Date | null },
+  now: Date,
+): boolean {
+  return state.banned === true && (state.banExpires === null || state.banExpires > now);
+}
+
 export type BootstrapDeps = {
   db: Database;
   admin: { email: string; password: string };
@@ -36,7 +44,7 @@ export type BootstrapDeps = {
 
 /**
  * Creates the first admin, or restores admin access to the ADMIN_EMAIL account,
- * only when no admin exists. Either way the account must change its password
+ * only when no admin can sign in. Either way the account must change its password
  * at the next sign-in.
  */
 export async function bootstrapAdmin(deps: BootstrapDeps): Promise<BootstrapAction> {
@@ -51,7 +59,7 @@ export async function bootstrapAdmin(deps: BootstrapDeps): Promise<BootstrapActi
   return db.transaction(
     (tx) => {
       const candidates = tx
-        .select({ role: user.role })
+        .select({ role: user.role, banned: user.banned, banExpires: user.banExpires })
         .from(user)
         .where(like(user.role, `%${ADMIN_ROLE}%`))
         .all();
@@ -61,22 +69,12 @@ export async function bootstrapAdmin(deps: BootstrapDeps): Promise<BootstrapActi
         .where(eq(user.email, admin.email))
         .all();
 
+      const now = new Date();
+      const usable = candidates.filter((row) => !isBlocked(row, now));
       const action = decideBootstrap({
-        roles: candidates.map((row) => row.role),
+        roles: usable.map((row) => row.role),
         userIdWithAdminEmail: existing[0]?.id ?? null,
       });
-
-      const insertCredential = (userId: string) =>
-        tx
-          .insert(account)
-          .values({
-            id: deps.newId(),
-            accountId: userId,
-            providerId: CREDENTIAL_PROVIDER,
-            userId,
-            password: passwordHash,
-          })
-          .run();
 
       if (action.kind === "create") {
         const userId = deps.newId();
@@ -90,7 +88,7 @@ export async function bootstrapAdmin(deps: BootstrapDeps): Promise<BootstrapActi
             mustChangePassword: true,
           })
           .run();
-        insertCredential(userId);
+        insertPassword(tx, { userId, passwordHash, newId: deps.newId });
       }
 
       if (action.kind === "promote") {
@@ -99,29 +97,13 @@ export async function bootstrapAdmin(deps: BootstrapDeps): Promise<BootstrapActi
           .set({
             role: ADMIN_ROLE,
             emailVerified: true,
-            mustChangePassword: true,
             banned: false,
             banReason: null,
             banExpires: null,
           })
           .where(eq(user.id, userId))
           .run();
-
-        const credential = and(
-          eq(account.userId, userId),
-          eq(account.providerId, CREDENTIAL_PROVIDER),
-        );
-        const updated = tx
-          .update(account)
-          .set({ password: passwordHash })
-          .where(credential)
-          .returning({ id: account.id })
-          .all();
-        if (updated.length === 0) {
-          insertCredential(userId);
-        }
-
-        tx.delete(session).where(eq(session.userId, userId)).run();
+        imposePassword(tx, { userId, passwordHash, newId: deps.newId });
       }
 
       return action;

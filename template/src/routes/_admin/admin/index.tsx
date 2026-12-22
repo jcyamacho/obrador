@@ -1,9 +1,12 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Lock, LockOpen, ShieldCheck, TriangleAlert } from "lucide-react";
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Lock, LockOpen, SearchX, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { UserDialog, type UserDialogState } from "@/components/admin/user-dialog";
+import { UserPager, UserSearch } from "@/components/admin/user-list-controls";
+import { UserRow } from "@/components/admin/user-row";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -12,28 +15,42 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { type AdminUser, listUsers, setSignupEnabled, setUserRole } from "@/lib/auth-admin";
-import { hasRole, type Role } from "@/lib/session";
+  type AdminUser,
+  blockUser,
+  deleteAccount,
+  listUsers,
+  resetPassword,
+  setSignupEnabled,
+  setUserRole,
+  unblockUser,
+} from "@/lib/auth-admin";
+import { deleteImage } from "@/lib/media";
 import { pageTitle } from "@/lib/site";
+import { deleteUser } from "@/lib/user-deletion";
+import { userListPage, userListSearchSchema } from "@/lib/user-list";
+import { deleteUserData } from "@/server/admin";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/_admin/admin/")({
   // The user list comes from the auth server through the browser's session cookie, so this
   // loader has to run in the browser.
   ssr: false,
-  loader: async () => {
-    const [userList, settings] = await Promise.all([listUsers(), getAuthSettings()]);
+  validateSearch: userListSearchSchema,
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => {
+    const [userList, settings] = await Promise.all([listUsers(deps), getAuthSettings()]);
+    const requested = deps.page ?? 1;
+    const position = userListPage(requested, userList.total);
 
-    return { userList, settings };
+    if (position.page !== requested) {
+      throw redirect({ to: "/admin", search: { ...deps, page: position.page }, replace: true });
+    }
+
+    return { userList, position, settings };
   },
   pendingComponent: () => <p className="text-muted-foreground">Loading users…</p>,
   head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
@@ -41,23 +58,68 @@ export const Route = createFileRoute("/_admin/admin/")({
 });
 
 function AdminPage() {
-  const { userList, settings } = Route.useLoaderData();
+  const { userList, position, settings } = Route.useLoaderData();
+  const { email } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { session } = Route.useRouteContext();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<UserDialogState | null>(null);
+  const removeData = useServerFn(deleteUserData);
 
-  async function apply(change: () => Promise<void>) {
+  /** Makes a change and reloads the page's data. Returns whether the change was made. */
+  async function apply(change: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError(null);
 
     try {
       await change();
-      await router.invalidate();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The change could not be saved.");
+      return false;
     } finally {
+      // Also after a failure: a deletion that stops halfway leaves the user blocked.
+      await router.invalidate();
       setBusy(false);
+    }
+  }
+
+  function openDialog(next: UserDialogState) {
+    setError(null);
+    setDialog(next);
+  }
+
+  function showTemporaryPassword(user: AdminUser) {
+    return apply(async () => {
+      const password = await resetPassword(user.id);
+      setDialog({ kind: "temporary-password", user, password });
+    });
+  }
+
+  async function removeUser(user: AdminUser) {
+    const deleted = await apply(() =>
+      deleteUser({
+        block: () => blockUser(user.id),
+        deleteData: () => removeData({ data: { userId: user.id } }),
+        deleteImage,
+        deleteAccount: () => deleteAccount(user.id),
+      }),
+    );
+
+    if (deleted) {
+      setDialog(null);
+    }
+  }
+
+  function confirmDialog() {
+    if (dialog?.kind === "confirm-reset") {
+      void showTemporaryPassword(dialog.user);
+    }
+
+    if (dialog?.kind === "confirm-delete") {
+      void removeUser(dialog.user);
     }
   }
 
@@ -68,7 +130,7 @@ function AdminPage() {
         <p className="text-muted-foreground">Manage who can use the app.</p>
       </header>
 
-      {error && (
+      {error && !dialog && (
         <Alert variant="destructive">
           <TriangleAlert />
           <AlertDescription>{error}</AlertDescription>
@@ -85,35 +147,70 @@ function AdminPage() {
         <CardHeader>
           <CardTitle>Users</CardTitle>
           <CardDescription>
-            {userList.users.length === userList.total
-              ? `${userList.total} in total`
-              : `Showing the newest ${userList.users.length} of ${userList.total}`}
+            {userList.total === 0
+              ? "None found"
+              : `${position.first}–${position.last} of ${userList.total}, newest first`}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead className="text-right">Change role</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {userList.users.map((user) => (
-                <UserRow
-                  key={user.id}
-                  user={user}
-                  isSelf={user.id === session.user.id}
-                  disabled={busy}
-                  onRoleChange={(role) => apply(() => setUserRole(user.id, role))}
-                />
-              ))}
-            </TableBody>
-          </Table>
+        <CardContent className="flex flex-col gap-4">
+          <UserSearch
+            email={email ?? ""}
+            onSearch={(next) => navigate({ search: next === "" ? {} : { email: next } })}
+          />
+          {userList.total === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SearchX />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {email ? `No user has “${email}” in their email` : "There are no users"}
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {userList.users.map((user) => (
+                  <UserRow
+                    key={user.id}
+                    user={user}
+                    isSelf={user.id === session.user.id}
+                    disabled={busy}
+                    onRoleChange={(role) => apply(() => setUserRole(user.id, role))}
+                    onBlockedChange={(blocked) =>
+                      apply(() => (blocked ? blockUser(user.id) : unblockUser(user.id)))
+                    }
+                    onResetPassword={() => openDialog({ kind: "confirm-reset", user })}
+                    onDelete={() => openDialog({ kind: "confirm-delete", user })}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <UserPager email={email} page={position.page} pageCount={position.pageCount} />
         </CardContent>
       </Card>
+
+      {dialog && (
+        <UserDialog
+          state={dialog}
+          error={error}
+          busy={busy}
+          onConfirm={confirmDialog}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
@@ -157,47 +254,5 @@ function SignupCard({ enabled, disabled, onChange }: SignupCardProps) {
         </CardAction>
       </CardHeader>
     </Card>
-  );
-}
-
-interface UserRowProps {
-  user: AdminUser;
-  isSelf: boolean;
-  disabled: boolean;
-  onRoleChange: (role: Role) => void;
-}
-
-function UserRow({ user, isSelf, disabled, onRoleChange }: UserRowProps) {
-  const isAdmin = hasRole(user, "admin");
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">
-        {user.name}
-        {isSelf && <span className="ml-2 text-xs font-normal text-muted-foreground">You</span>}
-      </TableCell>
-      <TableCell>{user.email}</TableCell>
-      <TableCell>
-        {isAdmin ? (
-          <Badge>
-            <ShieldCheck />
-            Admin
-          </Badge>
-        ) : (
-          <Badge variant="outline">User</Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-right">
-        {/* Admins cannot remove their own role, so one admin always remains. */}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={disabled || isSelf}
-          onClick={() => onRoleChange(isAdmin ? "user" : "admin")}
-        >
-          {isAdmin ? "Make user" : "Make admin"}
-        </Button>
-      </TableCell>
-    </TableRow>
   );
 }

@@ -7,6 +7,7 @@ import { moduleLogger } from "./logging.ts";
 import { type OriginEnv, trustedOrigin } from "./origin/middleware.ts";
 import { createPageRoutes } from "./pages/routes.tsx";
 import { createSettingsRoutes, type SettingsStore } from "./settings.ts";
+import { createUserRoutes } from "./users.ts";
 import { createVerifyRoutes } from "./verify.tsx";
 
 const log = moduleLogger("router");
@@ -22,6 +23,8 @@ export type AppDeps = {
   /** Rejects when the database does not answer. */
   pingDatabase: () => Promise<void>;
   recoveryEnabled: boolean;
+  /** Returns the new password, or null when the user does not exist. */
+  setTemporaryPassword: (userId: string) => Promise<string | null>;
 };
 
 /** Every route of the auth server behind the rules that hold for all of them. */
@@ -96,6 +99,11 @@ export function createApp(deps: AppDeps): Hono<OriginEnv> {
       recoveryEnabled: deps.recoveryEnabled,
       getSessionUser,
     }),
+  );
+
+  routes.route(
+    "/users",
+    createUserRoutes({ getSessionUser, setTemporaryPassword: deps.setTemporaryPassword }),
   );
 
   routes.route(

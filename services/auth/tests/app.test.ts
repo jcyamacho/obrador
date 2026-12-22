@@ -22,6 +22,7 @@ function app(overrides: Partial<AppDeps> = {}, user: SessionUser | null = null) 
     settings: { get: async () => ({ signupEnabled: true }), set: async () => {} },
     pingDatabase: async () => {},
     recoveryEnabled: false,
+    setTemporaryPassword: async () => null,
     ...overrides,
   });
   const get = (path: string, headers: Record<string, string> = forwarded, method = "GET") =>

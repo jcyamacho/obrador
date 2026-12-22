@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { type AppDatabase, openDatabase } from "@/db/client.ts";
 import { applyMigrations } from "@/db/migrations.ts";
-import { saveAvatar, syncProfile } from "@/db/profiles.ts";
+import { deleteProfile, saveAvatar, syncProfile } from "@/db/profiles.ts";
 import { profiles } from "@/db/schema.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "obrador-app-profiles-"));
@@ -45,6 +45,25 @@ describe("saveAvatar", () => {
 
   it("reports a user without a profile row", async () => {
     expect(await saveAvatar(db, "nobody", "image-one-0000000000")).toBeUndefined();
+  });
+});
+
+describe("deleteProfile", () => {
+  it("deletes only that user's row and returns the photo it had", async () => {
+    await db.insert(profiles).values({
+      id: "fay",
+      name: "Fay",
+      email: "fay@example.com",
+      avatarImageId: "image-fay-0000000000",
+    });
+
+    expect(await deleteProfile(db, "fay")).toBe("image-fay-0000000000");
+    expect(await row("fay")).toBeUndefined();
+    expect(await row("bo")).toBeDefined();
+  });
+
+  it("accepts a user without a row, so that a deletion can be repeated", async () => {
+    expect(await deleteProfile(db, "nobody")).toBeNull();
   });
 });
 
