@@ -1,5 +1,5 @@
 import { Picture } from "@/components/picture";
-import { cn } from "@/lib/utils";
+import { AvatarFallback, AvatarImage, Avatar as AvatarRoot } from "@/components/ui/avatar";
 
 interface AvatarProps {
   name: string;
@@ -16,22 +16,26 @@ function initials(name: string): string {
   return letters.join("").toUpperCase() || "?";
 }
 
-/** A user's photo in a circle, or their initials on a tinted ground while they have none. */
+/**
+ * A user's photo in a circle, or their initials while they have none and when it cannot be
+ * loaded. It is decorative, so show the name next to it or in the label of what contains it.
+ */
 export function Avatar({ name, imageId, size, className }: AvatarProps) {
-  const frame = cn("shrink-0 rounded-full border bg-accent object-cover", className);
-  const box = { width: size, height: size };
-
-  if (imageId) {
-    return <Picture imageId={imageId} alt="" sizes={`${size}px`} style={box} className={frame} />;
-  }
-
   return (
-    <span
-      aria-hidden="true"
-      style={{ ...box, fontSize: Math.round(size * 0.38) }}
-      className={cn(frame, "flex items-center justify-center font-semibold text-accent-foreground")}
-    >
-      {initials(name)}
-    </span>
+    <AvatarRoot aria-hidden="true" style={{ width: size, height: size }} className={className}>
+      {imageId && (
+        // `keepMounted` puts the photo in the server's HTML. It then covers the initials, which
+        // stay until it has loaded.
+        <AvatarImage
+          key={imageId}
+          keepMounted
+          render={<Picture imageId={imageId} alt="" sizes={`${size}px`} />}
+          className="absolute inset-0 data-error:hidden"
+        />
+      )}
+      <AvatarFallback className="font-semibold" style={{ fontSize: Math.round(size * 0.38) }}>
+        {initials(name)}
+      </AvatarFallback>
+    </AvatarRoot>
   );
 }

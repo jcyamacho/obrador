@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getSession } from "@/lib/auth";
+import { getSession } from "@/server/auth";
 import { hasRole } from "@/lib/session";
 import { getPanelUrl } from "@/server/admin";
 

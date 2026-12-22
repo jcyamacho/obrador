@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type PluginOption, type ViteDevServer } from "vite";
-import viteConfig from "../vite.config.ts";
-import { stableServices } from "./dev-proxy.ts";
+import viteConfig from "../../vite.config.ts";
+import { stableServices } from "../../scripts/dev-proxy.ts";
 
 // Starts a real dev server on a free port, beside the preview. Stand-ins on free ports take the
 // place of the services.
@@ -73,7 +73,7 @@ beforeAll(async () => {
   devServer = await createServer({
     ...config,
     configFile: false,
-    root: join(import.meta.dir, ".."),
+    root: join(import.meta.dir, "../.."),
     cacheDir: join(workDirectory, "vite"),
     logLevel: "silent",
     plugins: withStandIns,

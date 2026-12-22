@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { safeRedirectPath } from "./redirect.ts";
+import { safeRedirectPath } from "@/lib/redirect.ts";
 
 describe("safeRedirectPath", () => {
   it("keeps a path on this origin, with its query and hash", () => {

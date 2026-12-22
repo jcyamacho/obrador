@@ -3,36 +3,24 @@ import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { AvatarEditor } from "@/components/account/avatar-editor";
-import { DetailsForm } from "@/components/account/details-form";
 import { NameForm } from "@/components/account/name-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import type { ProfileDetailsInput } from "@/lib/account";
-import { getProfileDetails, updateAvatar, updateProfileDetails } from "@/server/account";
+import { updateAvatar } from "@/server/account";
+import { requireSession } from "@/server/auth";
 
 export const Route = createFileRoute("/_authed/account")({
-  loader: () => getProfileDetails(),
   component: AccountPage,
 });
 
 function AccountPage() {
-  const details = Route.useLoaderData();
   const { session } = Route.useRouteContext();
   const router = useRouter();
-  const saveDetails = useServerFn(updateProfileDetails);
   const saveAvatar = useServerFn(updateAvatar);
 
-  // After a change the route loads again, so the page shows what the servers hold.
-  async function handleDetails(input: ProfileDetailsInput) {
-    await saveDetails({ data: input });
-    await router.invalidate();
-  }
-
-  async function handleAvatar(imageId: string | null) {
-    const replaced = await saveAvatar({ data: { imageId } });
-    await router.invalidate();
-
-    return replaced;
+  async function readStoredAvatar() {
+    const current = await requireSession();
+    return current.avatarImageId;
   }
 
   return (
@@ -64,12 +52,10 @@ function AccountPage() {
           <AvatarEditor
             name={session.user.name}
             imageId={session.avatarImageId}
-            onSave={handleAvatar}
+            onSave={(imageId) => saveAvatar({ data: { imageId } })}
+            readStored={readStoredAvatar}
+            onSaved={() => router.invalidate()}
           />
-        </AccountSection>
-
-        <AccountSection title="About you" description="Details this site keeps with your account.">
-          <DetailsForm details={details} onSubmit={handleDetails} />
         </AccountSection>
 
         <AccountSection title="Password" description="Choose a new one; you come back here after.">

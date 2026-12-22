@@ -1,6 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AuthHomeLink } from "@/components/auth-card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 
 interface AuthStateProps {
   icon: LucideIcon;
@@ -18,14 +26,18 @@ export function AuthState({ icon: Icon, title, children, actions }: AuthStatePro
   return (
     <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-16">
       <AuthHomeLink />
-      <section className="flex flex-col items-center gap-4 rounded-xl border border-dashed bg-muted/40 p-8 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Icon className="size-5" />
-        </div>
-        <h1 className="text-lg font-semibold">{title}</h1>
-        <p className="text-sm text-muted-foreground">{children}</p>
-        <div className="flex flex-wrap justify-center gap-2">{actions}</div>
-      </section>
+      <Empty className="flex-none border bg-muted/40 p-8">
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="size-12 rounded-full text-muted-foreground">
+            <Icon className="size-5" />
+          </EmptyMedia>
+          <EmptyTitle className="text-lg font-semibold">
+            <h1>{title}</h1>
+          </EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row flex-wrap justify-center">{actions}</EmptyContent>
+      </Empty>
     </main>
   );
 }

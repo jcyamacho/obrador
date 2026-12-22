@@ -6,10 +6,10 @@ import { AuthCard } from "@/components/auth-card";
 import { AuthState } from "@/components/auth-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { destinationAfterSignIn } from "@/lib/auth";
+import { destinationAfterSignIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
@@ -106,16 +106,16 @@ function SignupForm({ requested }: { requested: string | undefined }) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="name">Name</Label>
+        <Field>
+          <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input id="name" name="name" autoComplete="name" required />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Email</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="email">Email</FieldLabel>
           <Input id="email" name="email" type="email" autoComplete="email" required />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="password">Password</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="password">Password</FieldLabel>
           <Input
             id="password"
             name="password"
@@ -124,7 +124,7 @@ function SignupForm({ requested }: { requested: string | undefined }) {
             minLength={8}
             required
           />
-        </div>
+        </Field>
         <Button type="submit" disabled={pending}>
           {pending ? "Creating account…" : "Create account"}
         </Button>

@@ -74,19 +74,37 @@ are as clear.
      return;
    }
 
-   try {
-     await saveCover({ data: { productId, imageId: upload.imageId } });
-     setSaved(true);
-   } catch {
-     await deleteImage(upload.imageId);
+   const { saved, unusedImageId } = await saveImageChange({
+     previousImageId: product.coverImageId,
+     nextImageId: upload.imageId,
+     save: () => saveCover({ data: { productId, imageId: upload.imageId } }),
+     readStored: () => getCoverImageId({ data: { productId } }),
+   });
+
+   if (saved) {
+     await router.invalidate();
+   }
+
+   if (unusedImageId) {
+     await deleteImage(unusedImageId);
+   }
+
+   if (!saved) {
      setProblem("The image was not saved. Try again.");
    }
    ```
 
-   Treat the upload and the save as one change. The server function can throw: the image may
-   not be usable here, the row may be gone, or the media service may not answer. When it
-   throws, delete the image you just uploaded, so that nothing unsaved counts against the
-   user's storage, and show a problem.
+   Treat the upload and the save as one change, and make it with `saveImageChange` from
+   `src/lib/image-change.ts`. The server function can throw: the image may not be usable here,
+   the row may be gone, or the media service may not answer. The call can also fail when only
+   the answer gets lost, and the server may store the id before or after that moment. So never
+   delete the new image after a failed call: the row may point to it, or soon will.
+   `saveImageChange` asks `readStored` which id the row holds to find out whether the change
+   was saved, and names in `unusedImageId` the replaced image, which is safe to delete. After a
+   change that was not saved it names none, and the new image stays in the user's storage.
+
+   `readStored` is a server function that returns the id the row holds now. It checks who can
+   read the row, like any other.
 
    Offer the file picker with `accept={acceptedImageTypes}`. Show three states that differ at a
    glance: working, saved, and a problem.
@@ -95,8 +113,8 @@ are as clear.
    session, and check who can edit the row. When the id differs from the one the row already
    stores, ask the media service whether the caller can use the image before writing.
 
-   `usableImageOwner` from `src/lib/media-ownership.ts` asks the service for that one image
-   with `GET /_media/api/images/<id>`. It returns the id of the user who uploaded it when the
+   `getUsableImageOwner(imageId)` from `src/server/media.server.ts` asks the service for that
+   one image with `GET /_media/api/images/<id>`. It returns the id of the user who uploaded it when the
    caller uploaded it or is an admin, and null otherwise. Decide with the result:
 
    - Data that several admins share, such as products: any non-null owner is fine. An admin
@@ -121,27 +139,24 @@ are as clear.
        const changed = data.imageId !== product.coverImageId;
 
        if (changed && data.imageId) {
-         const owner = await usableImageOwner({
-           imageId: data.imageId,
-           mediaUrl: env.MEDIA_INTERNAL_URL,
-           headers: sessionLookupHeaders(getRequestHeaders(), directRequestHost(env)),
-         });
+         const owner = await getUsableImageOwner(data.imageId);
 
          if (owner === null) {
            throw new Error("That image cannot be used here.");
          }
        }
 
-       // Write the id to the row and return the id it replaced.
+       // Write the id to the row and return { previousImageId }, the id it replaced.
      });
    ```
 
-   Take the imports for this code from the top of `src/server/account.ts`.
+   Import `getUsableImageOwner` from `@/server/media.server`, `imageIdSchema` from
+   `@/lib/media` and `requireRole` from `@/server/auth`. `src/server/account.ts` shows the rest.
 
    For data that belongs to one user, take the user from `requireSession()` instead, filter
    the row by `user.id`, and require `owner === user.id`.
 
-   Keep every question about who owns an image in `src/lib/media-ownership.ts`.
+   Ask who owns an image only through `getUsableImageOwner`.
 
 4. **Show it.** `Picture` from `src/components/picture.tsx` writes `src` and `srcset` for the
    three sizes. Pass `sizes` with the width the image has on the page, so the browser fetches
@@ -160,11 +175,12 @@ are as clear.
    site's own origin, so a tag that needs an absolute URL, such as an Open Graph image, needs
    the site's origin in front of it.
 
-5. **Clean up.** After the row points to another image or to none, call `deleteImage(oldId)`
-   in the browser. The service accepts it only from the owner or an admin. It stops counting
-   the image against the owner's storage at once and removes its files after 30 days. With a
-   shared image library (below), skip this step: another row may use the same image, so
-   images leave only when an admin deletes them from the library.
+5. **Clean up.** After every change, including a removal with `nextImageId: null`, call
+   `deleteImage(unusedImageId)` in the browser when `saveImageChange` names an image, as in
+   step 2. The service accepts it only from the owner or an admin. It stops counting the image
+   against the owner's storage at once and removes its files after 30 days. With a shared image
+   library (below), do not delete `unusedImageId`: another row may use that image, so it leaves
+   only when an admin deletes it from the library.
 
 ## A shared image library for admins
 
@@ -176,7 +192,7 @@ admin can reuse any product photo, build a library page under `_admin/`:
   page and `limit` (1 to 100, default 50) for the page size. Each image has `id`,
   `ownerId`, `type`, `width`, `height`, `bytes`, `created` and `urls`.
 - Picking an image stores its id through a server function that requires the admin role and
-  accepts any non-null owner from `usableImageOwner`.
+  accepts any non-null owner from `getUsableImageOwner`.
 - Deleting from the library calls `deleteImage(id)`. Before that, check in the app's database
   that no row uses the id, or tell the admin which rows lose their image.
 - Storage still counts per uploader: each image counts against the quota of the admin who

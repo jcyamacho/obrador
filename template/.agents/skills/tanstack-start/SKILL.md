@@ -29,7 +29,7 @@ the same import works in loaders, `beforeLoad`, components and other server func
 ```ts
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSession } from "@/lib/auth";
+import { requireSession } from "@/server/auth";
 
 const renameSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 
@@ -138,7 +138,7 @@ export const Route = createFileRoute("/api/webhooks/billing")({
 A handler gets the standard `Request` and returns a standard `Response`. Validate the body with
 Zod, and check the caller's identity (a signature, or the session) in the handler.
 `requireSession()` answers a signed-out caller with a redirect to `/login`. When the caller is a
-program rather than a browser, call `getSession()` from `src/lib/auth.ts` instead and return a
+program rather than a browser, call `getSession()` from `src/server/auth.ts` instead and return a
 401 response when it returns `null`.
 
 ## Forms

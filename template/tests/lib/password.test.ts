@@ -4,7 +4,7 @@ import {
   isExpiredTokenError,
   readResetLink,
   resetPasswordSchema,
-} from "./password.ts";
+} from "@/lib/password.ts";
 
 const fieldErrors = (
   schema: typeof changePasswordSchema | typeof resetPasswordSchema,

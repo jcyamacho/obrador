@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { imageIdSchema, imageSrcSet, imageUrl, uploadImage, uploadProblem } from "./media.ts";
+import { imageIdSchema, imageSrcSet, imageUrl, uploadImage, uploadProblem } from "@/lib/media.ts";
 
 const id = "Zx3k9_Qw-7LmN2pR8sT1uV";
 

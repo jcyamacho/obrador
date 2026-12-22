@@ -6,7 +6,7 @@ import { AuthCard } from "@/components/auth-card";
 import { PasswordField } from "@/components/password-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { destinationAfterSignIn, requireSignedIn } from "@/lib/auth";
+import { destinationAfterSignIn, requireSignedIn } from "@/server/auth";
 import { authClient } from "@/lib/auth-client";
 import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
 

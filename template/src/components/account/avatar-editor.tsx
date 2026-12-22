@@ -1,7 +1,9 @@
 import { ImageUp, LoaderCircle, Trash2, TriangleAlert } from "lucide-react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { saveImageChange } from "@/lib/image-change";
 import {
   acceptedImageTypes,
   deleteImage,
@@ -21,13 +23,17 @@ interface AvatarEditorProps {
   imageId: string | null;
   /** Stores the new id, or null to remove the photo, and answers with the id it replaced. */
   onSave: (imageId: string | null) => Promise<{ previousImageId: string | null }>;
+  /** Reads the id the server holds now. */
+  readStored: () => Promise<string | null>;
+  /** Loads the page's data again after a change. */
+  onSaved: () => Promise<void>;
 }
 
 /**
  * Uploads, replaces and removes the user's photo. The browser sends the file to the media
  * service, and only the id it answers with goes to the app.
  */
-export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
+export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: AvatarEditorProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [maxFileBytes, setMaxFileBytes] = useState<number | null>(null);
@@ -47,27 +53,28 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
     };
   }, []);
 
-  // Upload and save act as one change: the image the profile pointed to before is deleted once
-  // nothing shows it, and a new upload whose save failed is deleted so it does not count.
-  async function save(next: string | null, savedLabel: string) {
-    try {
-      const { previousImageId } = await onSave(next);
+  async function save(nextImageId: string | null, savedLabel: string) {
+    const { saved, unusedImageId } = await saveImageChange({
+      previousImageId: imageId,
+      nextImageId,
+      save: () => onSave(nextImageId),
+      readStored,
+    });
 
-      if (previousImageId && previousImageId !== next) {
-        await deleteImage(previousImageId);
-      }
-
-      setStatus({ kind: "saved", label: savedLabel });
-    } catch {
-      if (next) {
-        await deleteImage(next);
-      }
-
-      setStatus({
-        kind: "problem",
-        message: "The photo was not saved. Try again.",
-      });
+    // The page shows the new photo before the old one is deleted.
+    if (saved) {
+      await onSaved();
     }
+
+    if (unusedImageId) {
+      await deleteImage(unusedImageId);
+    }
+
+    setStatus(
+      saved
+        ? { kind: "saved", label: savedLabel }
+        : { kind: "problem", message: "The photo was not saved. Try again." },
+    );
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
@@ -133,13 +140,10 @@ export function AvatarEditor({ name, imageId, onSave }: AvatarEditorProps) {
       </div>
 
       {status.kind === "problem" && (
-        <p
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-        >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {status.message}
-        </p>
+        <Alert variant="destructive">
+          <TriangleAlert />
+          <AlertDescription>{status.message}</AlertDescription>
+        </Alert>
       )}
       <p role="status" className="min-h-5 text-sm">
         {status.kind === "working" && (

@@ -5,8 +5,8 @@ import { AuthCard } from "@/components/auth-card";
 import { AuthState } from "@/components/auth-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { getAuthSettings } from "@/server/auth-settings";
 
@@ -87,10 +87,10 @@ function RecoveryForm() {
             <AlertDescription>The request could not be sent. Try again.</AlertDescription>
           </Alert>
         )}
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Email</Label>
+        <Field>
+          <FieldLabel htmlFor="email">Email</FieldLabel>
           <Input id="email" name="email" type="email" autoComplete="email" required />
-        </div>
+        </Field>
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send reset link"}
         </Button>

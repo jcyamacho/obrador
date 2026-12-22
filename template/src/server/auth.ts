@@ -1,30 +1,26 @@
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeaders } from "@tanstack/react-start/server";
-import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { profiles } from "@/db/schema";
+import { syncProfile } from "@/db/profiles";
 import { env } from "@/env";
 import { safeRedirectPath } from "@/lib/redirect";
 import {
   accessRedirect,
-  directRequestHost,
   hasRole,
   landingPath,
   parseSession,
   type Role,
   type Session,
-  type SessionUser,
-  sessionLookupHeaders,
   toProfile,
 } from "@/lib/session";
+import { callerHeaders } from "@/server/caller-headers.server";
 
 const lookupTimeoutMs = 5000;
 
-async function lookUpSession(incoming: Headers): Promise<Session | null> {
+async function lookUpSession(): Promise<Session | null> {
   const url = new URL("/_auth/api/get-session", env.AUTH_INTERNAL_URL);
   const response = await fetch(url, {
-    headers: sessionLookupHeaders(incoming, directRequestHost(env)),
+    headers: callerHeaders(),
     signal: AbortSignal.timeout(lookupTimeoutMs),
   });
 
@@ -36,33 +32,6 @@ async function lookUpSession(incoming: Headers): Promise<Session | null> {
   return parseSession(body);
 }
 
-// SQLite allows one writer at a time, and this runs on every session lookup. Reading first
-// keeps requests with an unchanged profile from taking the write lock at all. The read also
-// brings the avatar, which every signed-in page shows in its header.
-async function syncProfile(user: SessionUser): Promise<string | null> {
-  const profile = toProfile(user);
-
-  const [stored] = await db
-    .select({ name: profiles.name, email: profiles.email, avatar: profiles.avatarImageId })
-    .from(profiles)
-    .where(eq(profiles.id, profile.id));
-  const avatarImageId = stored?.avatar ?? null;
-
-  if (stored?.name === profile.name && stored.email === profile.email) {
-    return avatarImageId;
-  }
-
-  await db
-    .insert(profiles)
-    .values(profile)
-    .onConflictDoUpdate({
-      target: profiles.id,
-      set: { name: profile.name, email: profile.email, updatedAt: new Date() },
-    });
-
-  return avatarImageId;
-}
-
 /**
  * The current session, or `null` when nobody is signed in. It asks the auth server on every call
  * and keeps the user's row in `profiles` up to date. Works in `beforeLoad`, loaders and server
@@ -70,14 +39,13 @@ async function syncProfile(user: SessionUser): Promise<string | null> {
  */
 export const getSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<Session | null> => {
-    const incoming = getRequestHeaders();
-    const session = await lookUpSession(incoming);
+    const session = await lookUpSession();
 
     if (!session) {
       return null;
     }
 
-    const avatarImageId = await syncProfile(session.user);
+    const avatarImageId = await syncProfile(db, toProfile(session.user));
 
     return { ...session, avatarImageId };
   },

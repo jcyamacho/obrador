@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { env } from "@/env";
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/server/auth";
 
 /**
  * The address of the Obrador panel, the one way from the app to the rest of the installation. The

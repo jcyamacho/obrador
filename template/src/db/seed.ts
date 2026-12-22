@@ -7,8 +7,6 @@ const demoProfile = {
   id: "seed-demo-user",
   name: "Demo User",
   email: "demo@example.com",
-  bio: "An example profile. `obrador db reset-dev` recreates the database and runs this script.",
-  phone: "+1 555 0100",
 };
 
 await db.insert(profiles).values(demoProfile).onConflictDoNothing();

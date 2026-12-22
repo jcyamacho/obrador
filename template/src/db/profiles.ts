@@ -1,36 +1,44 @@
 import { eq } from "drizzle-orm";
-import type { ProfileDetails } from "../lib/account.ts";
 import type { AppDatabase } from "./client.ts";
 import { profiles } from "./schema.ts";
 
 // Queries on `profiles`. Each takes the database and the id of the user it acts for, so the
 // caller decides whose row is touched and a test can run the query against its own file.
 
-export async function findProfileDetails(
+/** The columns of a profile that are copies of what the auth server holds. */
+export type ProfileIdentity = Pick<typeof profiles.$inferSelect, "id" | "name" | "email">;
+
+/**
+ * Creates the user's row, or updates its copies of the name and the email, and returns the
+ * user's avatar.
+ *
+ * SQLite allows one writer at a time, and this runs on every session lookup. Reading first
+ * keeps requests with an unchanged profile from taking the write lock at all. The read also
+ * brings the avatar, which every signed-in page shows in its header.
+ */
+export async function syncProfile(
   db: AppDatabase,
-  userId: string,
-): Promise<ProfileDetails | undefined> {
-  const [details] = await db
-    .select({ bio: profiles.bio, phone: profiles.phone })
+  identity: ProfileIdentity,
+): Promise<string | null> {
+  const [stored] = await db
+    .select({ name: profiles.name, email: profiles.email, avatar: profiles.avatarImageId })
     .from(profiles)
-    .where(eq(profiles.id, userId));
+    .where(eq(profiles.id, identity.id));
+  const avatarImageId = stored?.avatar ?? null;
 
-  return details;
-}
+  if (stored?.name === identity.name && stored.email === identity.email) {
+    return avatarImageId;
+  }
 
-/** Returns false when the user has no profile row. */
-export async function saveProfileDetails(
-  db: AppDatabase,
-  userId: string,
-  details: ProfileDetails,
-): Promise<boolean> {
-  const updated = await db
-    .update(profiles)
-    .set({ bio: details.bio, phone: details.phone, updatedAt: new Date() })
-    .where(eq(profiles.id, userId))
-    .returning({ id: profiles.id });
+  await db
+    .insert(profiles)
+    .values(identity)
+    .onConflictDoUpdate({
+      target: profiles.id,
+      set: { name: identity.name, email: identity.email, updatedAt: new Date() },
+    });
 
-  return updated.length > 0;
+  return avatarImageId;
 }
 
 /**

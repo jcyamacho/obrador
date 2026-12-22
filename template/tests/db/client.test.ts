@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { databasePath, openDatabase } from "./client.ts";
-import { applyMigrations } from "./migrations.ts";
-import { profiles } from "./schema.ts";
+import { databasePath, openDatabase } from "@/db/client.ts";
+import { applyMigrations } from "@/db/migrations.ts";
+import { profiles } from "@/db/schema.ts";
 
 // These tests run against a real SQLite file with the committed migrations applied, so they
 // also fail when a migration no longer matches the schema.

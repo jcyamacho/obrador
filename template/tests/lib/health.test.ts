@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { healthResponse } from "./health.ts";
+import { healthResponse } from "@/lib/health.ts";
 
 describe("healthResponse", () => {
   afterEach(() => {

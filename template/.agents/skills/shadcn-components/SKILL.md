@@ -1,9 +1,28 @@
 ---
 name: shadcn-components
-description: How to add and use shadcn/ui components in this app, which uses the Base UI variant and Tailwind CSS v4. Read before adding a UI component, before composing UI from the components in src/components/ui, and when a component prop such as asChild does not compile.
+description: How to find, add and use UI components in this app, which uses the Base UI variant of shadcn/ui and Tailwind CSS v4. Read before creating any component, including a custom one, before adding a shadcn/ui component, before composing UI from the components in src/components/ui, and when a component prop such as asChild does not compile.
 ---
 
 # shadcn/ui components
+
+## Before you write a component
+
+Look for a component that does the job, in this order, and stop at the first one that fits:
+
+1. `src/components/`: the app's own components.
+2. `src/components/ui/`: the shadcn/ui components that are already installed.
+3. The shadcn registry. Search it by a word for what the component does, and try other names
+   for the same thing before you decide that it is not there:
+
+   ```sh
+   bun --bun shadcn search @shadcn -q dialog -t ui
+   ```
+
+   If the registry has the component, install it as the next section describes.
+
+Write your own component only when none of these fits, and put it in `src/components/`. Build it
+from the components in `src/components/ui/`, and install the ones it needs. A component that
+differs only in its style is not a reason to write a new one: pass `className` instead.
 
 ## Adding a component
 
@@ -23,8 +42,7 @@ bun fmt
 - Run `bun fmt` afterwards: the CLI can touch `src/styles/app.css`, which the format check covers.
 - Commit the new files in `src/components/ui/` and any change to `package.json`,
   `bun.lock` and `src/styles/app.css`.
-- To see what exists, run `bun --bun shadcn search @shadcn`. To see how a component is used,
-  run `bun --bun shadcn docs <name>`.
+- To see how a component is used, run `bun --bun shadcn docs <name>`.
 
 Do not restyle the generated files in `src/components/ui/` for one screen: pass `className` from the place where you use the component, or
 build your own component around them in `src/components/`. Change a generated file only when

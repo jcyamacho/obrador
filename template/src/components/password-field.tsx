@@ -1,6 +1,6 @@
 import { useId } from "react";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 interface PasswordFieldProps {
   name: string;
@@ -14,8 +14,8 @@ export function PasswordField({ name, label, autoComplete, errors }: PasswordFie
   const id = useId();
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Field data-invalid={errors ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
         id={id}
         name={name}
@@ -24,11 +24,7 @@ export function PasswordField({ name, label, autoComplete, errors }: PasswordFie
         aria-invalid={errors ? true : undefined}
         aria-describedby={errors ? `${id}-error` : undefined}
       />
-      {errors && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
-          {errors[0]}
-        </p>
-      )}
-    </div>
+      <FieldError id={`${id}-error`}>{errors?.[0]}</FieldError>
+    </Field>
   );
 }

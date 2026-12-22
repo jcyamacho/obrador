@@ -7,7 +7,7 @@ import {
   parseSession,
   sessionLookupHeaders,
   toProfile,
-} from "./session.ts";
+} from "@/lib/session.ts";
 
 const authServerAnswer = {
   session: { id: "s1", token: "secret-session-token", userId: "u1" },

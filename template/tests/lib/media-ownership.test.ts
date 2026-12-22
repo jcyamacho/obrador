@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { type ImageRequest, usableImageOwner } from "./media-ownership.ts";
+import { type ImageRequest, usableImageOwner } from "@/lib/media-ownership.ts";
 
 // A stand-in for the media service: it knows each image's owner and which cookie is an admin,
 // and answers the image lookup as the service does.

@@ -18,10 +18,8 @@ export const profiles = sqliteTable("profiles", {
   // Copies of what the auth server holds, refreshed on every session lookup.
   name: text("name").notNull(),
   email: text("email").notNull(),
-  // Owned by the app. Placeholders: replace them with the fields this site needs.
-  bio: text("bio"),
-  phone: text("phone"),
-  // The id of an image in the media service. The file itself never enters this database.
+  // Owned by the app. The id of an image in the media service: the file itself never enters this
+  // database.
   avatarImageId: text("avatar_image_id"),
   ...timestamps,
 });

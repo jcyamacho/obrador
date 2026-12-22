@@ -1,7 +1,7 @@
 import { type SubmitEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { displayNameSchema } from "@/lib/account";
 import { authClient } from "@/lib/auth-client";
 
@@ -43,25 +43,27 @@ export function NameForm({ name, onSaved }: NameFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2" noValidate>
-      <Label htmlFor={nameId}>Name</Label>
-      <div className="flex gap-2">
-        <Input
-          id={nameId}
-          name="name"
-          defaultValue={name}
-          autoComplete="name"
-          aria-invalid={status.kind === "error" ? true : undefined}
-          aria-describedby={`${nameId}-status`}
-        />
-        <Button type="submit" variant="outline" disabled={pending}>
-          {pending ? "Saving…" : "Save name"}
-        </Button>
-      </div>
-      <p id={`${nameId}-status`} role="status" className="min-h-5 text-sm">
-        {status.kind === "error" && <span className="text-destructive">{status.message}</span>}
-        {status.kind === "saved" && <span className="text-emerald-700">Name saved.</span>}
-      </p>
+    <form onSubmit={handleSubmit} noValidate>
+      <Field data-invalid={status.kind === "error" ? true : undefined}>
+        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+        <div className="flex gap-2">
+          <Input
+            id={nameId}
+            name="name"
+            defaultValue={name}
+            autoComplete="name"
+            aria-invalid={status.kind === "error" ? true : undefined}
+            aria-describedby={`${nameId}-status`}
+          />
+          <Button type="submit" variant="outline" disabled={pending}>
+            {pending ? "Saving…" : "Save name"}
+          </Button>
+        </div>
+        <p id={`${nameId}-status`} role="status" className="min-h-5 text-sm">
+          {status.kind === "error" && <span className="text-destructive">{status.message}</span>}
+          {status.kind === "saved" && <span className="text-emerald-700">Name saved.</span>}
+        </p>
+      </Field>
     </form>
   );
 }

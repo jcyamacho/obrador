@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { forwardedOrigin, stableServiceProxy } from "./dev-proxy.ts";
+import { forwardedOrigin, stableServiceProxy } from "../../scripts/dev-proxy.ts";
 
 describe("stableServiceProxy", () => {
   it("adds no proxy without a preview host", () => {

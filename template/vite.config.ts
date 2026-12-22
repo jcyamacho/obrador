@@ -22,7 +22,13 @@ export default defineConfig(({ command }) => ({
   plugins: [
     stableServices(process.env.PREVIEW_HOST),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      importProtection: {
+        // A build fails when browser code reaches one of these files. The list replaces the
+        // default one, whose only entry is the first.
+        client: { files: ["**/*.server.*", "src/db/**", "src/env.ts"] },
+      },
+    }),
     nitro({
       preset: "bun",
       plugins: ["./src/startup.ts"],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { decideVersionAction, type VersionSituation } from "./build-version.ts";
+import { decideVersionAction, type VersionSituation } from "@/lib/build-version.ts";
 
 const behind: VersionSituation = {
   trigger: "visible",
