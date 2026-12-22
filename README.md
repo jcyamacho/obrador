@@ -2,9 +2,9 @@
 
 Your own website, changed by an AI agent when you ask for it. You run one container and get a working website with sign-in, a chat with a coding agent that edits the website, a live preview of every change, and a panel to publish changes or go back to an earlier version. You need no terminal, no CI pipeline and no hosting setup beyond the container.
 
-[![Watch the tutorial: ask the agent for a change, check it in the preview and publish it](docs/media/tutorial.jpg)](docs/media/tutorial.mp4)
+**Watch the tutorial** (2 minutes). The video starts muted, so turn the sound on to hear the narration.
 
-[Watch the tutorial](docs/media/tutorial.mp4) (2 minutes, with sound).
+https://github.com/user-attachments/assets/1de591b5-5720-49d6-85dd-7333f3c735cc
 
 ## How it works
 
