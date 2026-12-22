@@ -4,6 +4,7 @@ import type { MediaUsage } from "@/db/media.ts";
 import type { Status } from "@/deployer.ts";
 import { type Place, StateBadge, Time, type Visual } from "@/panel/layout.tsx";
 import type { ReleaseRecord } from "@/state.ts";
+import type { PairingResult } from "@/t3/pairing.ts";
 import { MemoryFrame } from "./memory.tsx";
 import { OpenLink } from "./open-link.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
@@ -77,10 +78,12 @@ export type ReleasesView = {
   // True when the installation can tell the memory of its parts apart.
   memoryByPart?: boolean;
   places?: readonly Place[];
+  // The answer to a pairing link created from the agent's card.
+  pairing?: PairingResult | null;
 };
 
 export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Element {
-  const { start = null, media = null, memoryByPart = false, places = [] } = view;
+  const { start = null, media = null, memoryByPart = false, places = [], pairing = null } = view;
   const place = (name: string) => places.find((entry) => entry.name === name);
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
@@ -139,7 +142,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
         </section>
       )}
       <section class="parts" aria-label="Agent and preview">
-        <AgentCard status={status} place={place("Agent")} />
+        <AgentCard status={status} place={place("Agent")} pairing={pairing} />
         <PreviewCard status={status} place={place("Preview")} />
       </section>
       {memoryByPart ? <MemoryFrame /> : null}

@@ -28,6 +28,7 @@ import {
 } from "./forms.ts";
 import type { Notice } from "./layout.tsx";
 import { agentStoppedPage, maintenancePage } from "./maintenance.tsx";
+import { createPairingAnswers } from "./pairing-answers.ts";
 import { documents } from "./renderer.tsx";
 import { createViews } from "./views.ts";
 
@@ -90,6 +91,7 @@ export function createPanelHandler(
 ): (request: Request) => Promise<Response> {
   const views = createViews(operations, settings);
   const flash = createFlash();
+  const pairingAnswers = createPairingAnswers();
   // Without strict matching, a path answers with or without its last slash: the overview is
   // both `/_obrador` and `/_obrador/`.
   const app = new Hono<PanelEnv>({ strict: false });
@@ -218,11 +220,12 @@ export function createPanelHandler(
     await next();
   });
 
-  panel.get("/", (c) => views.overview(c));
+  panel.get("/", (c) => views.overview(c, pairingAnswers.take(c)));
   panel.get("/approvals", (c) => views.approvals(c));
   panel.get("/env", (c) => views.variables(c));
   panel.get("/backups", (c) => views.backups(c));
-  panel.get("/pair", (c) => views.pairing(c, null));
+  // Pairing is part of the overview. A browser that opens this address is sent there.
+  panel.get("/pair", (c) => c.redirect(OVERVIEW, 303));
 
   panel.get(
     "/logs",
@@ -324,10 +327,10 @@ export function createPanelHandler(
     const baseUrl = pairingBaseUrl(settings.agentHost, c.var.scheme);
     const result = await operations.pairingLink(baseUrl);
     log.info("Pairing link requested by {actor}", { actor: c.var.actor });
-    // Asked from the getting started block: the admin stays on the home page.
     const { from } = await c.req.parseBody();
-    if (from === "start") return views.overview(c, result);
-    return views.pairing(c, result);
+    const askedFrom = from === "start" ? "getting-started" : "agent-card";
+    pairingAnswers.keep(c, { askedFrom, result });
+    return c.redirect(OVERVIEW, 303);
   });
 
   panel.on(["GET", "POST"], "*", (c) =>

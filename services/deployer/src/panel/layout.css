@@ -494,6 +494,13 @@ button.link {
   color: var(--muted);
   font-size: 14px;
 }
+.part .link-box,
+.part pre {
+  margin: 8px 0 4px;
+}
+.part pre {
+  max-height: 160px;
+}
 .part-actions {
   display: flex;
   flex-wrap: wrap;

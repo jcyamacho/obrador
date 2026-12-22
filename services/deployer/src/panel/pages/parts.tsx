@@ -2,6 +2,7 @@ import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Status } from "@/deployer.ts";
 import { type Place, StateBadge } from "@/panel/layout.tsx";
+import type { PairingResult } from "@/t3/pairing.ts";
 import {
   AgentIcon,
   CancelIcon,
@@ -12,6 +13,7 @@ import {
   StopIcon,
 } from "./icons.tsx";
 import { OpenLink } from "./open-link.tsx";
+import { PairingOutcome } from "./pairing.tsx";
 import { PostForm } from "./post-form.tsx";
 
 type PartProps = {
@@ -22,6 +24,8 @@ type PartProps = {
   idle: boolean;
   what: Child;
   place: Place | undefined;
+  // The answer to an action of this card.
+  answer?: Child;
   // The controls that lead to the part. They stay on the left.
   links?: Child;
   // The control that turns the part on or off. It stays on the right.
@@ -31,7 +35,7 @@ type PartProps = {
 // A card keeps each control in the same place in every state, so a control changes its look
 // when the state changes, never its position.
 function Part(props: PartProps): JSX.Element {
-  const { name, icon, badge, idle, what, place, links, power } = props;
+  const { name, icon, badge, idle, what, place, answer, links, power } = props;
   return (
     <article class={idle ? "part part-idle" : "part"}>
       <div class="part-head">
@@ -43,6 +47,7 @@ function Part(props: PartProps): JSX.Element {
       </div>
       <p class="part-what">{what}</p>
       {place === undefined ? null : <p class="host">{place.host}</p>}
+      {answer}
       {power === undefined ? null : (
         <div class="part-actions">
           {links}
@@ -88,7 +93,40 @@ function Start({ action, label }: StartProps): JSX.Element {
 
 type PartCardProps = { status: Status; place: Place | undefined };
 
-export function AgentCard({ status, place }: PartCardProps): JSX.Element {
+type AgentLinksProps = { place: Place | undefined; pairing: PairingResult | null };
+
+// Once a pairing link exists, both controls keep their place: the first one opens the link, and
+// the second one goes back to the card without it.
+function AgentLinks({ place, pairing }: AgentLinksProps): JSX.Element {
+  if (pairing?.kind === "link") {
+    return (
+      <>
+        <OpenLink href={pairing.url} primary={true} label="Open the agent and link this browser">
+          Open and link
+        </OpenLink>
+        <a class="button" href="/_obrador/" aria-label="Close the link">
+          <CancelIcon />
+          Close
+        </a>
+      </>
+    );
+  }
+  return (
+    <>
+      <Open place={place} label="Open the agent" on={true} />
+      <PostForm action="/_obrador/pair">
+        <button>
+          <LinkIcon />
+          Link this browser
+        </button>
+      </PostForm>
+    </>
+  );
+}
+
+type AgentCardProps = PartCardProps & { pairing: PairingResult | null };
+
+export function AgentCard({ status, place, pairing }: AgentCardProps): JSX.Element {
   if (status.agent === "stopped") {
     return (
       <Part
@@ -120,15 +158,8 @@ export function AgentCard({ status, place }: PartCardProps): JSX.Element {
       idle={false}
       what="Ask it for changes to your website."
       place={place}
-      links={
-        <>
-          <Open place={place} label="Open the agent" on={true} />
-          <a class="button" href="/_obrador/pair">
-            <LinkIcon />
-            Link this browser
-          </a>
-        </>
-      }
+      answer={pairing === null ? null : <PairingOutcome result={pairing} />}
+      links={<AgentLinks place={place} pairing={pairing} />}
       power={
         <details class="takeover">
           <summary>

@@ -12,7 +12,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 | Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
 | Backups | Lists database backups and restores one |
 
-The agent's card on the Overview page has the "Link this browser" button, which creates a one-time T3 Code pairing link for the current browser.
+The agent's card on the Overview page has the "Link this browser" button. It creates a one-time T3 Code pairing link and shows it on the card. Press "Open and link" to link the current browser, or open the address in another browser or device to link that one.
 
 The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high. The figures update every 5 seconds without reloading the page.
 
@@ -21,7 +21,7 @@ The memory figures are resident memory. A page that several processes share coun
 1. The init step creates the directories, generates the auth secret in `/data/secrets`, and creates the workspace from the seed app.
 2. The deployer starts the seed release built into the image, so the app answers at once.
 3. Sign in on the agent host with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. You must change the password before you can do anything else.
-4. Open the panel, press "Link this browser" on the agent's card and follow the link to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
+4. Open the panel, press "Link this browser" on the agent's card, and then "Open and link" to pair with T3 Code. The app's repository, `/data/workspace`, is registered as a T3 Code project on the first start. If the project is missing, add that directory as a project from T3 Code.
 
 If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in.
 

@@ -19,8 +19,9 @@ These rules apply to the deployer, its panel and the `obrador` CLI.
 - A part of a page that must update by itself is a document of its own. The page shows it in a
   frame, and the document reloads itself.
 - An action is a `POST` that answers with a redirect to the page that shows its result. The next
-  page shows the result once, as a notice. The only exception is a result that must not be
-  stored, such as a one-time link: its `POST` answers with the page.
+  page shows the result once, as a notice. An action never answers with a page of its own,
+  because a reload would send the form again. A result that must not be stored in the browser, such as a one-time
+  link, waits in the deployer's memory, and the browser gets only a random id for it.
 - Controls keep their place. In every state of a card, each control stays in the same position. A
   state changes how a control looks, not where it is. In the card of a part that turns on and
   off, the links that open the part stay on the left, and the control that turns it on or off

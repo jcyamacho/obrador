@@ -5,6 +5,7 @@ import type { DeployMode } from "@/state.ts";
 import type { PairingResult } from "@/t3/pairing.ts";
 import { CheckIcon } from "./icons.tsx";
 import { OpenLink } from "./open-link.tsx";
+import { PairingOutcome } from "./pairing.tsx";
 import { PostForm } from "./post-form.tsx";
 
 // A filled disc with a check for a finished step.
@@ -50,28 +51,6 @@ export type OnboardingContext = {
   // The answer to a pairing link created from this block, shown inside its step.
   pairing: PairingResult | null;
 };
-
-function PairingOutcome({ result }: { result: PairingResult | null }): JSX.Element | null {
-  if (result === null) return null;
-  if (result.kind === "link") {
-    return (
-      <>
-        <p class="link-box">
-          <a href={result.url} target="_blank" rel="noopener">
-            {result.url}
-          </a>
-        </p>
-        <p>It works once. Open it in the browser you want to link.</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <p>No link was recognized. This is what T3 Code printed:</p>
-      <pre>{result.output}</pre>
-    </>
-  );
-}
 
 type CurrentChoiceProps = { mode: DeployMode; chosen: boolean };
 
@@ -159,7 +138,7 @@ function StepBody({ step, context }: { step: Step; context: OnboardingContext })
               {step.done ? "Create another pairing link" : "Create pairing link"}
             </button>
           </PostForm>
-          <PairingOutcome result={context.pairing} />
+          {context.pairing === null ? null : <PairingOutcome result={context.pairing} />}
         </>
       );
     case "credential":

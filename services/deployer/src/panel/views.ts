@@ -2,7 +2,6 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { LogKind, PanelOperations } from "@/deployer.ts";
 import { errorMessage } from "@/logging.ts";
-import type { PairingResult } from "@/t3/pairing.ts";
 import { type PanelContext, type PanelSettings, panelWarnings } from "./context.ts";
 import type { Shell } from "./layout.tsx";
 import { type ApprovalView, approvalsPage } from "./pages/approvals.tsx";
@@ -12,7 +11,7 @@ import { memoryDocument } from "./pages/memory.tsx";
 import { messagePage } from "./pages/message.tsx";
 import { onboardingBlock } from "./pages/onboarding.tsx";
 import { releasesPage } from "./pages/overview.tsx";
-import { pairingPage } from "./pages/pairing.tsx";
+import type { PairingAnswer } from "./pages/pairing.tsx";
 import { variablesPage } from "./pages/variables.tsx";
 
 const LOG_TAIL = 500;
@@ -46,7 +45,7 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
   }
 
   return {
-    async overview(c: PanelContext, pairing: PairingResult | null = null): Promise<Response> {
+    async overview(c: PanelContext, pairing: PairingAnswer | null): Promise<Response> {
       const status = await operations.status();
       const onboarding = await operations.onboarding();
       const { places } = c.var;
@@ -54,12 +53,20 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
         places,
         deployMode: status.deployMode,
         modelCredentialConfigured: settings.modelCredentialConfigured,
-        pairing,
+        pairing: pairing?.askedFrom === "getting-started" ? pairing.result : null,
       });
       const media = await operations.mediaUsage();
       const { memoryByPart } = settings;
-      const body = releasesPage(status, { start, media, memoryByPart, places });
-      const refreshSeconds = status.running === null ? undefined : 5;
+      const body = releasesPage(status, {
+        start,
+        media,
+        memoryByPart,
+        places,
+        pairing: pairing?.askedFrom === "agent-card" ? pairing.result : null,
+      });
+      // A pairing link is shown only once, so a page that shows one does not reload itself.
+      const reloads = status.running !== null && pairing === null;
+      const refreshSeconds = reloads ? 5 : undefined;
       return send(c, { current: "releases", title: "Overview", refreshSeconds }, body);
     },
 
@@ -105,10 +112,6 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
     async backups(c: PanelContext): Promise<Response> {
       const list = await operations.backups();
       return send(c, { current: "backups", title: "Backups" }, backupsPage(list));
-    },
-
-    pairing(c: PanelContext, result: PairingResult | null): Promise<Response> {
-      return send(c, { current: "pair", title: "Link this browser" }, pairingPage(result));
     },
 
     // A page with only a message, for a request that the panel does not serve.

@@ -284,7 +284,7 @@ test("a POST that did not come through the proxy is refused and changes nothing"
 test("the token never appears in a page", async () => {
   const handler = createPanelHandler(fakeOperations({ status: statusWithReleases() }), settings);
 
-  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/approvals", "/_obrador/pair"]) {
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/approvals", "/_obrador/backups"]) {
     const response = await handler(request(path));
     const text = await response.text();
 
@@ -492,14 +492,12 @@ test("the home page shows the agent and the preview as cards with their links an
     page,
     /<a class="button primary" href="http:\/\/agent\.example\.com\/" target="_blank" rel="noopener" aria-label="Open the agent">/,
   );
-  assert.match(page, /<a class="button" href="\/_obrador\/pair">.*?Link this browser<\/a>/);
+  assert.match(page, /action="\/_obrador\/pair"><button><svg.*?<\/svg>Link this browser<\/button>/);
   assert.match(page, /href="http:\/\/preview\.example\.com\/"[^>]* aria-label="Open the preview">/);
   assert.match(
     page,
     /href="http:\/\/app\.example\.com\/"[^>]*><svg.*?<\/svg>Open the website<\/a>/,
   );
-  // The pairing page is reached from the agent's card, not from a tab of its own.
-  assert.doesNotMatch(page, /<nav class="tabs-main"[^>]*>.*Link this browser.*<\/nav>/s);
 });
 
 test("a stopped agent or preview keeps its links switched off and offers only its start", async () => {
@@ -515,7 +513,7 @@ test("a stopped agent or preview keeps its links switched off and offers only it
   assert.match(page, /<button type="button" disabled="" aria-label="Open the agent">/);
   assert.match(page, /<button type="button" disabled="" aria-label="Open the preview">/);
   assert.doesNotMatch(page, /href="http:\/\/(agent|preview)\.example\.com\/"/);
-  assert.doesNotMatch(page, /href="\/_obrador\/pair"/);
+  assert.doesNotMatch(page, /action="\/_obrador\/pair"/);
   assert.match(page, /aria-label="Start the agent"/);
   assert.match(page, /aria-label="Start the preview"/);
 });
@@ -647,13 +645,109 @@ test("the pairing link is built for the agent host with the forwarded scheme", a
   const pairing = request("/_obrador/pair", { method: "POST" });
   pairing.headers.set("x-forwarded-proto", "https");
 
-  const response = await handler(pairing);
+  const response = await handler(followed(await handler(pairing)));
   const text = await response.text();
 
   assert.deepEqual(operations.calls, [
     { name: "pairingLink", args: ["https://agent.example.com"] },
   ]);
   assert.match(text, /href="https:\/\/agent\.example\.com\/pair#token=abc"/);
+});
+
+function agentCard(page: string): string {
+  return /<article class="part[^"]*">[\s\S]*?<\/article>/.exec(page)?.[0] ?? "";
+}
+
+test("a pairing link created from the agent's card is shown in that card, on the overview", async () => {
+  const operations = fakeOperations({ onboarding: { visible: true, steps: STEPS } });
+  const handler = createPanelHandler(operations, settings);
+
+  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
+  const response = await handler(followed(answer));
+  const page = await response.text();
+  const card = agentCard(page);
+
+  assert.match(page, /<a href="\/_obrador\/" aria-current="page">Overview<\/a>/);
+  assert.match(
+    card,
+    /class="button primary" href="http:\/\/agent\.example\.com\/pair#token=abc"[^>]*><svg.*?<\/svg>Open and link/,
+  );
+  assert.match(card, /<a class="button" href="\/_obrador\/"[^>]*><svg.*?<\/svg>Close<\/a>/);
+  assert.match(card, /action="\/_obrador\/agent\/stop"/);
+  assert.equal(stepMarkup(page, "pairing").includes("#token="), false);
+});
+
+test("a pairing request answers with a redirect, and the overview shows the link once", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
+  const landing = await handler(followed(answer));
+  const reloaded = await handler(followed(answer));
+
+  assert.equal(answer.status, 303);
+  assert.equal(answer.headers.get("location"), "/_obrador/");
+  assert.match(
+    answer.headers.get("set-cookie") ?? "",
+    /Path=\/_obrador; HttpOnly; SameSite=Strict/,
+  );
+  assert.match(await landing.text(), /#token=abc/);
+  assert.match(landing.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  assert.equal((await reloaded.text()).includes("#token="), false);
+  assert.equal(operations.calls.length, 1);
+});
+
+test("the answer to a pairing request does not hand the link to the browser's storage", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
+
+  assert.doesNotMatch(decodeURIComponent(cookieOf(answer)), /token=|agent\.example\.com/);
+});
+
+test("an answer without a pairing link is shown escaped, and the card offers another try", async () => {
+  const operations = fakeOperations();
+  operations.pairingLink = async () => ({ kind: "raw", output: ATTACK });
+  const handler = createPanelHandler(operations, settings);
+
+  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
+  const response = await handler(followed(answer));
+  const card = agentCard(await response.text());
+
+  assert.equal(card.includes(ESCAPED_ATTACK), true);
+  assert.equal(card.includes(ATTACK), false);
+  assert.match(card, /action="\/_obrador\/pair"><button>/);
+});
+
+test("the overview does not reload itself while it shows a pairing link", async () => {
+  const running = {
+    operation: "deploy" as const,
+    by: "agent",
+    since: "2026-03-02T10:00:00.000Z",
+  };
+  const handler = createPanelHandler(
+    fakeOperations({ status: { ...emptyStatus(), running } }),
+    settings,
+  );
+
+  const plain = await (await handler(request("/_obrador/"))).text();
+  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
+  const withLink = await (await handler(followed(answer))).text();
+
+  assert.match(plain, /http-equiv="refresh"/);
+  assert.match(withLink, /#token=/);
+  assert.doesNotMatch(withLink, /http-equiv="refresh"/);
+});
+
+test("opening the pairing address leads to the overview and creates no link", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  const response = await handler(request("/_obrador/pair"));
+
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "/_obrador/");
+  assert.deepEqual(operations.calls, []);
 });
 
 async function pageInMode(
@@ -1021,7 +1115,7 @@ test("a pairing link created from the block is shown inside its step", async () 
   const incoming = request("/_obrador/pair", { method: "POST", body: "from=start" });
   incoming.headers.set("x-forwarded-proto", "https");
 
-  const response = await handler(incoming);
+  const response = await handler(followed(await handler(incoming)));
   const page = await response.text();
 
   assert.match(stepMarkup(page, "pairing"), /href="https:\/\/agent\.example\.com\/pair#token=abc"/);

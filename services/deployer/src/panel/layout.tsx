@@ -16,7 +16,7 @@ export type Place = { name: string; host: string; href: string };
 export type Shell = {
   title: string;
   deployMode: DeployMode;
-  current: "releases" | "approvals" | "logs" | "variables" | "backups" | "pair";
+  current: "releases" | "approvals" | "logs" | "variables" | "backups";
   warnings: readonly string[];
   pendingCount: number;
   notice?: Notice | undefined;
