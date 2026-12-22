@@ -19,7 +19,7 @@ export function SiteHeader({ session }: { session: Session | null }) {
   const isAdmin = session !== null && hasRole(session.user, "admin");
 
   return (
-    <header className="border-b">
+    <header className="border-b [view-transition-name:site-header]">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 sm:px-6">
         <Link to="/" className="font-semibold">
           {site.name}

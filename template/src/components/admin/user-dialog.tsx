@@ -24,17 +24,32 @@ export type UserDialogState =
 
 interface UserDialogProps {
   state: UserDialogState;
+  open: boolean;
   error: string | null;
   busy: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** The dialog has left the screen, so what it showed can be dropped. */
+  onClosed: () => void;
 }
 
-export function UserDialog({ state, error, busy, onConfirm, onClose }: UserDialogProps) {
+export function UserDialog({
+  state,
+  open,
+  error,
+  busy,
+  onConfirm,
+  onClose,
+  onClosed,
+}: UserDialogProps) {
   const canClose = !busy || state.kind === "temporary-password";
 
   return (
-    <AlertDialog open onOpenChange={(open) => !open && canClose && onClose()}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => !next && canClose && onClose()}
+      onOpenChangeComplete={(next) => !next && onClosed()}
+    >
       <AlertDialogContent>
         {state.kind === "confirm-reset" && (
           <Confirmation

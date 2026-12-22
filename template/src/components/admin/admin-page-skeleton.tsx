@@ -30,7 +30,7 @@ const rows = [
 /** The admin page before its data arrives, with everything in the place where it will be. */
 export function AdminPageSkeleton() {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 fade-in-0 duration-300 motion-safe:animate-in">
       <AdminPageHeader />
       <p role="status" className="sr-only">
         Loading users…

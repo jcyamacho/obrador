@@ -125,7 +125,7 @@ function Dock({ links }: { links: AdminLinks }) {
       <nav
         ref={dockRef}
         aria-label="Website administration"
-        className="pointer-events-auto absolute flex w-fit items-center rounded-full border bg-popover p-1 text-popover-foreground shadow-lg"
+        className="pointer-events-auto absolute flex w-fit items-center rounded-full border bg-popover p-1 text-popover-foreground shadow-lg [view-transition-name:admin-dock]"
         style={{
           left: `${x * 100}%`,
           top: `${y * 100}%`,

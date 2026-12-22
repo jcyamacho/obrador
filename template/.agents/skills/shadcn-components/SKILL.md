@@ -71,6 +71,11 @@ Most examples online are written for Radix. The differences that matter:
 - Event props follow Base UI: `onCheckedChange(checked)`, `onOpenChange(open)`,
   `onValueChange(value)`.
 
+- A dialog, menu or tooltip animates when it opens and when it closes. The closing animation needs
+  the component to stay mounted, so do not write `{open && <Dialog open>}`. Keep it mounted and
+  change its `open` prop. When the content depends on data that you clear on close, clear it in
+  `onOpenChangeComplete`, which runs after the animation.
+
 When unsure about a prop, read the generated file in `src/components/ui/` and the Base UI page
 for the component in `node_modules/@base-ui/react/docs/react/components/<name>.md`. These pages
 match the installed version and need no network. `bun run check` catches a wrong prop.

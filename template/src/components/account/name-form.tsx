@@ -60,8 +60,16 @@ export function NameForm({ name, onSaved }: NameFormProps) {
           </Button>
         </div>
         <p id={`${nameId}-status`} role="status" className="min-h-5 text-sm">
-          {status.kind === "error" && <span className="text-destructive">{status.message}</span>}
-          {status.kind === "saved" && <span className="text-emerald-700">Name saved.</span>}
+          {status.kind === "error" && (
+            <span className="text-destructive fade-in-0 duration-200 motion-safe:animate-in">
+              {status.message}
+            </span>
+          )}
+          {status.kind === "saved" && (
+            <span className="text-emerald-700 fade-in-0 duration-200 motion-safe:animate-in">
+              Name saved.
+            </span>
+          )}
         </p>
       </Field>
     </form>

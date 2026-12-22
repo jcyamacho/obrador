@@ -92,6 +92,10 @@ async function handleRename(input: RenameInput) {
   then read them with `Route.useSearch()`.
 - Use `<Link to="/projects">` and `useNavigate()` for routes of this app. Use a plain `<a href>`
   for addresses outside the router, such as links to the agent or the panel.
+- Link to a section of a page with `<Link to="/" hash="prices">`, which scrolls to the element with
+  that id smoothly. A plain `<a href="#prices">` jumps.
+- A `pendingComponent` replaces the old page without an animation when a loader takes longer than
+  a second. Give its outer element `fade-in-0 duration-300 motion-safe:animate-in`.
 - Give every new page a title with the route's
   `head: () => ({ meta: [{ title: pageTitle("Projects") }] })`. `pageTitle` comes from
   `src/lib/site.ts` and adds the website's name. A page without a title shows only that name.

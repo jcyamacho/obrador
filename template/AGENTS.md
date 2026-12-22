@@ -126,6 +126,29 @@ script, call the type checker and the formatter as `bun check --no-script` and
   free port on `127.0.0.1`, never on a fixed one. A test that needs a database creates its own
   SQLite file in the system's temporary directory and applies the migrations to it.
 
+## Motion
+
+The website moves smoothly by default. Keep it that way in what you add, and change the style of
+the motion when the design asks for it.
+
+- Every navigation to another page is animated: the old page fades out and the new one fades in.
+  `src/router.tsx` starts the animation and `src/styles/app.css` defines it, so a new page needs
+  no code for it. Do not add an enter animation to a whole page, because the two would run
+  together.
+- A change of only the search parameters, and `router.invalidate()`, update the page without that
+  animation.
+- An element that stays on screen from page to page, such as the site header, has a
+  `view-transition-name`, which keeps it still while the page changes. When you replace the header
+  or add a sidebar, give it one with a class such as `[view-transition-name:site-header]`.
+- To make an element grow from one page into the next, such as a photo in a list that opens its
+  own page, give it the same name on both pages. A name must be unique on the page, so include the
+  id of the item in a list: `style={{ viewTransitionName: `photo-${id}` }}`.
+- Content that appears after an action, such as a message or a new panel, fades in with
+  `fade-in-0 duration-200 motion-safe:animate-in`. `Alert` already does.
+- Animate only opacity, `translate` and `scale`, for 300 milliseconds or less. Turn off movement
+  for visitors who ask for reduced motion: use the `motion-safe:` variant, or
+  `@media (prefers-reduced-motion: no-preference)` in CSS.
+
 ## Environment variables
 
 Declare every variable the server reads in `src/env.ts` and read it from the exported `env`

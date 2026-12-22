@@ -75,7 +75,9 @@ function AdminPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The dialog keeps its content while it animates out, so whether it is open is separate.
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const removeData = useServerFn(deleteUserData);
 
   function search(next: string) {
@@ -107,6 +109,7 @@ function AdminPage() {
   function openDialog(next: UserDialogState) {
     setError(null);
     setDialog(next);
+    setDialogOpen(true);
   }
 
   function showTemporaryPassword(user: AdminUser) {
@@ -127,7 +130,7 @@ function AdminPage() {
     );
 
     if (deleted) {
-      setDialog(null);
+      setDialogOpen(false);
     }
   }
 
@@ -223,10 +226,12 @@ function AdminPage() {
       {dialog && (
         <UserDialog
           state={dialog}
+          open={dialogOpen}
           error={error}
           busy={busy}
           onConfirm={confirmDialog}
-          onClose={() => setDialog(null)}
+          onClose={() => setDialogOpen(false)}
+          onClosed={() => setDialog(null)}
         />
       )}
     </div>

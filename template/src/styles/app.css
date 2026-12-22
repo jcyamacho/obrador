@@ -127,4 +127,55 @@
   html {
     @apply font-sans;
   }
+  a {
+    @apply transition-colors;
+  }
+}
+
+/*
+ * The move from one page to the next: the old page fades out and the new one fades in as it rises
+ * into place. The router starts it for its own navigations (src/router.tsx) and the browser for a
+ * full page load. An element with its own `view-transition-name`, such as the site header, stays
+ * out of it and moves from its old place to its new one.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-old(root) {
+    animation: page-leave 120ms ease-in both;
+  }
+
+  ::view-transition-new(root) {
+    animation: page-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+::view-transition {
+  /* Shows between the two pages while both are partly transparent. */
+  background-color: var(--background);
+  /* Lets a click reach the new page before the animation ends. */
+  pointer-events: none;
+}
+
+@keyframes page-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
 }

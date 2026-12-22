@@ -147,12 +147,16 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
       )}
       <p role="status" className="min-h-5 text-sm">
         {status.kind === "working" && (
-          <span className="flex items-center gap-2 text-muted-foreground">
+          <span className="flex items-center gap-2 text-muted-foreground fade-in-0 duration-200 motion-safe:animate-in">
             <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
             {status.label}
           </span>
         )}
-        {status.kind === "saved" && <span className="text-emerald-700">{status.label}</span>}
+        {status.kind === "saved" && (
+          <span className="text-emerald-700 fade-in-0 duration-200 motion-safe:animate-in">
+            {status.label}
+          </span>
+        )}
       </p>
     </div>
   );

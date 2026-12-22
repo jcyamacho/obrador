@@ -1,6 +1,29 @@
 import { createRouter } from "@tanstack/react-router";
 import { RouteError } from "@/components/route-error";
+import { pageTransitionTypes } from "@/lib/page-transition";
 import { routeTree } from "./routeTree.gen";
+
+// Whether the browser animated the last step through the history itself. The next navigation
+// reads it and sets it back.
+let animatedByBrowser = false;
+
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "popstate",
+    (event) => {
+      animatedByBrowser = event.hasUAVisualTransition;
+    },
+    { capture: true },
+  );
+}
+
+function hashScrollBehavior(): ScrollBehavior {
+  const wantsMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+
+  return wantsMotion ? "smooth" : "instant";
+}
 
 export function getRouter() {
   return createRouter({
@@ -10,6 +33,15 @@ export function getRouter() {
     // Route data depends on the session, so a preloaded result is never reused as fresh.
     defaultPreloadStaleTime: 0,
     defaultErrorComponent: RouteError,
+    // The animation itself is in src/styles/app.css.
+    defaultViewTransition: {
+      types: (change) => {
+        const types = pageTransitionTypes(change, animatedByBrowser);
+        animatedByBrowser = false;
+        return types;
+      },
+    },
+    defaultHashScrollIntoView: { behavior: hashScrollBehavior() },
   });
 }
 
