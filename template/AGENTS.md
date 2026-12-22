@@ -103,6 +103,9 @@ script, call the type checker and the formatter as `bun check --no-script` and
 - `src/lib/`: code that imports neither the database nor `src/env.ts`, so the browser and the
   server can both use it. Put the Zod input schemas and the pure logic of a feature in a file
   here, so that forms and tests can import it.
+- `src/lib/site.ts`: the values that describe the whole website, starting with its name. Change
+  the name there and nowhere else. When a page or component needs the name, read it from `site`,
+  and put any other value that several pages share about the website in the same object.
 - `src/db/` also holds the schema, the connection, the migration runner and the seed.
 - `src/env.ts`: the environment variables. The deploy loads this file on its own before the
   build, so it must import only `zod` and nothing from the rest of the app.

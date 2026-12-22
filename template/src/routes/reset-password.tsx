@@ -14,11 +14,13 @@ import {
   readResetLink,
   resetPasswordSchema,
 } from "@/lib/password";
+import { pageTitle } from "@/lib/site";
 
 const searchSchema = z.object({ token: z.string().optional(), error: z.string().optional() });
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: searchSchema,
+  head: () => ({ meta: [{ title: pageTitle("Choose a new password") }] }),
   component: ResetPasswordPage,
 });
 

@@ -92,7 +92,9 @@ async function handleRename(input: RenameInput) {
   then read them with `Route.useSearch()`.
 - Use `<Link to="/projects">` and `useNavigate()` for routes of this app. Use a plain `<a href>`
   for addresses outside the router, such as links to the agent or the panel.
-- Set the page title with the route's `head: () => ({ meta: [{ title: "Projects" }] })`.
+- Give every new page a title with the route's
+  `head: () => ({ meta: [{ title: pageTitle("Projects") }] })`. `pageTitle` comes from
+  `src/lib/site.ts` and adds the website's name. A page without a title shows only that name.
 - A loader that can only work in the browser (it needs browser cookies for another service, or
   browser APIs) needs `ssr: false` on its route.
 

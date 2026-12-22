@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { pageTitle } from "@/lib/site";
 import { destinationAfterSignIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
@@ -17,6 +18,7 @@ const searchSchema = z.object({ redirect: z.string().optional() });
 export const Route = createFileRoute("/signup")({
   validateSearch: searchSchema,
   loader: () => getAuthSettings(),
+  head: () => ({ meta: [{ title: pageTitle("Create an account") }] }),
   component: SignupPage,
 });
 

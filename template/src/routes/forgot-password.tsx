@@ -8,10 +8,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { pageTitle } from "@/lib/site";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/forgot-password")({
   loader: () => getAuthSettings(),
+  head: () => ({ meta: [{ title: pageTitle("Forgot password") }] }),
   component: ForgotPasswordPage,
 });
 

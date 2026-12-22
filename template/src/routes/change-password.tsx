@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { destinationAfterSignIn, requireSignedIn } from "@/server/auth";
 import { authClient } from "@/lib/auth-client";
 import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
+import { pageTitle } from "@/lib/site";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
 
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/change-password")({
     const session = await requireSignedIn(location.href);
     return { session };
   },
+  head: () => ({ meta: [{ title: pageTitle("Change password") }] }),
   component: ChangePasswordPage,
 });
 

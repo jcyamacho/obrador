@@ -5,6 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { hasRole, type Session } from "@/lib/session";
+import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const navLinkClass = buttonVariants({ variant: "ghost", size: "sm" });
@@ -21,7 +22,7 @@ export function SiteHeader({ session }: { session: Session | null }) {
     <header className="border-b">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 sm:px-6">
         <Link to="/" className="font-semibold">
-          Obrador
+          {site.name}
         </Link>
         {isAdmin && <AdminNav />}
         {session ? (

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { pageTitle } from "@/lib/site";
 import { destinationAfterSignIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
@@ -20,6 +21,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/login")({
   validateSearch: searchSchema,
   loader: () => getAuthSettings(),
+  head: () => ({ meta: [{ title: pageTitle("Sign in") }] }),
   component: LoginPage,
 });
 

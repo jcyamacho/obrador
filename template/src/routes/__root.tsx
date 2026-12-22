@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AdminDock } from "@/components/admin-dock";
 import { BuildVersionGuard } from "@/components/build-version-guard";
 import { buttonVariants } from "@/components/ui/button";
+import { site } from "@/lib/site";
 import { getAdminLinks } from "@/server/admin";
 import appCss from "../styles/app.css?url";
 
@@ -14,7 +15,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Obrador" },
+      { title: site.name },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

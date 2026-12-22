@@ -9,8 +9,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { pageTitle } from "@/lib/site";
 
-export const Route = createFileRoute("/forbidden")({ component: ForbiddenPage });
+export const Route = createFileRoute("/forbidden")({
+  head: () => ({ meta: [{ title: pageTitle("You do not have access") }] }),
+  component: ForbiddenPage,
+});
 
 function ForbiddenPage() {
   return (

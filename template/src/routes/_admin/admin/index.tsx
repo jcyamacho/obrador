@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { type AdminUser, listUsers, setSignupEnabled, setUserRole } from "@/lib/auth-admin";
 import { hasRole, type Role } from "@/lib/session";
+import { pageTitle } from "@/lib/site";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/_admin/admin/")({
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/_admin/admin/")({
     return { userList, settings };
   },
   pendingComponent: () => <p className="text-muted-foreground">Loading users…</p>,
+  head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
   component: AdminPage,
 });
 

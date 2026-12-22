@@ -6,10 +6,12 @@ import { AvatarEditor } from "@/components/account/avatar-editor";
 import { NameForm } from "@/components/account/name-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { pageTitle } from "@/lib/site";
 import { updateAvatar } from "@/server/account";
 import { requireSession } from "@/server/auth";
 
 export const Route = createFileRoute("/_authed/account")({
+  head: () => ({ meta: [{ title: pageTitle("Your account") }] }),
   component: AccountPage,
 });
 

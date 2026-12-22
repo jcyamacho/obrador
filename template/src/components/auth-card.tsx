@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { site } from "@/lib/site";
 
 interface AuthCardProps {
   title: string;
@@ -12,7 +13,7 @@ interface AuthCardProps {
 export function AuthHomeLink() {
   return (
     <Link to="/" className="text-sm font-medium text-muted-foreground hover:text-foreground">
-      Obrador
+      {site.name}
     </Link>
   );
 }
