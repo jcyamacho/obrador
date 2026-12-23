@@ -38,6 +38,14 @@ The user reviews every change in the preview and decides when it goes to product
   edits there as you make them, before any commit.
 - Inside the appliance the preview answers at `http://localhost:5173`. Open that address in the
   built-in browser to show a change to the user and to check it yourself.
+- Check every change to what a page shows in that browser before you commit it, and do not wait
+  for the user to ask. The user of this repository asks for this check in each such task. So it
+  counts as browser work that the current request asks for, also when the instructions of your
+  interface say to open the browser only on request.
+- Look at each page that you changed at widths of 320, 375 and 1280 pixels. At each width, no text
+  is cut or covers another one, and the page does not scroll sideways: in the browser,
+  the `scrollWidth` of `document.documentElement` is not greater than its `clientWidth`.
+  `bun run check` does not see the layout, so it passes on a page that does not fit on a phone.
 - That address skips the appliance's proxy. The dev server forwards `/_auth` and `/_media` to
   the services itself, as requests for the preview, so sign-in, pages that need a session and
   image uploads work there too. The user can also open the installation's preview host in
