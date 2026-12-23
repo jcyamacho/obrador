@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import {
-  deleteImage,
-  imageIdSchema,
-  imageSrcSet,
-  imageUrl,
-  uploadImage,
-  uploadProblem,
-} from "@/lib/media.ts";
+import { deleteImage, imageIdSchema, imageSrcSet, imageUrl, uploadImage } from "@/lib/media.ts";
 
 const id = "Zx3k9_Qw-7LmN2pR8sT1uV";
 
@@ -36,25 +29,6 @@ describe("imageIdSchema", () => {
   );
 });
 
-describe("uploadProblem", () => {
-  it.each([
-    [413, "too-large"],
-    [415, "unsupported-type"],
-    [422, "unreadable"],
-    [507, "quota"],
-    [409, "quota"],
-    [401, "signed-out"],
-    [403, "not-allowed"],
-    [500, "failed"],
-    [0, "failed"],
-  ] as const)("reads status %i as %s", (status, kind) => {
-    const problem = uploadProblem(status);
-
-    expect(problem.kind).toBe(kind);
-    expect(problem.message).not.toContain(String(status));
-  });
-});
-
 describe("uploadImage", () => {
   const realFetch = globalThis.fetch;
 
@@ -62,47 +36,36 @@ describe("uploadImage", () => {
     globalThis.fetch = realFetch;
   });
 
-  it("names the installation's file limit when the service refuses a file as too large", async () => {
-    const answer = async (input: string | URL | Request) => {
-      const url = String(input);
-
-      if (url.endsWith("/limits")) {
-        return new Response("down", { status: 503 });
-      }
-
-      return Response.json(
-        { error: "too_large", message: "The file is larger than 5 MB.", maxFileBytes: 5242880 },
-        { status: 413 },
-      );
-    };
+  async function problemOfRefusal(refusal: Response): Promise<string | null> {
+    const answer = async (input: string | URL | Request) =>
+      String(input).endsWith("/limits") ? new Response("down", { status: 503 }) : refusal;
     globalThis.fetch = answer as typeof fetch;
 
     const result = await uploadImage(new File(["x"], "photo.jpg"));
+    return result.ok ? null : result.problem;
+  }
 
-    expect(result).toEqual({
-      ok: false,
-      problem: { kind: "too-large", message: expect.stringContaining("5 MB") },
-    });
+  it("names the installation's file limit when the service refuses a file as too large", async () => {
+    const body = { error: "too_large", message: "Text of the service", maxFileBytes: 5242880 };
+
+    expect(await problemOfRefusal(Response.json(body, { status: 413 }))).toContain("5 MB");
   });
 
-  it("tells an image with too many pixels apart from a file that is too large", async () => {
-    const answer = async (input: string | URL | Request) => {
-      const url = String(input);
+  it("tells apart two refusals that have the same status", async () => {
+    const tooLarge = Response.json({ error: "too_large" }, { status: 413 });
+    const tooManyPixels = Response.json({ error: "too_many_pixels" }, { status: 413 });
 
-      if (url.endsWith("/limits")) {
-        return new Response("down", { status: 503 });
-      }
+    expect(await problemOfRefusal(tooLarge)).not.toBe(await problemOfRefusal(tooManyPixels));
+  });
 
-      return Response.json(
-        { error: "too_many_pixels", message: "The image is larger than 40 megapixels." },
-        { status: 413 },
-      );
-    };
-    globalThis.fetch = answer as typeof fetch;
+  it("shows the general text for a code that it does not know and for an answer without one", async () => {
+    const unknownCode = { error: "new_code", message: "Text of the service" };
+    const withoutCode = new Response("Bad Gateway", { status: 502 });
 
-    const result = await uploadImage(new File(["x"], "photo.png"));
+    const general = await problemOfRefusal(withoutCode);
 
-    expect(result.ok ? null : result.problem.kind).toBe("unreadable");
+    expect(general).toBeString();
+    expect(await problemOfRefusal(Response.json(unknownCode, { status: 400 }))).toBe(general);
   });
 });
 

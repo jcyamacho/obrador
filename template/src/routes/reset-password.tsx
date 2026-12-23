@@ -7,6 +7,7 @@ import { AuthState } from "@/components/auth-state";
 import { PasswordField } from "@/components/password-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-error";
 import { problemOf } from "@/lib/form-request";
@@ -26,31 +27,32 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: searchSchema,
-  head: () => ({ meta: [{ title: pageTitle("Choose a new password") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().resetPassword.title) }] }),
   component: ResetPasswordPage,
 });
 
 function ResetPasswordPage() {
   const link = readResetLink(Route.useSearch());
   const [expired, setExpired] = useState(false);
+  const t = texts().resetPassword;
 
   if (link.state === "expired" || expired) {
     return (
       <AuthState
         icon={LinkIcon}
-        title="This link no longer works"
+        title={t.expiredTitle}
         actions={
           <>
             <Link to="/forgot-password" className={buttonVariants()}>
-              Request a new link
+              {t.requestNewLink}
             </Link>
             <Link to="/login" className={buttonVariants({ variant: "outline" })}>
-              Sign in
+              {texts().common.signIn}
             </Link>
           </>
         }
       >
-        Reset links expire and work only once. Request a new one to choose a password.
+        {t.expiredBody}
       </AuthState>
     );
   }
@@ -60,6 +62,8 @@ function ResetPasswordPage() {
 
 function ResetForm({ token, onExpired }: { token: string; onExpired: () => void }) {
   const navigate = useNavigate();
+  const t = texts().resetPassword;
+  const { passwordForm } = texts();
   const [fieldErrors, setFieldErrors] = useState<PasswordFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -87,7 +91,7 @@ function ResetForm({ token, onExpired }: { token: string; onExpired: () => void 
       }
 
       if (result.error) {
-        return authErrorMessage(result.error, "The password was not changed. Try again.");
+        return authErrorMessage(result.error, passwordForm.failed);
       }
 
       await navigate({ to: "/login", search: { passwordReset: true } });
@@ -101,7 +105,7 @@ function ResetForm({ token, onExpired }: { token: string; onExpired: () => void 
   }
 
   return (
-    <AuthCard title="Choose a new password" description="Then sign in with it.">
+    <AuthCard title={t.title} description={t.description}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {error && (
           <Alert variant="destructive">
@@ -111,18 +115,18 @@ function ResetForm({ token, onExpired }: { token: string; onExpired: () => void 
         )}
         <PasswordField
           name="newPassword"
-          label="New password"
+          label={passwordForm.new}
           autoComplete="new-password"
           errors={fieldErrors.newPassword}
         />
         <PasswordField
           name="confirmPassword"
-          label="New password, again"
+          label={passwordForm.repeat}
           autoComplete="new-password"
           errors={fieldErrors.confirmPassword}
         />
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save new password"}
+          {pending ? t.submitting : t.submit}
         </Button>
       </form>
     </AuthCard>

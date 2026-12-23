@@ -3,6 +3,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 import { saveImageChange } from "@/lib/image-change";
 import {
   acceptedImageTypes,
@@ -34,6 +35,7 @@ interface AvatarEditorProps {
  * service, and only the id it answers with goes to the app.
  */
 export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: AvatarEditorProps) {
+  const t = texts().photo;
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [maxFileBytes, setMaxFileBytes] = useState<number | null>(null);
@@ -71,9 +73,7 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
     }
 
     setStatus(
-      saved
-        ? { kind: "saved", label: savedLabel }
-        : { kind: "problem", message: "The photo was not saved. Try again." },
+      saved ? { kind: "saved", label: savedLabel } : { kind: "problem", message: t.failed },
     );
   }
 
@@ -85,20 +85,20 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
       return;
     }
 
-    setStatus({ kind: "working", label: "Uploading…" });
+    setStatus({ kind: "working", label: t.uploading });
     const upload = await uploadImage(file);
 
     if (!upload.ok) {
-      setStatus({ kind: "problem", message: upload.problem.message });
+      setStatus({ kind: "problem", message: upload.problem });
       return;
     }
 
-    await save(upload.imageId, "Photo saved.");
+    await save(upload.imageId, t.saved);
   }
 
   async function handleRemove() {
-    setStatus({ kind: "working", label: "Removing…" });
-    await save(null, "Photo removed.");
+    setStatus({ kind: "working", label: t.removing });
+    await save(null, t.removed);
   }
 
   return (
@@ -114,18 +114,17 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
               onClick={() => fileInput.current?.click()}
             >
               <ImageUp />
-              {imageId ? "Change photo" : "Upload photo"}
+              {imageId ? t.change : t.upload}
             </Button>
             {imageId && (
               <Button type="button" variant="ghost" disabled={working} onClick={handleRemove}>
                 <Trash2 />
-                Remove
+                {t.remove}
               </Button>
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            JPEG, PNG, WebP, GIF or AVIF
-            {maxFileBytes === null ? "." : `, up to ${formatMegabytes(maxFileBytes)}.`}
+            {maxFileBytes === null ? t.formats : t.formatsAndLimit(formatMegabytes(maxFileBytes))}
           </p>
         </div>
         <input
@@ -134,7 +133,7 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
           accept={acceptedImageTypes}
           className="sr-only"
           tabIndex={-1}
-          aria-label="Photo file"
+          aria-label={t.file}
           onChange={handleFile}
         />
       </div>

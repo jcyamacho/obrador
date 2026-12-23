@@ -105,7 +105,7 @@ async function handleRename(input: RenameInput) {
 - A `pendingComponent` replaces the old page without an animation when a loader takes longer than
   a second. Give its outer element `fade-in-0 duration-300 motion-safe:animate-in`.
 - Give every new page a title with the route's
-  `head: () => ({ meta: [{ title: pageTitle("Projects") }] })`. `pageTitle` comes from
+  `head: () => ({ meta: [{ title: pageTitle(texts().projects.title) }] })`. `pageTitle` comes from
   `src/lib/site.ts` and adds the website's name. A page without a title shows only that name.
 - A loader that can only work in the browser (it needs browser cookies for another service, or
   browser APIs) needs `ssr: false` on its route.

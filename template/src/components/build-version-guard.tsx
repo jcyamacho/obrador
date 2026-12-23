@@ -3,6 +3,7 @@ import type { CustomFetch } from "@tanstack/react-start";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 import { buildId, decideVersionAction, type VersionTrigger } from "@/lib/build-version";
 
 // The browser side of src/lib/build-version.ts: it asks the server for its build, feeds the
@@ -175,9 +176,9 @@ export function BuildVersionGuard() {
       className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-warning bg-popover py-2 pr-2 pl-4 text-sm text-popover-foreground shadow-lg"
     >
       <RefreshCw className="size-4 shrink-0 text-warning" />
-      <span>A new version of this site is available.</span>
+      <span>{texts().newVersion.notice}</span>
       <Button size="sm" onClick={() => window.location.reload()}>
-        Reload
+        {texts().newVersion.reload}
       </Button>
     </div>
   );

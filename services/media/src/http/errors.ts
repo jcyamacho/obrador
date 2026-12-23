@@ -3,6 +3,10 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { MAX_AVIF_PIXELS, MAX_PIXELS } from "@/images/process.ts";
 import { MB } from "@/limits.ts";
 
+/**
+ * The codes of the refusals. Websites choose the text that they show for a failed upload by the code,
+ * so after a code is renamed, a website made before shows only its general text.
+ */
 export type ErrorKind =
   | "bad_request"
   | "unknown_host"

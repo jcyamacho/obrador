@@ -9,14 +9,17 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { texts } from "@/i18n/texts";
 import { pageTitle } from "@/lib/site";
 
 export const Route = createFileRoute("/forbidden")({
-  head: () => ({ meta: [{ title: pageTitle("You do not have access") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().forbidden.title) }] }),
   component: ForbiddenPage,
 });
 
 function ForbiddenPage() {
+  const t = texts().forbidden;
+
   return (
     <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center px-6 py-16">
       <Empty className="flex-none border border-solid border-destructive/30 bg-destructive/5 p-8">
@@ -28,16 +31,13 @@ function ForbiddenPage() {
             <ShieldX className="size-5" />
           </EmptyMedia>
           <EmptyTitle className="text-lg font-semibold">
-            <h1>You do not have access</h1>
+            <h1>{t.title}</h1>
           </EmptyTitle>
-          <EmptyDescription>
-            That page is for administrators. Ask an administrator to change your role if you need
-            it.
-          </EmptyDescription>
+          <EmptyDescription>{t.body}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Link to="/account" className={buttonVariants({ variant: "outline" })}>
-            Back to your account
+            {texts().common.backToAccount}
           </Link>
         </EmptyContent>
       </Empty>

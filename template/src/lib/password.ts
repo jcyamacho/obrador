@@ -1,32 +1,39 @@
 import { z } from "zod";
+import { texts } from "@/i18n/texts";
 
 // Decisions and input rules of the password pages. The auth server applies its own rules as
 // well; these exist to show a clear message before a request is sent.
 
+const minLength = 8;
+const maxLength = 128;
+
 const newPassword = z
   .string()
-  .min(8, "Use at least 8 characters.")
-  .max(128, "Use at most 128 characters.");
+  .min(minLength, { error: () => texts().passwordForm.tooShort(minLength) })
+  .max(maxLength, { error: () => texts().passwordForm.tooLong(maxLength) });
 
 const repeated = <T extends { newPassword: string; confirmPassword: string }>(input: T) =>
   input.newPassword === input.confirmPassword;
-const repeatedMessage = { path: ["confirmPassword"], message: "The two passwords do not match." };
+const repeatedProblem = {
+  path: ["confirmPassword"],
+  error: () => texts().passwordForm.notRepeated,
+};
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, "Enter your current password."),
+    currentPassword: z.string().min(1, { error: () => texts().passwordForm.enterCurrent }),
     newPassword,
     confirmPassword: z.string(),
   })
-  .refine(repeated, repeatedMessage)
+  .refine(repeated, repeatedProblem)
   .refine((input) => input.newPassword !== input.currentPassword, {
     path: ["newPassword"],
-    message: "Choose a password different from the current one.",
+    error: () => texts().passwordForm.unchanged,
   });
 
 export const resetPasswordSchema = z
   .object({ newPassword, confirmPassword: z.string() })
-  .refine(repeated, repeatedMessage);
+  .refine(repeated, repeatedProblem);
 
 export type PasswordFieldErrors = Partial<
   Record<"currentPassword" | "newPassword" | "confirmPassword", string[]>

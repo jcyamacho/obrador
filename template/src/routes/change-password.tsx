@@ -6,6 +6,7 @@ import { AuthCard } from "@/components/auth-card";
 import { PasswordField } from "@/components/password-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 import { requireSignedIn } from "@/server/auth";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
@@ -25,13 +26,15 @@ export const Route = createFileRoute("/change-password")({
     const session = await requireSignedIn(location.href);
     return { session };
   },
-  head: () => ({ meta: [{ title: pageTitle("Change password") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().changePassword.title) }] }),
   component: ChangePasswordPage,
 });
 
 function ChangePasswordPage() {
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
+  const t = texts().changePassword;
+  const { passwordForm } = texts();
   const [fieldErrors, setFieldErrors] = useState<PasswordFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -58,7 +61,7 @@ function ChangePasswordPage() {
       });
 
       if (result.error) {
-        return authErrorMessage(result.error, "The password was not changed. Try again.");
+        return authErrorMessage(result.error, passwordForm.failed);
       }
 
       await openPageAfterSignIn(search.redirect);
@@ -72,15 +75,13 @@ function ChangePasswordPage() {
   }
 
   return (
-    <AuthCard title="Change password" description={`Signed in as ${session.user.email}.`}>
+    <AuthCard title={t.title} description={t.signedInAs(session.user.email)}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {session.user.mustChangePassword && (
           <Alert variant="warning">
             <KeyRound />
-            <AlertTitle>This password is temporary</AlertTitle>
-            <AlertDescription>
-              The rest of the site opens once you have chosen your own password.
-            </AlertDescription>
+            <AlertTitle>{t.temporaryTitle}</AlertTitle>
+            <AlertDescription>{t.temporaryBody}</AlertDescription>
           </Alert>
         )}
         {error && (
@@ -91,31 +92,31 @@ function ChangePasswordPage() {
         )}
         <PasswordField
           name="currentPassword"
-          label="Current password"
+          label={passwordForm.current}
           autoComplete="current-password"
           errors={fieldErrors.currentPassword}
         />
         <PasswordField
           name="newPassword"
-          label="New password"
+          label={passwordForm.new}
           autoComplete="new-password"
           errors={fieldErrors.newPassword}
         />
         <PasswordField
           name="confirmPassword"
-          label="New password, again"
+          label={passwordForm.repeat}
           autoComplete="new-password"
           errors={fieldErrors.confirmPassword}
         />
         <Button type="submit" disabled={pending}>
-          {pending ? "Changing…" : "Change password"}
+          {pending ? t.submitting : t.submit}
         </Button>
         {!session.user.mustChangePassword && (
           <Link
             to="/account"
             className="text-sm text-muted-foreground underline-offset-4 hover:underline"
           >
-            Back to your account
+            {texts().common.backToAccount}
           </Link>
         )}
       </form>

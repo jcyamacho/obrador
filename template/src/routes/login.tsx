@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { texts } from "@/i18n/texts";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-error";
@@ -26,13 +27,15 @@ export const Route = createFileRoute("/login")({
   validateSearch: searchSchema,
   beforeLoad: ({ search }) => redirectSignedIn(search.redirect),
   loader: () => getAuthSettings(),
-  head: () => ({ meta: [{ title: pageTitle("Sign in") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().login.title) }] }),
   component: LoginPage,
 });
 
 function LoginPage() {
   const { signupEnabled, recoveryEnabled } = Route.useLoaderData();
   const search = Route.useSearch();
+  const t = texts().login;
+  const { common } = texts();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -48,7 +51,7 @@ function LoginPage() {
       const result = await authClient.signIn.email({ email, password });
 
       if (result.error) {
-        return authErrorMessage(result.error, "Sign-in failed. Try again.");
+        return authErrorMessage(result.error, t.failed);
       }
 
       await openPageAfterSignIn(search.redirect);
@@ -62,14 +65,12 @@ function LoginPage() {
   }
 
   return (
-    <AuthCard title="Sign in" description="Use the email and password of your account.">
+    <AuthCard title={t.title} description={t.description}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {search.passwordReset && !error && (
           <Alert variant="success">
             <CircleCheck />
-            <AlertDescription>
-              Your password was changed. Sign in with the new one.
-            </AlertDescription>
+            <AlertDescription>{t.passwordWasChanged}</AlertDescription>
           </Alert>
         )}
         {error && (
@@ -79,11 +80,11 @@ function LoginPage() {
           </Alert>
         )}
         <Field>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{common.email}</FieldLabel>
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
         <Field>
-          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <FieldLabel htmlFor="password">{common.password}</FieldLabel>
           <Input
             id="password"
             name="password"
@@ -93,7 +94,7 @@ function LoginPage() {
           />
         </Field>
         <Button type="submit" disabled={pending}>
-          {pending ? "Signing in…" : "Sign in"}
+          {pending ? t.submitting : common.signIn}
         </Button>
         <div className="flex justify-between text-sm text-muted-foreground">
           {signupEnabled && (
@@ -102,12 +103,12 @@ function LoginPage() {
               search={{ redirect: search.redirect }}
               className="underline-offset-4 hover:underline"
             >
-              Create an account
+              {t.createAccount}
             </Link>
           )}
           {recoveryEnabled && (
             <Link to="/forgot-password" className="ml-auto underline-offset-4 hover:underline">
-              Forgot password?
+              {t.forgotPassword}
             </Link>
           )}
         </div>

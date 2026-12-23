@@ -169,6 +169,9 @@ commit it before you start the next one, so that each can be undone alone:
   Then read the file as part of this website. Replace the name and the texts of the template. Check
   that its colors work in every theme of the website, that its motion follows the website's rules,
   and that every file it imports exists here.
+- **Texts.** The template keeps its texts in `src/i18n/en.tsx`. When the website has `src/i18n/` too,
+  add the new texts to each of its dictionaries, in its language. When it does not, write the
+  website's own text where the template calls `texts()`, unless the user chose to add `src/i18n/`.
 - In every other file, read what the template changed with
   `git diff main...obrador-template -- <path>`, and write that change into the website's code.
   Keep the website's design, texts, names and structure. Bring the behavior, not every helper: leave

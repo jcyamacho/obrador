@@ -3,6 +3,7 @@ import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
 import { hasRole, type Session } from "@/lib/session";
@@ -36,7 +37,7 @@ export function SiteHeader({ session }: { session: Session | null }) {
             to="/login"
             className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-auto")}
           >
-            Sign in
+            {texts().common.signIn}
           </Link>
         )}
       </div>
@@ -45,15 +46,17 @@ export function SiteHeader({ session }: { session: Session | null }) {
 }
 
 function AdminNav() {
+  const t = texts().header;
+
   return (
-    <nav aria-label="Admin pages" className="flex items-center">
+    <nav aria-label={t.adminPages} className="flex items-center">
       <Link
         to="/admin"
         activeOptions={{ exact: true, includeSearch: false }}
         className={navLinkClass}
         activeProps={{ className: activeNavLinkClass }}
       >
-        Admin
+        {t.admin}
       </Link>
     </nav>
   );
@@ -69,7 +72,7 @@ function AccountLink({ name, avatarImageId }: AccountLinkProps) {
   return (
     <Link
       to="/account"
-      aria-label={`Your account: ${name}`}
+      aria-label={texts().header.yourAccount(name)}
       className={cn(navLinkClass, "gap-2 pl-1")}
       activeProps={{ className: activeNavLinkClass }}
     >
@@ -100,7 +103,7 @@ function SignOutButton() {
   return (
     <Button variant="ghost" size="sm" onClick={signOut} disabled={pending}>
       <LogOut />
-      Sign out
+      {texts().header.signOut}
     </Button>
   );
 }

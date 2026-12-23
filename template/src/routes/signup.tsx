@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { texts } from "@/i18n/texts";
 import { displayNameSchema } from "@/lib/account";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/signup")({
   validateSearch: searchSchema,
   beforeLoad: ({ search }) => redirectSignedIn(search.redirect),
   loader: () => getAuthSettings(),
-  head: () => ({ meta: [{ title: pageTitle("Create an account") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().signup.title) }] }),
   component: SignupPage,
 });
 
@@ -40,22 +41,26 @@ function SignupPage() {
 }
 
 function SignupClosed() {
+  const t = texts().signup;
+
   return (
     <AuthState
       icon={Lock}
-      title="Sign-up is closed"
+      title={t.closedTitle}
       actions={
         <Link to="/login" className={buttonVariants({ variant: "outline" })}>
-          Sign in
+          {texts().common.signIn}
         </Link>
       }
     >
-      New accounts are not being accepted right now. If you already have one, sign in.
+      {t.closedBody}
     </AuthState>
   );
 }
 
 function SignupForm({ requested }: { requested: string | undefined }) {
+  const t = texts().signup;
+  const { common } = texts();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [awaitingVerification, setAwaitingVerification] = useState(false);
@@ -68,7 +73,7 @@ function SignupForm({ requested }: { requested: string | undefined }) {
     const password = String(form.get("password"));
 
     if (!name.success) {
-      setError(name.error.issues[0]?.message ?? "Enter your name.");
+      setError(name.error.issues[0]?.message ?? texts().nameForm.enterName);
       return;
     }
 
@@ -78,7 +83,7 @@ function SignupForm({ requested }: { requested: string | undefined }) {
       const result = await authClient.signUp.email({ name: name.data, email, password });
 
       if (result.error) {
-        return authErrorMessage(result.error, "Sign-up failed. Try again.");
+        return authErrorMessage(result.error, t.failed);
       }
 
       // Without a token the account exists but has no session yet: the auth server waits for the
@@ -100,15 +105,15 @@ function SignupForm({ requested }: { requested: string | undefined }) {
 
   if (awaitingVerification) {
     return (
-      <AuthCard title="Check your email" description="Your account was created.">
+      <AuthCard title={t.checkEmailTitle} description={t.checkEmailDescription}>
         <Alert>
           <MailCheck />
           <AlertDescription>
-            Open the link we sent you to verify your address, then{" "}
-            <Link to="/login" search={{ redirect: requested }}>
-              sign in
-            </Link>
-            .
+            {t.checkEmailBody((words) => (
+              <Link to="/login" search={{ redirect: requested }}>
+                {words}
+              </Link>
+            ))}
           </AlertDescription>
         </Alert>
       </AuthCard>
@@ -116,7 +121,7 @@ function SignupForm({ requested }: { requested: string | undefined }) {
   }
 
   return (
-    <AuthCard title="Create an account" description="It takes a name, an email and a password.">
+    <AuthCard title={t.title} description={t.description}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {error && (
           <Alert variant="destructive">
@@ -125,15 +130,15 @@ function SignupForm({ requested }: { requested: string | undefined }) {
           </Alert>
         )}
         <Field>
-          <FieldLabel htmlFor="name">Name</FieldLabel>
+          <FieldLabel htmlFor="name">{common.name}</FieldLabel>
           <Input id="name" name="name" autoComplete="name" required />
         </Field>
         <Field>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{common.email}</FieldLabel>
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
         <Field>
-          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <FieldLabel htmlFor="password">{common.password}</FieldLabel>
           <Input
             id="password"
             name="password"
@@ -144,16 +149,16 @@ function SignupForm({ requested }: { requested: string | undefined }) {
           />
         </Field>
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating account…" : "Create account"}
+          {pending ? t.submitting : t.submit}
         </Button>
         <p className="text-sm text-muted-foreground">
-          Already have an account?{" "}
+          {t.alreadyRegistered}{" "}
           <Link
             to="/login"
             search={{ redirect: requested }}
             className="underline-offset-4 hover:underline"
           >
-            Sign in
+            {common.signIn}
           </Link>
         </p>
       </form>

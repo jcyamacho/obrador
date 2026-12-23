@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { texts } from "@/i18n/texts";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-error";
 import type { Role } from "@/lib/session";
@@ -35,7 +36,7 @@ export async function listUsers({ email, page = 1 }: UserListSearch): Promise<Ad
   });
 
   if (error) {
-    throw new Error(authErrorMessage(error, "The auth server could not list the users."));
+    throw new Error(authErrorMessage(error, texts().userAdministration.listFailed));
   }
 
   const users = data.users.map((user) => ({
@@ -53,7 +54,7 @@ export async function setUserRole(userId: string, role: Role): Promise<void> {
   const { error } = await authClient.admin.setRole({ userId, role });
 
   if (error) {
-    throw new Error(authErrorMessage(error, "The auth server could not change the role."));
+    throw new Error(authErrorMessage(error, texts().userAdministration.roleFailed));
   }
 }
 
@@ -62,7 +63,7 @@ export async function blockUser(userId: string): Promise<void> {
   const { error } = await authClient.admin.banUser({ userId });
 
   if (error) {
-    throw new Error(authErrorMessage(error, "The auth server could not block the user."));
+    throw new Error(authErrorMessage(error, texts().userAdministration.blockFailed));
   }
 }
 
@@ -70,7 +71,7 @@ export async function unblockUser(userId: string): Promise<void> {
   const { error } = await authClient.admin.unbanUser({ userId });
 
   if (error) {
-    throw new Error(authErrorMessage(error, "The auth server could not unblock the user."));
+    throw new Error(authErrorMessage(error, texts().userAdministration.unblockFailed));
   }
 }
 
@@ -79,7 +80,7 @@ export async function deleteAccount(userId: string): Promise<void> {
   const { error } = await authClient.admin.removeUser({ userId });
 
   if (error) {
-    throw new Error(authErrorMessage(error, "The auth server could not delete the account."));
+    throw new Error(authErrorMessage(error, texts().userAdministration.accountFailed));
   }
 }
 
@@ -98,7 +99,7 @@ export async function resetPassword(userId: string): Promise<string> {
     const { status } = response;
     // This route answers without a code. A 404 means that the user no longer exists.
     const code = status === 404 ? "USER_NOT_FOUND" : undefined;
-    const fallback = `The auth server answered ${status} to the password reset.`;
+    const fallback = texts().userAdministration.resetFailed(status);
     throw new Error(authErrorMessage({ code, status }, fallback));
   }
 
@@ -114,7 +115,7 @@ export async function setSignupEnabled(signupEnabled: boolean): Promise<void> {
   });
 
   if (!response.ok) {
-    const fallback = `The auth server answered ${response.status} to the settings change.`;
+    const fallback = texts().userAdministration.settingsFailed(response.status);
     throw new Error(authErrorMessage(response, fallback));
   }
 }

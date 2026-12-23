@@ -41,12 +41,12 @@ image and shows the image through a helper.
 | Limit | Value | What the user sees |
 | --- | --- | --- |
 | File size | 20 MB by default | "This file is larger than 20 MB." with the configured limit |
-| Pixel count | 40 megapixels, or 16 for AVIF | "This image is damaged or too large in pixels to open." |
+| Pixel count | 40 megapixels, or 16 for AVIF | "This image has too many pixels." |
 | Type | JPEG, PNG, WebP, GIF, AVIF | "This file is not a JPEG, PNG, WebP, GIF or AVIF image." |
 | Storage per user | 200 MB (2 GB for an admin) by default | "Your image storage is full." |
-| Images processed at the same time | The service sets it | "The upload did not go through. Try again." |
-| Free space on the disk | The service sets it | "The upload did not go through. Try again." |
-| Session | Signed in, with the initial password already changed | "You are signed out." or "You cannot upload images right now." |
+| Images processed at the same time | The service sets it | "Too many images are being processed." |
+| Free space on the disk | The service sets it | "This site has no space left for images." |
+| Session | Signed in, with the initial password already changed | "You are signed out." or "Change your temporary password first." |
 
 The installation sets the file size and storage limits, so never write a size in the app. For
 a hint such as "up to 20 MB", get the file limit from `fetchMaxFileBytes()` in
@@ -61,8 +61,8 @@ When a user's storage is full, `GET /_media/api/images` from the browser lists t
 user uploaded. Some can be in use nowhere, for example after a save that failed. Check in the app's
 database that no row uses an image before you offer to delete it.
 
-The texts come from `uploadImage` and `uploadProblem` in the same file. Use them, or texts that
-are as clear.
+The texts are in the group `upload` of `src/i18n/`, and `uploadImage` chooses one by the code that the
+service sends in `error`. Use them, or texts that are as clear.
 
 ## Adding an image to a feature
 
@@ -75,13 +75,13 @@ are as clear.
    ```
 
 2. **Upload in the browser.** `uploadImage(file)` from `src/lib/media.ts` sends the file and
-   never throws. Its result is either the id or a problem with a message to show.
+   never throws. Its result is either the id or a problem, which is a text to show.
 
    ```tsx
    const upload = await uploadImage(file);
 
    if (!upload.ok) {
-     setProblem(upload.problem.message);
+     setProblem(upload.problem);
      return;
    }
 

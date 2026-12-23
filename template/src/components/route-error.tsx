@@ -2,12 +2,15 @@ import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-route
 import { TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { texts } from "@/i18n/texts";
 
 export function RouteError({ error, reset }: ErrorComponentProps) {
+  const t = texts().routeError;
+  const { common } = texts();
   const router = useRouter();
   // Error messages can contain internals such as a failed query, so only development shows them.
   const message = error instanceof Error ? error.message : String(error);
-  const detail = import.meta.env.DEV ? message : "The page could not be loaded.";
+  const detail = import.meta.env.DEV ? message : t.body;
 
   function retry() {
     reset();
@@ -18,15 +21,15 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-6">
       <Alert variant="destructive">
         <TriangleAlert />
-        <AlertTitle>Something went wrong</AlertTitle>
+        <AlertTitle>{t.title}</AlertTitle>
         <AlertDescription>{detail}</AlertDescription>
       </Alert>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={retry}>
-          Try again
+          {common.tryAgain}
         </Button>
         <Link to="/" className={buttonVariants({ variant: "ghost" })}>
-          Back to the home page
+          {common.backToHome}
         </Link>
       </div>
     </main>

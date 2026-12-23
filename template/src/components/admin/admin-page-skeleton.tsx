@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { texts } from "@/i18n/texts";
 
 // Different widths, so that the rows look like names and addresses.
 const rows = [
@@ -29,17 +30,19 @@ const rows = [
 
 /** The admin page before its data arrives, with everything in the place where it will be. */
 export function AdminPageSkeleton() {
+  const t = texts().admin;
+
   return (
     <div className="flex flex-col gap-8 fade-in-0 duration-300 motion-safe:animate-in">
       <AdminPageHeader />
       <p role="status" className="sr-only">
-        Loading users…
+        {t.loading}
       </p>
 
       <Card aria-hidden="true">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            Sign-up
+            {t.signup}
             <Skeleton className="h-5 w-16 rounded-full" />
           </CardTitle>
           <CardDescription>
@@ -54,7 +57,7 @@ export function AdminPageSkeleton() {
       <Card aria-hidden="true">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2">
-            Users
+            {t.users}
             <Skeleton className="h-5 w-8 rounded-full" />
           </CardTitle>
           <Skeleton className="h-8 w-full rounded-lg sm:w-72" />
@@ -63,9 +66,9 @@ export function AdminPageSkeleton() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Email</TableHead>
-                <TableHead>Role</TableHead>
+                <TableHead>{texts().common.name}</TableHead>
+                <TableHead className="hidden sm:table-cell">{texts().common.email}</TableHead>
+                <TableHead>{t.role}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>

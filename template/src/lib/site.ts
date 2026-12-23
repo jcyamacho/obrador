@@ -1,11 +1,13 @@
+import type { Language } from "@/i18n/dictionaries";
+
 export const site = {
   name: "Obrador",
   /**
-   * The language that the texts of the website are written in, as a tag such as "en" or "pt-BR".
+   * The language of the website, as a tag such as "en" or "pt-BR". Its texts are in src/i18n/.
    * Screen readers choose the pronunciation by it, and browsers decide whether to offer a
    * translation.
    */
-  language: "en",
+  language: "en" satisfies Language as Language,
   /** Whether pages, messages and dialogs are animated. See src/styles/motion.css. */
   motion: true,
 };

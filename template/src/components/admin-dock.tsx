@@ -3,6 +3,7 @@ import { Eye, GripVertical, type LucideIcon, SlidersHorizontal, Sparkles } from 
 import { type KeyboardEvent, type PointerEvent, useRef, useSyncExternalStore } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { texts } from "@/i18n/texts";
 import { isPreview } from "@/lib/build-version";
 import {
   defaultDockPosition,
@@ -71,6 +72,7 @@ export function AdminDock({ links }: { links: AdminLinks | null }) {
 }
 
 function Dock({ links }: { links: AdminLinks }) {
+  const t = texts().dock;
   const { x, y } = useSyncExternalStore(
     subscribeToPosition,
     currentPosition,
@@ -128,7 +130,7 @@ function Dock({ links }: { links: AdminLinks }) {
     <div ref={areaRef} className="pointer-events-none fixed inset-3 z-40 print:hidden">
       <nav
         ref={dockRef}
-        aria-label="Website administration"
+        aria-label={t.label}
         className="pointer-events-auto absolute flex w-fit items-center rounded-full border bg-popover p-1 text-popover-foreground shadow-lg [view-transition-name:admin-dock]"
         style={{
           left: `${x * 100}%`,
@@ -139,7 +141,7 @@ function Dock({ links }: { links: AdminLinks }) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Move these buttons: drag, or press the arrow keys"
+          aria-label={t.move}
           className="w-6 cursor-grab touch-none rounded-full text-muted-foreground active:cursor-grabbing"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -149,15 +151,11 @@ function Dock({ links }: { links: AdminLinks }) {
           <GripVertical />
         </Button>
         <TooltipProvider>
-          <DockLink href={links.agent} label="Edit with the agent" icon={Sparkles} />
+          <DockLink href={links.agent} label={t.editWithAgent} icon={Sparkles} />
           {links.preview !== null && (
-            <DockLink
-              href={`${links.preview}${page}`}
-              label="See this page in the preview"
-              icon={Eye}
-            />
+            <DockLink href={`${links.preview}${page}`} label={t.seeInPreview} icon={Eye} />
           )}
-          <DockLink href={links.panel} label="Open the panel" icon={SlidersHorizontal} />
+          <DockLink href={links.panel} label={t.openPanel} icon={SlidersHorizontal} />
         </TooltipProvider>
       </nav>
     </div>

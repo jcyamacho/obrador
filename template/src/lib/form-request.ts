@@ -1,4 +1,4 @@
-const noAnswerMessage = "The server did not answer. Check your connection and try again.";
+import { texts } from "@/i18n/texts";
 
 /**
  * Runs the request of a form and answers with the message to show, or null when it went through.
@@ -10,6 +10,6 @@ export async function problemOf(request: () => Promise<string | null>): Promise<
     return await request();
   } catch (cause) {
     console.error("The request of a form failed.", cause);
-    return noAnswerMessage;
+    return texts().authError.noAnswer;
   }
 }

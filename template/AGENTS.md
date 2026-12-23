@@ -134,9 +134,21 @@ script, call the type checker and the formatter as `bun check --no-script` and
   here, so that forms and tests can import it.
 - `src/lib/site.ts`: the values that describe the whole website, starting with its name. Change
   the name there and nowhere else. When a page or component needs the name, read it from `site`,
-  and put any other value that several pages share about the website in the same object. When you
-  write the website in another language, change `language` there and translate the texts that came
-  with the template too, such as those of the sign-in, account and admin pages.
+  and put any other value that several pages share about the website in the same object.
+- `src/i18n/`: every text that a visitor sees, in one file for each language, such as `en.tsx`. A page
+  or component reads them with `texts()` from `src/i18n/texts.ts`, as in `texts().login.title`, and
+  holds no text of its own. When you add a page, add a group of texts for it.
+  - Call `texts()` inside the component or the function that needs the text, never at the top level
+    of a file. In a Zod schema, write the message as `{ error: () => texts().nameForm.enterName }`.
+  - Write a text that holds a value as a function, such as `step: (position: number) => ...`. Do not
+    join pieces of a sentence in a component, because other languages order them in another way.
+  - To choose a text by a value, such as an error code, use the values as the keys of a group in the
+    dictionary, and read the text with the value. Take the type of the value from that group, with
+    `keyof Texts["<group>"]`, so that the type check finds a value without a text. When the value
+    comes from another service, read the text with `messageFor` from `src/i18n/message-for.ts`, and
+    show a general text when the group has none.
+  - A message that only a developer reads, such as one in a log, stays in the code in English.
+  - Before you write the website in another language or add a second one, read the `languages` skill.
 - Before you build the website of a business, a person or an event, ask the user for the facts that
   it shows, such as the address, the opening hours, the contact details and the social media
   profiles. Never invent one. Leave out what the user does not give you, and say so. Keep the facts
@@ -248,8 +260,9 @@ for images that are part of the design.
   a form makes its call inside `problemOf` from `src/lib/form-request.ts`, which turns the
   failure into a message and lets the user send the form again.
 - Never show the `message` of an error of the auth server, because it is always in English. Pass the
-  error to `authErrorMessage` from `src/lib/auth-error.ts`, which has the website's text for each
-  code. When a page can get another code, add its text there.
+  error to `authErrorMessage` from `src/lib/auth-error.ts`, which finds the website's text for its
+  code. When a page can get another code, add its text to `authError.byCode` in `src/i18n/`, or to
+  `authError.byStatus` when the answer has only a status.
 - On the server, `src/server/auth.ts` exports `getSession()`, `requireSession()` and
   `requireRole(role)`. They work in `beforeLoad`, loaders and server functions.
 - Every server function that reads or writes user data must call `requireSession()` or

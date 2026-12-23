@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { texts } from "@/i18n/texts";
 import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
 import { pageTitle } from "@/lib/site";
@@ -14,25 +15,26 @@ import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/forgot-password")({
   loader: () => getAuthSettings(),
-  head: () => ({ meta: [{ title: pageTitle("Forgot password") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().forgotPassword.title) }] }),
   component: ForgotPasswordPage,
 });
 
 function ForgotPasswordPage() {
   const { recoveryEnabled } = Route.useLoaderData();
+  const t = texts().forgotPassword;
 
   if (!recoveryEnabled) {
     return (
       <AuthState
         icon={MailX}
-        title="Password recovery is off"
+        title={t.offTitle}
         actions={
           <Link to="/login" className={buttonVariants({ variant: "outline" })}>
-            Back to sign in
+            {texts().common.backToSignIn}
           </Link>
         }
       >
-        This site cannot send a reset link. Ask an administrator to set a new password for you.
+        {t.offBody}
       </AuthState>
     );
   }
@@ -41,6 +43,7 @@ function ForgotPasswordPage() {
 }
 
 function RecoveryForm() {
+  const t = texts().forgotPassword;
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -59,7 +62,7 @@ function RecoveryForm() {
 
       // The auth server answers the same way for a known and an unknown address. An error here
       // means the request itself failed, so it says nothing about the address either.
-      return result.error ? "The request could not be sent. Try again." : null;
+      return result.error ? t.failed : null;
     });
     setPending(false);
     setError(problem);
@@ -68,14 +71,11 @@ function RecoveryForm() {
 
   if (requested) {
     return (
-      <AuthCard title="Check your email" description="The request was received.">
+      <AuthCard title={t.requestedTitle} description={t.requestedDescription}>
         <div className="flex flex-col gap-4">
           <Alert>
             <MailCheck />
-            <AlertDescription>
-              If the address has an account, a link to choose a new password is on its way. The link
-              works for a limited time.
-            </AlertDescription>
+            <AlertDescription>{t.requestedBody}</AlertDescription>
           </Alert>
           <BackToSignIn />
         </div>
@@ -84,7 +84,7 @@ function RecoveryForm() {
   }
 
   return (
-    <AuthCard title="Forgot password" description="We send a link to choose a new one.">
+    <AuthCard title={t.title} description={t.description}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {error && (
           <Alert variant="destructive">
@@ -93,11 +93,11 @@ function RecoveryForm() {
           </Alert>
         )}
         <Field>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{texts().common.email}</FieldLabel>
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
         <Button type="submit" disabled={pending}>
-          {pending ? "Sending…" : "Send reset link"}
+          {pending ? t.submitting : t.submit}
         </Button>
         <BackToSignIn />
       </form>
@@ -108,7 +108,7 @@ function RecoveryForm() {
 function BackToSignIn() {
   return (
     <Link to="/login" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
-      Back to sign in
+      {texts().common.backToSignIn}
     </Link>
   );
 }

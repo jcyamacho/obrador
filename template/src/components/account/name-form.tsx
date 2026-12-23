@@ -2,6 +2,7 @@ import { type SubmitEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { texts } from "@/i18n/texts";
 import { displayNameSchema } from "@/lib/account";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-error";
@@ -16,6 +17,7 @@ interface NameFormProps {
 
 /** The name belongs to the auth server, so this form saves it there and not in the app. */
 export function NameForm({ name, onSaved }: NameFormProps) {
+  const t = texts().nameForm;
   const nameId = useId();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [pending, setPending] = useState(false);
@@ -26,7 +28,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
     const parsed = displayNameSchema.safeParse(form.get("name"));
 
     if (!parsed.success) {
-      setStatus({ kind: "error", message: parsed.error.issues[0]?.message ?? "Enter your name." });
+      setStatus({ kind: "error", message: parsed.error.issues[0]?.message ?? t.enterName });
       return;
     }
 
@@ -35,7 +37,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
       const result = await authClient.updateUser({ name: parsed.data });
 
       if (result.error) {
-        return authErrorMessage(result.error, "The name was not saved.");
+        return authErrorMessage(result.error, t.failed);
       }
 
       await onSaved();
@@ -48,7 +50,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Field data-invalid={status.kind === "error" ? true : undefined}>
-        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+        <FieldLabel htmlFor={nameId}>{texts().common.name}</FieldLabel>
         <div className="flex gap-2">
           <Input
             id={nameId}
@@ -59,7 +61,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
             aria-describedby={`${nameId}-status`}
           />
           <Button type="submit" variant="outline" disabled={pending}>
-            {pending ? "Saving…" : "Save name"}
+            {pending ? t.submitting : t.submit}
           </Button>
         </div>
         <p id={`${nameId}-status`} role="status" className="min-h-5 text-sm">
@@ -70,7 +72,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
           )}
           {status.kind === "saved" && (
             <span className="text-success fade-in-0 duration-200 motion-safe:animate-in">
-              Name saved.
+              {t.saved}
             </span>
           )}
         </p>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { texts } from "@/i18n/texts";
 
 /** Input of the server functions that act on a user whose account is being deleted. */
 export const deletedUserSchema = z.object({ userId: z.string().min(1) });
@@ -31,6 +32,6 @@ export async function deleteUser(deletion: UserDeletion): Promise<void> {
     await deletion.deleteData();
     await deletion.deleteAccount();
   } catch (cause) {
-    throw new Error("The user is blocked now, but could not be deleted. Try again.", { cause });
+    throw new Error(texts().userAdministration.deleteFailed, { cause });
   }
 }

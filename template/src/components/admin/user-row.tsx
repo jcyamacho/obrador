@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { texts } from "@/i18n/texts";
 import type { AdminUser } from "@/lib/auth-admin";
 import { hasRole, type Role } from "@/lib/session";
 import { findMatch } from "@/lib/user-list";
@@ -38,13 +39,15 @@ interface UserRowProps extends UserActions {
 }
 
 export function UserRow({ user, search, isSelf, disabled, ...actions }: UserRowProps) {
+  const t = texts().admin;
+
   return (
     <TableRow className={cn(user.blocked && "bg-muted/60 text-muted-foreground")}>
       <TableCell className="whitespace-normal">
         <span className={cn("font-medium wrap-anywhere", user.blocked && "line-through")}>
           {user.name}
         </span>
-        {isSelf && <span className="ml-2 text-xs text-muted-foreground">You</span>}
+        {isSelf && <span className="ml-2 text-xs text-muted-foreground">{t.you}</span>}
         {/* A phone has no room for the email column, so the email goes under the name there. */}
         <div className="text-xs wrap-anywhere text-muted-foreground sm:hidden">
           <MatchedText text={user.email} term={search} />
@@ -58,17 +61,17 @@ export function UserRow({ user, search, isSelf, disabled, ...actions }: UserRowP
           {user.blocked && (
             <Badge variant="destructive">
               <Ban />
-              Blocked
+              {t.blocked}
             </Badge>
           )}
           {hasRole(user, "admin") ? (
             <Badge className={cn(user.blocked && "opacity-50")}>
               <ShieldCheck />
-              Admin
+              {t.roleAdmin}
             </Badge>
           ) : (
             <Badge variant="outline" className={cn(user.blocked && "opacity-50")}>
-              User
+              {t.roleUser}
             </Badge>
           )}
         </div>
@@ -115,33 +118,34 @@ function UserMenu({
   onResetPassword,
   onDelete,
 }: UserMenuProps) {
+  const t = texts().admin;
   const isAdmin = hasRole(user, "admin");
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${user.email}`} />}
+        render={<Button variant="ghost" size="icon-sm" aria-label={t.actionsFor(user.email)} />}
       >
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onClick={() => onRoleChange(isAdmin ? "user" : "admin")}>
           {isAdmin ? <ShieldMinus /> : <ShieldCheck />}
-          {isAdmin ? "Make user" : "Make admin"}
+          {isAdmin ? t.makeUser : t.makeAdmin}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onResetPassword}>
           <KeyRound />
-          Reset password…
+          {t.resetPassword}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onBlockedChange(!user.blocked)}>
           {user.blocked ? <CircleCheck /> : <Ban />}
-          {user.blocked ? "Unblock" : "Block"}
+          {user.blocked ? t.unblock : t.block}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={onDelete}>
           <Trash2 />
-          Delete…
+          {t.delete}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

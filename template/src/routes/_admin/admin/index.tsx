@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/empty";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { texts } from "@/i18n/texts";
 import {
   type AdminUser,
   blockUser,
@@ -65,7 +66,7 @@ export const Route = createFileRoute("/_admin/admin/")({
     return { userList, position, settings };
   },
   pendingComponent: AdminPageSkeleton,
-  head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
+  head: () => ({ meta: [{ title: pageTitle(texts().admin.title) }] }),
   component: AdminPage,
 });
 
@@ -75,6 +76,7 @@ function AdminPage() {
   const navigate = Route.useNavigate();
   const { session } = Route.useRouteContext();
   const router = useRouter();
+  const t = texts().admin;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The dialog keeps its content while it animates out, so whether it is open is separate.
@@ -100,7 +102,7 @@ function AdminPage() {
       await change();
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The change could not be saved.");
+      setError(cause instanceof Error ? cause.message : t.failed);
       return false;
     } finally {
       // Also after a failure: a deletion that stops halfway leaves the user blocked.
@@ -171,10 +173,10 @@ function AdminPage() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2">
-            Users
+            {t.users}
             <Badge variant="secondary" role="status" className="font-sans tabular-nums">
               {userList.total}
-              <span className="sr-only">{userList.total === 1 ? " user" : " users"}</span>
+              <span className="sr-only">{` ${t.usersAfterCount(userList.total)}`}</span>
             </Badge>
           </CardTitle>
           <UserSearch email={email} onSearch={search} />
@@ -186,12 +188,12 @@ function AdminPage() {
                 <EmptyMedia variant="icon">
                   <UserRoundSearch />
                 </EmptyMedia>
-                <EmptyTitle>No users found</EmptyTitle>
-                <EmptyDescription>No email contains “{email}”.</EmptyDescription>
+                <EmptyTitle>{t.noUsersTitle}</EmptyTitle>
+                <EmptyDescription>{t.noUsersBody(email)}</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button variant="outline" onClick={() => search("")}>
-                  Clear search
+                  {t.clearSearch}
                 </Button>
               </EmptyContent>
             </Empty>
@@ -199,11 +201,11 @@ function AdminPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden sm:table-cell">Email</TableHead>
-                  <TableHead>Role</TableHead>
+                  <TableHead>{texts().common.name}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{texts().common.email}</TableHead>
+                  <TableHead>{t.role}</TableHead>
                   <TableHead>
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t.actions}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -252,34 +254,32 @@ interface SignupCardProps {
 }
 
 function SignupCard({ enabled, disabled, onChange }: SignupCardProps) {
+  const t = texts().admin;
+
   return (
     <Card className={enabled ? undefined : "bg-muted/50"}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Sign-up
+          {t.signup}
           {enabled ? (
             <Badge className="bg-success font-sans text-background">
               <LockOpen />
-              Open
+              {t.signupOpen}
             </Badge>
           ) : (
             <Badge variant="outline" className="font-sans">
               <Lock />
-              Closed
+              {t.signupClosed}
             </Badge>
           )}
         </CardTitle>
-        <CardDescription>
-          {enabled
-            ? "Anyone can create an account."
-            : "Nobody can create an account. Existing users can still sign in."}
-        </CardDescription>
+        <CardDescription>{enabled ? t.signupOpenBody : t.signupClosedBody}</CardDescription>
         <CardAction>
           <Switch
             checked={enabled}
             onCheckedChange={onChange}
             disabled={disabled}
-            aria-label="Allow sign-up"
+            aria-label={t.allowSignup}
           />
         </CardAction>
       </CardHeader>

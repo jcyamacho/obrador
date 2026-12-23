@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { messageFor } from "@/i18n/message-for";
+import { texts } from "@/i18n/texts";
 
 // Images live in the media service, which the appliance runs under /_media on this origin. The
 // app never receives or stores a file: the browser uploads to the service, the service answers
@@ -29,62 +31,9 @@ export function imageSrcSet(id: string): string {
     .join(", ");
 }
 
-export type UploadProblemKind =
-  | "too-large"
-  | "unsupported-type"
-  | "unreadable"
-  | "quota"
-  | "signed-out"
-  | "not-allowed"
-  | "failed";
-
-export interface UploadProblem {
-  kind: UploadProblemKind;
-  /** A sentence for the person who picked the file. */
-  message: string;
-}
-
-const problems: Record<UploadProblemKind, string> = {
-  "too-large": "This file is too large. Choose a smaller image.",
-  "unsupported-type": "This file is not a JPEG, PNG, WebP, GIF or AVIF image.",
-  unreadable: "This image is damaged or too large in pixels to open. Try another one.",
-  quota: "Your image storage is full. Remove images you no longer use, then try again.",
-  "signed-out": "You are signed out. Sign in again, then upload the image.",
-  "not-allowed": "You cannot upload images right now.",
-  failed: "The upload did not go through. Try again.",
-};
-
-const problemByStatus: Record<number, UploadProblemKind> = {
-  401: "signed-out",
-  403: "not-allowed",
-  409: "quota",
-  413: "too-large",
-  415: "unsupported-type",
-  422: "unreadable",
-  507: "quota",
-};
-
-/** The problem behind a status of the upload API, in words a user can act on. */
-export function uploadProblem(status: number): UploadProblem {
-  const kind = problemByStatus[status] ?? "failed";
-  return { kind, message: problems[kind] };
-}
-
 /** A size limit in the unit the installation sets it in, for texts like "up to 20 MB". */
 export function formatMegabytes(bytes: number): string {
   return `${Math.floor(bytes / megabyte)} MB`;
-}
-
-function tooLargeProblem(maxFileBytes: number | null): UploadProblem {
-  if (maxFileBytes === null) {
-    return uploadProblem(413);
-  }
-
-  const limit = formatMegabytes(maxFileBytes);
-  return {
-    kind: "too-large",
-    message: `This file is larger than ${limit}. Choose a smaller image.`,
-  };
 }
 
 const limitsSchema = z.object({ maxFileBytes: z.number().int().positive() });
@@ -115,31 +64,45 @@ export function fetchMaxFileBytes(): Promise<number | null> {
   return maxFileBytesRequest;
 }
 
-const tooManyPixelsSchema = z.object({ error: z.literal("too_many_pixels") });
+const refusalSchema = z.object({
+  error: z.string(),
+  maxFileBytes: z.number().int().positive().optional(),
+});
 
-// The service answers 413 both for a file over the size limit and for an image with too many
-// pixels. The body says which.
-async function readTooLarge(response: Response): Promise<UploadProblem> {
-  const body = await response.json().catch(() => null);
+/** The service's own `message` is always in English, so this chooses a text by its code. */
+async function refusalMessage(response: Response): Promise<string> {
+  const t = texts().upload;
+  const refusal = refusalSchema.safeParse(await response.json().catch(() => null));
 
-  if (tooManyPixelsSchema.safeParse(body).success) {
-    return uploadProblem(422);
+  if (!refusal.success) {
+    return t.failed;
   }
 
-  const limits = limitsSchema.safeParse(body);
-  return tooLargeProblem(limits.success ? limits.data.maxFileBytes : null);
+  const { error, maxFileBytes } = refusal.data;
+
+  if (error === "too_large" && maxFileBytes !== undefined) {
+    return t.largerThan(formatMegabytes(maxFileBytes));
+  }
+
+  return messageFor(t.byCode, error) ?? t.failed;
 }
 
 const uploadedImageSchema = z.object({ id: imageIdSchema });
 
-export type UploadResult = { ok: true; imageId: string } | { ok: false; problem: UploadProblem };
+export type UploadResult =
+  | { ok: true; imageId: string }
+  | {
+      ok: false;
+      /** A sentence for the person who picked the file. */
+      problem: string;
+    };
 
 /** Sends one file to the media service. It never throws: a failure is a result with a problem. */
 export async function uploadImage(file: File): Promise<UploadResult> {
   const maxFileBytes = await fetchMaxFileBytes();
 
   if (maxFileBytes !== null && file.size > maxFileBytes) {
-    return { ok: false, problem: tooLargeProblem(maxFileBytes) };
+    return { ok: false, problem: texts().upload.largerThan(formatMegabytes(maxFileBytes)) };
   }
 
   const body = new FormData();
@@ -148,18 +111,14 @@ export async function uploadImage(file: File): Promise<UploadResult> {
   try {
     const response = await fetch("/_media/api/images", { method: "POST", body });
 
-    if (response.status === 413) {
-      return { ok: false, problem: await readTooLarge(response) };
-    }
-
     if (!response.ok) {
-      return { ok: false, problem: uploadProblem(response.status) };
+      return { ok: false, problem: await refusalMessage(response) };
     }
 
     const uploaded = uploadedImageSchema.parse(await response.json());
     return { ok: true, imageId: uploaded.id };
   } catch {
-    return { ok: false, problem: uploadProblem(0) };
+    return { ok: false, problem: texts().upload.failed };
   }
 }
 

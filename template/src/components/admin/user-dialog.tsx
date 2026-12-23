@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { texts } from "@/i18n/texts";
 import type { AdminUser } from "@/lib/auth-admin";
 
 /** What the admin is asked or shown about one user. */
@@ -42,6 +43,7 @@ export function UserDialog({
   onClose,
   onClosed,
 }: UserDialogProps) {
+  const t = texts().userDialog;
   const canClose = !busy || state.kind === "temporary-password";
 
   return (
@@ -54,30 +56,26 @@ export function UserDialog({
         {state.kind === "confirm-reset" && (
           <Confirmation
             icon={<KeyRound />}
-            title="Reset the password?"
-            action={busy ? "Resetting…" : "Reset password"}
+            title={t.resetTitle}
+            action={busy ? t.resetting : t.reset}
             error={error}
             busy={busy}
             onConfirm={onConfirm}
           >
-            This will sign <Email user={state.user} /> out on all devices, and their current
-            password will stop working. You'll get a temporary password to give them. They must
-            change it when they sign in.
+            {t.resetBody(<Email user={state.user} />)}
           </Confirmation>
         )}
         {state.kind === "confirm-delete" && (
           <Confirmation
             icon={<Trash2 />}
             destructive
-            title="Delete this user?"
-            action={busy ? "Deleting…" : "Delete user"}
+            title={t.deleteTitle}
+            action={busy ? t.deleting : t.delete}
             error={error}
             busy={busy}
             onConfirm={onConfirm}
           >
-            This will delete <Email user={state.user} />
-            's account, profile and photo. You can't undo this. Other images they uploaded will
-            stay. If you only want to keep them out, block them instead.
+            {t.deleteBody(<Email user={state.user} />)}
           </Confirmation>
         )}
         {state.kind === "temporary-password" && (
@@ -131,7 +129,7 @@ function Confirmation({
         </Alert>
       )}
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={busy}>{texts().userDialog.cancel}</AlertDialogCancel>
         <AlertDialogAction
           variant={destructive ? "destructive" : "default"}
           disabled={busy}
@@ -146,6 +144,7 @@ function Confirmation({
 
 /** Shows the password once: nothing keeps it after the dialog closes. */
 function TemporaryPassword({ user, password }: { user: AdminUser; password: string }) {
+  const t = texts().userDialog;
   const inputRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -165,10 +164,9 @@ function TemporaryPassword({ user, password }: { user: AdminUser; password: stri
         <AlertDialogMedia className="bg-success/10 text-success">
           <KeyRound />
         </AlertDialogMedia>
-        <AlertDialogTitle>Temporary password</AlertDialogTitle>
+        <AlertDialogTitle>{t.temporaryPassword}</AlertDialogTitle>
         <AlertDialogDescription>
-          Give it to <Email user={user} />, who must choose a new one after signing in. You cannot
-          see it again.
+          {t.temporaryPasswordBody(<Email user={user} />)}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <div className="flex gap-2">
@@ -176,18 +174,18 @@ function TemporaryPassword({ user, password }: { user: AdminUser; password: stri
           ref={inputRef}
           readOnly
           value={password}
-          aria-label="Temporary password"
+          aria-label={t.temporaryPassword}
           autoComplete="off"
           className="font-mono"
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button variant="outline" onClick={copy}>
           {copied ? <Check className="text-success" /> : <Copy />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? t.copied : t.copy}
         </Button>
       </div>
       <AlertDialogFooter>
-        <AlertDialogCancel variant="default">Done</AlertDialogCancel>
+        <AlertDialogCancel variant="default">{t.done}</AlertDialogCancel>
       </AlertDialogFooter>
     </>
   );

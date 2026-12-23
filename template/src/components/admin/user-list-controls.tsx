@@ -8,6 +8,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { texts } from "@/i18n/texts";
 import type { UserListPage } from "@/lib/user-list";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,7 @@ interface UserSearchProps {
 
 /** Searches shortly after the last key, or at once with Enter. */
 export function UserSearch({ email, onSearch }: UserSearchProps) {
+  const t = texts().admin;
   const [text, setText] = useState(email);
   const inputRef = useRef<HTMLInputElement>(null);
   const requestedRef = useRef(email);
@@ -80,12 +82,12 @@ export function UserSearch({ email, onSearch }: UserSearchProps) {
             type="text"
             inputMode="email"
             autoComplete="off"
-            placeholder="Search by email"
-            aria-label="Search by email"
+            placeholder={t.searchByEmail}
+            aria-label={t.searchByEmail}
           />
           {text !== "" && (
             <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={handleClear}>
+              <InputGroupButton size="icon-xs" aria-label={t.clearSearch} onClick={handleClear}>
                 <X />
               </InputGroupButton>
             </InputGroupAddon>
@@ -104,6 +106,7 @@ interface UserPagerProps {
 
 /** Moves between the pages of the list. It shows nothing when there is only one. */
 export function UserPager({ email, position, total }: UserPagerProps) {
+  const t = texts().admin;
   const { page, pageCount, first, last } = position;
 
   if (pageCount === 1) {
@@ -116,9 +119,9 @@ export function UserPager({ email, position, total }: UserPagerProps) {
   );
 
   return (
-    <nav aria-label="Pages of users" className="flex items-center justify-between gap-2">
+    <nav aria-label={t.pages} className="flex items-center justify-between gap-2">
       <span className="text-sm text-muted-foreground tabular-nums">
-        {first}–{last} of {total}
+        {t.range(first, last, total)}
       </span>
       <div className="flex gap-2">
         <Link
@@ -128,7 +131,7 @@ export function UserPager({ email, position, total }: UserPagerProps) {
           className={linkClass}
         >
           <ChevronLeft />
-          Previous
+          {t.previousPage}
         </Link>
         <Link
           to="/admin"
@@ -136,7 +139,7 @@ export function UserPager({ email, position, total }: UserPagerProps) {
           disabled={page === pageCount}
           className={linkClass}
         >
-          Next
+          {t.nextPage}
           <ChevronRight />
         </Link>
       </div>
