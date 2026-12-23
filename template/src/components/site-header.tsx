@@ -49,7 +49,7 @@ function AdminNav() {
     <nav aria-label="Admin pages" className="flex items-center">
       <Link
         to="/admin"
-        activeOptions={{ exact: true }}
+        activeOptions={{ exact: true, includeSearch: false }}
         className={navLinkClass}
         activeProps={{ className: activeNavLinkClass }}
       >
