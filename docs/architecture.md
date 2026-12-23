@@ -77,7 +77,7 @@ The agent's guide tells it to finish each task with a commit and to publish only
 
 `obrador deploy` runs these steps for the current commit of `main`:
 
-1. Lock. Only one deploy, rollback or restore runs at a time.
+1. Lock. Only one deploy, rollback or restore runs at a time. An admin can cancel a running deploy or rollback in the panel.
 2. Snapshot. Requires a clean working tree, then exports the commit to `/data/builds/<sha>`.
 3. Install the dependencies, with the frozen lockfile.
 4. Check the production variables. The app's `src/env.ts` is loaded with the production environment. A missing variable stops the deploy here.
@@ -88,9 +88,11 @@ The agent's guide tells it to finish each task with a commit and to publish only
 9. Migrate the production database, as user `app`.
 10. Start the release as user `app`, on a free port from 5000 to 5099.
 11. Health check: wait for `/healthz` to answer 200, for up to `DEPLOY_HEALTH_TIMEOUT` seconds (60 by default).
-12. Switch traffic by rewriting the Traefik configuration and pointing `/data/current` at the new release. Then stop the previous release after a 10-second grace period, delete releases beyond `RELEASES_KEEP` (5 by default), and push the commit to `GIT_REMOTE_URL` when it is set.
+12. Switch traffic by rewriting the Traefik configuration and pointing `/data/current` at the new release. Then stop the previous release after a 10-second grace period, delete releases beyond `RELEASES_KEEP` (5 by default), and start the push of the commit to `GIT_REMOTE_URL` when it is set. The deploy does not wait for the push to end.
 
 Steps 2, 3, 5 and 6 run as user `agent`. In step 7, user `agent` also packs the build into an archive, and the deployer only unpacks that archive. Steps 4 and 9 run as user `app`. Code that the agent wrote never runs as the deployer's user.
+
+Every command has a time limit, because a command that never ends would hold the lock and prevent a rollback. The limit is 2 minutes for the check of the production variables and 30 minutes for the other steps. The deployer stops a command that passes its limit, and the step fails.
 
 | Failure in | Result | What happens next |
 | --- | --- | --- |

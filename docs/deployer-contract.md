@@ -96,3 +96,7 @@ There is no CLI command to restore a database, to read production values, or to 
 | After the traffic switch | The new release serves. `obrador rollback` goes back. |
 
 Only one deploy, rollback or restore runs at a time. A second request fails at once with a message that says which operation is running.
+
+Each command of the app has a time limit: 2 minutes for the check of the production variables, and 30 minutes each for the install, `check`, `build` and the migrations. The deployer stops a command that passes its limit, together with the processes that it started, and the step fails. Migrations run in one transaction, so a migrator that is stopped leaves the database as it was.
+
+An admin can cancel a running deploy or rollback in the panel. The step that was running then fails with the message `Cancelled by <admin>.`

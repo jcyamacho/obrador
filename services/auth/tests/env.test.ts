@@ -133,3 +133,13 @@ test("AUTH_DATABASE_URL must name a local SQLite file", () => {
     assert.match(message, /AUTH_DATABASE_URL: must be a file: URL/, url);
   }
 });
+
+test("private networks are trusted proxies unless TRUSTED_PROXIES names others", () => {
+  assert.ok(parseEnv(valid).trustedProxies.includes("10.0.0.0/8"));
+
+  const env = parseEnv({ ...valid, TRUSTED_PROXIES: "10.0.0.0/8, 2001:db8::/32,203.0.113.7" });
+  assert.deepEqual(env.trustedProxies, ["10.0.0.0/8", "2001:db8::/32", "203.0.113.7"]);
+
+  const message = messageFor({ ...valid, TRUSTED_PROXIES: "10.0.0.0/8,proxy.internal" });
+  assert.match(message, /TRUSTED_PROXIES: must be IP addresses or CIDR ranges/);
+});

@@ -16,6 +16,11 @@ describe("safeRedirectPath", () => {
     "//evil.example/login",
     "/\\evil.example/login",
     "/\t/evil.example/login",
+    "/..//evil.example/login",
+    "/.//evil.example/login",
+    "/orders/..//evil.example/login",
+    "/%2e//evil.example/login",
+    "/./\\evil.example/login",
     "javascript:alert(1)",
     "account",
   ])("falls back for %j, which could leave this origin", (target) => {

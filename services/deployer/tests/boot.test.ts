@@ -155,3 +155,22 @@ test("when the seed release does not become healthy, nothing is served and the p
   assert.equal(harness.releases.ports().has("seed"), false);
   assert.deepEqual(installation.previewStarts, [1]);
 });
+
+test("on a full disk the current release still starts and gets its traffic", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  await installation.boot();
+  await harness.releases.stop("seed");
+  harness.deps.state = {
+    read: () => harness.state.read(),
+    update: async () => {
+      throw new Error("ENOSPC: no space left on device");
+    },
+  };
+
+  await installation.boot();
+
+  assert.deepEqual(harness.releases.started.at(-1), { id: "seed", port: 5000 });
+  assert.equal(harness.proxyPorts.at(-1), 5000);
+  assert.equal(installation.previewStarts.length, 2);
+});

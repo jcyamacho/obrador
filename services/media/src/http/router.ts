@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { ImageRefusal, MAX_PIXELS } from "@/images/process.ts";
+import { QueueFullError } from "@/images/queue.ts";
 import type { Limits } from "@/limits.ts";
 import { moduleLogger } from "@/logging.ts";
 import type { Store, StoreName } from "@/storage/stores.ts";
@@ -22,6 +23,8 @@ export type RouterDeps = {
   limits: Limits;
   now: () => Date;
   newId: () => string;
+  /** Whether the volume that holds the stores can take another upload. */
+  hasRoom: () => Promise<boolean>;
 };
 
 /** Everything the media service answers under `/_media`. */
@@ -33,6 +36,9 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
   app.onError((error, c) => {
     if (error instanceof ImageRefusal) {
       return errorResponse(c, error.reason);
+    }
+    if (error instanceof QueueFullError) {
+      return errorResponse(c, "busy");
     }
     // The form validator raises 400 for a body that cannot be read as a form, and the
     // same-origin check raises 403.
@@ -86,7 +92,14 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
 
   app.route(
     `${MEDIA_PREFIX}/api/images`,
-    imageRoutes({ site, session, limits: deps.limits, now: deps.now, newId: deps.newId }),
+    imageRoutes({
+      site,
+      session,
+      limits: deps.limits,
+      now: deps.now,
+      newId: deps.newId,
+      hasRoom: deps.hasRoom,
+    }),
   );
 
   // Mounted after the API routes, which `<id>/<variant>` would otherwise shadow.

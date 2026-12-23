@@ -95,15 +95,25 @@ The panel has no action for the auth database. To restore it:
 
 Uploaded images are stored in `/data/media/prod` (the website) and `/data/media/dev` (the preview). Each directory has its own `media.db` index.
 
-Every image is public to view. Any signed-in user can upload images and manage their own uploads, and an admin can use and delete any image. A deleted image stops being served at once, and the media service removes its files 30 days later. Neither the panel nor the agent can restore a deleted image.
+Every image is public to view. Any signed-in user can upload images and manage their own uploads, and an admin can use and delete any image. A deleted image stops being served at once, and the media service removes its files at most 30 days later. Neither the panel nor the agent can restore a deleted image.
 
-By default, a file can be up to 20 MB, and each user can store 200 MB of images (2 GB for an admin). The quota counts every stored file of an image: the cleaned original and its three resized copies. Deleted images do not count. The website and the preview each count the quota separately.
+By default, a file can be up to 20 MB, and each user can store 200 MB of images (2 GB for an admin). The quota counts every stored file of an image: the cleaned original and its three resized copies. Deleted images do not count, but they stay on the disk until they are removed. So the media service keeps at most `MEDIA_USER_QUOTA_MB` of deleted images for each user, and removes the oldest ones before their 30 days end. The website and the preview each count the quota separately.
 
 To change the limits, set `MEDIA_MAX_FILE_MB`, `MEDIA_USER_QUOTA_MB` and `MEDIA_ADMIN_QUOTA_MB` and restart the appliance. Each value must be a whole number of megabytes, at least 1. `MEDIA_MAX_FILE_MB` can be at most 1024. If a value is invalid, the media service does not start, and the container log names the variable. A new quota also applies to images that are already stored. If you lower a quota below what a user already stores, that user cannot upload until they delete enough images.
 
-`GET /_media/api/limits` returns the current file limit (`maxFileBytes`) and the largest number of pixels an image can have (`maxPixels`). It needs no sign-in. The starting website uses it to check a file before uploading it. A website created from an older image can still check for 20 MB in its own code. If you raise `MEDIA_MAX_FILE_MB` for such a website, ask the agent to read the limit from this route.
+The media service processes one image at a time, because a large image can need close to 1 GB of memory. Other uploads wait their turn. When 16 images are waiting or being processed, the next upload gets a `503`.
+
+An image can have up to 40 megapixels, or up to 16 for AVIF, which needs more memory. The media service also refuses uploads with a `503` when the free space of the volume is less than 10% of its size, or less than 2 GB on a volume larger than 20 GB. The databases, the releases and the backups need that space.
+
+`GET /_media/api/limits` returns the current file limit (`maxFileBytes`) and the largest number of pixels an image can have (`maxPixels`, which does not include the lower limit of AVIF). It needs no sign-in. The starting website uses it to check a file before uploading it. A website created from an older image can still check for 20 MB in its own code. If you raise `MEDIA_MAX_FILE_MB` for such a website, ask the agent to read the limit from this route.
 
 The daily backup copies the production `media.db`, not the image files. To protect the images, copy `/data/media/prod` elsewhere or use your platform's volume backups.
+
+## Cancelling a deploy
+
+While a deploy or a rollback runs, the Overview page has a control to cancel it. Use it when a step does not end. The live version stays, unless the new one is already live. A restore cannot be cancelled.
+
+A command that never ends is also stopped when it reaches its time limit, which is 30 minutes for most steps.
 
 ## Rolling back
 
@@ -120,6 +130,19 @@ The daily backup copies the production `media.db`, not the image files. To prote
 
 When a log file reaches its size limit, it is rotated.
 
+## Proxies in front of the appliance
+
+The auth server limits the sign-in attempts of each client address. It reads the address from `X-Forwarded-For`, where each proxy adds the address that connected to it. The auth server starts at the end of that list and skips the addresses of trusted proxies. The first address that remains is the client.
+
+By default, it trusts private, link-local and loopback addresses, from which the proxies of most platforms connect. Set `TRUSTED_PROXIES` in these cases:
+
+- **A proxy connects from a public address**, such as a content delivery network. Without its address, all the clients that arrive through that proxy share one limit.
+- **The clients have private addresses**, such as those of an office network. List only the addresses of the proxies. If there is no proxy, set `127.0.0.1`.
+
+`TRUSTED_PROXIES` takes IP addresses and CIDR ranges, separated by commas. It replaces the default list, so include the private ranges that you still need. For example: `10.0.0.0/8,203.0.113.0/24`.
+
+The proxy in front must set `X-Forwarded-For` or add to it. If it forwards the header of the client without a change, a client can choose its own address and avoid the limit.
+
 ## Updating the appliance
 
 GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation, so that updates happen only when you choose. A new image updates Traefik, the auth server, the deployer, the media service and T3 Code. It does not change `/data`, so it does not update [the agent's provider](#the-agents-provider), such as Claude Code.
@@ -130,7 +153,7 @@ GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` foll
 
 ## Off-machine copy of the code
 
-Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a remote repository. For an HTTPS remote that needs a token, also set `GIT_REMOTE_TOKEN`. A failed push is logged and does not fail the deploy.
+Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a remote repository. For an HTTPS remote that needs a token, also set `GIT_REMOTE_TOKEN`. The push starts when the release is live, and the deploy does not wait for it. The deploy log shows the result. A failed push does not fail the deploy.
 
 ## The live preview
 
@@ -184,7 +207,8 @@ This web mode has these known limits:
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
-| Sign-in fails for everyone behind a platform proxy | The auth server's rate limit may be counting all clients as one address. |
+| Sign-in fails for everyone with "Too many requests" | The auth server counts all clients as one address, because a proxy in front has a public address. Add the address to [`TRUSTED_PROXIES`](#proxies-in-front-of-the-appliance). |
+| Uploads fail with `503` | The volume is almost full, or many images are being processed. The answer and the container log say which. |
 | A Claude credential is set, but T3 Code does not find Claude Code | The installation at the agent's start failed. The container log says so. Install it from the provider settings of T3 Code, or restart the container to try again. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |
 | Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time, so keep write transactions short. |

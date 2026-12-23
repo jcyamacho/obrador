@@ -40,9 +40,10 @@ image and shows the image through a helper.
 | Limit | Value | What the user sees |
 | --- | --- | --- |
 | File size | 20 MB by default | "This file is larger than 20 MB." with the configured limit |
-| Pixel count | 40 megapixels | "This image is damaged or too large in pixels to open." |
+| Pixel count | 40 megapixels, or 16 for AVIF | "This image is damaged or too large in pixels to open." |
 | Type | JPEG, PNG, WebP, GIF, AVIF | "This file is not a JPEG, PNG, WebP, GIF or AVIF image." |
 | Storage per user | 200 MB (2 GB for an admin) by default | "Your image storage is full." |
+| Service busy or disk almost full | The service sets it | "The upload did not go through. Try again." |
 | Session | Signed in, with the initial password already changed | "You are signed out." or "You cannot upload images right now." |
 
 The installation sets the file size and storage limits, so never write a size in the app. For

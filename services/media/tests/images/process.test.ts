@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import sharp from "sharp";
-import { checkHeader, ImageRefusal, MAX_PIXELS, processImage } from "@/images/process.ts";
+import {
+  checkHeader,
+  ImageRefusal,
+  MAX_AVIF_PIXELS,
+  MAX_PIXELS,
+  processImage,
+} from "@/images/process.ts";
 
 const header = { format: "png", compression: undefined, width: 100, height: 100 };
 
@@ -21,6 +27,12 @@ test("AVIF must be AV1 inside HEIF; HEVC-coded HEIC is refused", () => {
   const heif = { format: "heif", width: 10, height: 10 };
   assert.equal(checkHeader("avif", { ...heif, compression: "av1" }), null);
   assert.equal(checkHeader("avif", { ...heif, compression: "hevc" }), "unsupported_type");
+});
+
+test("AVIF has a lower pixel limit, because its encoder needs far more memory", () => {
+  const avif = { format: "heif", compression: "av1", height: 1 };
+  assert.equal(checkHeader("avif", { ...avif, width: MAX_AVIF_PIXELS }), null);
+  assert.equal(checkHeader("avif", { ...avif, width: MAX_AVIF_PIXELS + 1 }), "too_many_pixels");
 });
 
 test("SVG and TIFF decoders are blocked even when bytes reach libvips", async () => {

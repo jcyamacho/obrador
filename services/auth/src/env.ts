@@ -52,6 +52,30 @@ function sqliteFilePath(url: string): string {
 
 const nonEmpty = z.string().min(1);
 
+// The private, carrier-grade NAT, link-local and loopback ranges, where a platform's own proxies
+// connect from. No client on the internet has such an address.
+const PRIVATE_NETWORKS = [
+  "10.0.0.0/8",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "100.64.0.0/10",
+  "169.254.0.0/16",
+  "127.0.0.0/8",
+  "fc00::/7",
+  "fe80::/10",
+  "::1",
+];
+
+const network = z.union(
+  [z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()],
+  "must be IP addresses or CIDR ranges separated by commas, such as 10.0.0.0/8,203.0.113.7",
+);
+
+const networks = z
+  .string()
+  .transform((value) => value.split(",").map((entry) => entry.trim()))
+  .pipe(z.array(network));
+
 const schema = z
   .object({
     AUTH_DATABASE_URL: sqliteFileUrl,
@@ -60,6 +84,7 @@ const schema = z
     AGENT_HOST: host,
     PREVIEW_HOST: host.optional(),
     COOKIE_DOMAIN: cookieDomain.optional(),
+    TRUSTED_PROXIES: networks.default(PRIVATE_NETWORKS),
     ADMIN_EMAIL: z.email("must be an email address").toLowerCase(),
     // Same limits as Better Auth's password policy, so the first sign-in cannot be rejected.
     ADMIN_PASSWORD: z
@@ -137,6 +162,8 @@ export type Env = {
   /** PREVIEW_HOST without port, when the installation has a preview. */
   previewHost: string | undefined;
   cookieDomain: string | undefined;
+  /** Addresses and CIDR ranges of the proxies in front, which are never the client. */
+  trustedProxies: string[];
   admin: { email: string; password: string };
   mail: { smtpUrl: string; from: string } | undefined;
   github: OAuthCredentials | undefined;
@@ -193,6 +220,7 @@ export function parseEnv(source: EnvSource): Env {
     agentHost: value.AGENT_HOST,
     previewHost: value.PREVIEW_HOST,
     cookieDomain: value.COOKIE_DOMAIN,
+    trustedProxies: value.TRUSTED_PROXIES,
     admin: { email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },
     mail,
     github: oauth(value.GITHUB_CLIENT_ID, value.GITHUB_CLIENT_SECRET),

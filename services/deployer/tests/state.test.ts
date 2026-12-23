@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import {
@@ -219,4 +219,17 @@ test("changing the mode keeps pending requests", () => {
 
   assert.equal(after.deployMode, "auto");
   assert.deepEqual(after.pending, pending);
+});
+
+test("a lock whose file cannot be written is still held and released", () => {
+  const readOnly = join(tempDir(), "state");
+  mkdirSync(readOnly, { mode: 0o500 });
+  const lock = createDeployLock(join(readOnly, "deploy.lock"));
+
+  const release = lock.tryAcquire({ operation: "deploy", by: "agent", since: "now" });
+  assert.ok(release !== null);
+  assert.equal(lock.holder()?.by, "agent");
+
+  release();
+  assert.equal(lock.holder(), null);
 });

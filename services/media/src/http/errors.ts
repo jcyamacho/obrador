@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { MAX_PIXELS } from "@/images/process.ts";
+import { MAX_AVIF_PIXELS, MAX_PIXELS } from "@/images/process.ts";
 import { MB } from "@/limits.ts";
 
 export type ErrorKind =
@@ -15,7 +15,9 @@ export type ErrorKind =
   | "too_many_pixels"
   | "unsupported_type"
   | "undecodable"
-  | "quota_exceeded";
+  | "quota_exceeded"
+  | "busy"
+  | "disk_full";
 
 const STATUS: Record<ErrorKind, ContentfulStatusCode> = {
   bad_request: 400,
@@ -31,6 +33,9 @@ const STATUS: Record<ErrorKind, ContentfulStatusCode> = {
   unsupported_type: 415,
   undecodable: 422,
   quota_exceeded: 507,
+  busy: 503,
+  // Not 507, which tells the user to delete images: that would not help here.
+  disk_full: 503,
 };
 
 const MESSAGES: Record<ErrorKind, string> = {
@@ -42,10 +47,12 @@ const MESSAGES: Record<ErrorKind, string> = {
   forbidden: "Only the owner of this image or an admin can do that.",
   not_found: "Image not found.",
   too_large: "The file is too large.",
-  too_many_pixels: `The image is larger than ${MAX_PIXELS / 1_000_000} megapixels.`,
+  too_many_pixels: `The image has too many pixels. The limit is ${MAX_PIXELS / 1_000_000} megapixels, or ${MAX_AVIF_PIXELS / 1_000_000} for AVIF.`,
   unsupported_type: "Only JPEG, PNG, WebP, GIF and AVIF images are supported.",
   undecodable: "The image could not be read. It may be damaged.",
   quota_exceeded: "Your image storage is full. Delete some images to upload more.",
+  busy: "Too many images are being processed. Try again in a moment.",
+  disk_full: "This site has no space left for images. Tell its administrator.",
 };
 
 export function errorResponse(c: Context, kind: ErrorKind) {

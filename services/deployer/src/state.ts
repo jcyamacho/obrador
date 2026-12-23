@@ -2,6 +2,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { readFileIfExists, writeFileAtomic } from "./files.ts";
+import { errorMessage, moduleLogger } from "./logging.ts";
+
+const log = moduleLogger("state");
 
 export const STEP_NAMES = [
   "snapshot",
@@ -292,14 +295,22 @@ export interface DeployLock {
 export function createDeployLock(file?: string): DeployLock {
   let current: LockHolder | null = null;
 
+  // The lock is held without its file too. On a full disk an error here would leave it held.
+  function show(holder: LockHolder): void {
+    if (file === undefined) return;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `${JSON.stringify(holder)}\n`, { mode: 0o600 });
+    } catch (error) {
+      log.error("Cannot write {file}: {message}", { file, message: errorMessage(error) });
+    }
+  }
+
   return {
     tryAcquire(holder) {
       if (current !== null) return null;
       current = holder;
-      if (file !== undefined) {
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, `${JSON.stringify(holder)}\n`, { mode: 0o600 });
-      }
+      show(holder);
 
       return () => {
         current = null;

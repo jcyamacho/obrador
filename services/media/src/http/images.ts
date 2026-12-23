@@ -4,11 +4,13 @@ import { defineMiddleware } from "hono/handler";
 import { z } from "zod";
 import { isImageType } from "@/images/format.ts";
 import { decodeImage } from "@/images/process.ts";
+import { createWorkQueue } from "@/images/queue.ts";
 import { type Limits, uploadBodyCap } from "@/limits.ts";
 import { moduleLogger } from "@/logging.ts";
 import type { ImageRow } from "@/storage/db/schema.ts";
 import { removeImageFiles, storedBytes, storedFiles, writeImageFiles } from "@/storage/files.ts";
 import { imageIdSchema } from "@/storage/ids.ts";
+import { trimDeleted } from "@/storage/purge.ts";
 import { quotaFor } from "@/storage/quota.ts";
 import {
   requireSameOrigin,
@@ -31,7 +33,14 @@ export type ImageRoutesDeps = {
   limits: Limits;
   now: () => Date;
   newId: () => string;
+  hasRoom: () => Promise<boolean>;
 };
+
+/**
+ * Uploads being decoded or waiting for it. Decoding can take close to 1 GB of the memory that
+ * every part of the installation shares, so it runs one image at a time.
+ */
+const MAX_PENDING_IMAGES = 16;
 
 /** The owner and every admin may read an image's record, use it and delete it. */
 function canManage(user: SessionUser, row: ImageRow): boolean {
@@ -42,6 +51,7 @@ function canManage(user: SessionUser, row: ImageRow): boolean {
 export function imageRoutes(deps: ImageRoutesDeps) {
   const { site, session, limits } = deps;
   const images = new Hono();
+  const decoding = createWorkQueue(MAX_PENDING_IMAGES);
 
   const pageQuery = valid("query", pageQuerySchema, (c) =>
     c.json({ error: "bad_request", message: "Invalid limit or cursor." }, 400),
@@ -71,7 +81,8 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     return c.json({ images: list, nextCursor });
   });
 
-  // Refused before the body is read when the user may not upload or has no space left at all.
+  // Refused before the body is read when the user may not upload, has no space left at all, or
+  // the service cannot take the image now.
   const mayUpload = defineMiddleware<SiteEnv & SessionEnv>(async (c, next) => {
     const { store, user } = c.var;
     if (user.mustChangePassword) {
@@ -79,6 +90,14 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     }
     if (store.index.usedBytes(user.id) >= quotaFor(limits, user.isAdmin)) {
       return errorResponse(c, "quota_exceeded");
+    }
+    if (decoding.isFull()) {
+      return errorResponse(c, "busy");
+    }
+    const hasRoom = await deps.hasRoom();
+    if (!hasRoom) {
+      log.error("Refused an upload: the volume is almost full");
+      return errorResponse(c, "disk_full");
     }
     await next();
   });
@@ -108,7 +127,7 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     async (c) => {
       const { store, user, site } = c.var;
       const bytes = await c.req.valid("form").file.bytes();
-      const image = await decodeImage(bytes);
+      const image = await decoding.run(() => decodeImage(bytes));
 
       const id = deps.newId();
       const files = storedFiles(image);
@@ -167,7 +186,7 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     return c.json(imageJson({ ...row, type }));
   });
 
-  images.delete("/:id", site, requireSameOrigin, session, imageParam, (c) => {
+  images.delete("/:id", site, requireSameOrigin, session, imageParam, async (c) => {
     const { store, user, site } = c.var;
     const { id } = c.req.valid("param");
 
@@ -186,6 +205,16 @@ export function imageRoutes(deps: ImageRoutesDeps) {
       ownerId: row.ownerId,
       store: site.store,
     });
+
+    // The image is deleted already, so a failure here must not fail the request.
+    await trimDeleted(store.root, store.index, row.ownerId, limits.userQuotaBytes).catch(
+      (error: unknown) => {
+        log.error("Removing the oldest deleted images of {ownerId} failed: {error}", {
+          ownerId: row.ownerId,
+          error,
+        });
+      },
+    );
     return c.body(null, 204);
   });
 

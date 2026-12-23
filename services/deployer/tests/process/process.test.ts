@@ -221,3 +221,60 @@ test("input is piped to a command and its output is read back", async () => {
   assert.equal(result.code, 0);
   assert.equal(result.stdout, "PIPED INPUT\n");
 });
+
+test("a command over its time limit is killed with its children, even if they ignore TERM", async () => {
+  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
+  let output = "";
+
+  const run = runner.run({
+    user: "agent",
+    command: "/bin/sh",
+    args: ["-c", 'trap "" TERM; sleep 60 & echo $!; wait; sleep 60'],
+    cwd: process.cwd(),
+    env: { PATH: process.env.PATH ?? "" },
+    timeoutMs: 300,
+    onOutput: (chunk) => {
+      output += chunk;
+    },
+  });
+
+  await assert.rejects(run, /was stopped because it ran for more than/);
+  const child = Number(output.trim());
+  assert.ok(child > 1);
+  // Signal 0 only asks whether the process exists.
+  assert.throws(() => process.kill(child, 0), /ESRCH/);
+}, 15_000);
+
+test("an aborted signal stops the command and gives its reason", async () => {
+  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
+  const controller = new AbortController();
+
+  const run = runner.run({
+    user: "agent",
+    command: "/bin/sh",
+    args: ["-c", "sleep 60"],
+    cwd: process.cwd(),
+    env: { PATH: process.env.PATH ?? "" },
+    signal: controller.signal,
+  });
+  setTimeout(() => controller.abort(new Error("Cancelled by admin.")), 100);
+
+  await assert.rejects(run, /^Error: Cancelled by admin\.$/);
+});
+
+test("a background process that keeps the output open does not hold the command", async () => {
+  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
+  const startedAt = Date.now();
+
+  const result = await runner.run({
+    user: "agent",
+    command: "/bin/sh",
+    args: ["-c", "sleep 8 & echo done"],
+    cwd: process.cwd(),
+    env: { PATH: process.env.PATH ?? "" },
+  });
+
+  assert.equal(result.code, 0);
+  assert.equal(result.output, "done\n");
+  assert.ok(Date.now() - startedAt < 6000);
+}, 15_000);

@@ -8,6 +8,22 @@ import { type ResizedVariant, VARIANT_WIDTHS } from "./variants.ts";
  */
 export const MAX_PIXELS = 40_000_000;
 
+/**
+ * The AV1 encoder holds about 50 bytes per pixel, several times what the other formats need, and
+ * a file of 1 KB can declare any size.
+ */
+export const MAX_AVIF_PIXELS = 16_000_000;
+
+/**
+ * From 0 to 9. The default of 4 takes 18 seconds for a detailed photo of 12 megapixels, and
+ * sharp's `timeout` cannot interrupt the encoder. This takes 3, for a file about 5% larger.
+ */
+const AVIF_EFFORT = 2;
+
+function pixelLimit(type: ImageType): number {
+  return type === "avif" ? MAX_AVIF_PIXELS : MAX_PIXELS;
+}
+
 export type RefusalReason = "unsupported_type" | "undecodable" | "too_many_pixels";
 
 /** An upload that must be refused, and why. */
@@ -60,7 +76,7 @@ const SHARP_FORMATS: Record<ImageType, string> = {
 /**
  * Whether an image may be decoded, from its header only: the format libvips
  * sees must be the one the magic bytes named, and the decoded size, over every
- * frame, must stay within `MAX_PIXELS`. Returns the refusal, or null.
+ * frame, must stay within the limit of its format. Returns the refusal, or null.
  */
 export function checkHeader(type: ImageType, header: ImageHeader): RefusalReason | null {
   const formatMatches =
@@ -71,7 +87,7 @@ export function checkHeader(type: ImageType, header: ImageHeader): RefusalReason
   if (header.width === undefined || header.height === undefined) {
     return "undecodable";
   }
-  if (header.width * header.height > MAX_PIXELS) {
+  if (header.width * header.height > pixelLimit(type)) {
     return "too_many_pixels";
   }
   return null;
@@ -116,11 +132,11 @@ export async function processImage(bytes: Uint8Array, type: ImageType): Promise<
 
   // `limitInputPixels` repeats the header check inside libvips. Without
   // `withMetadata` or `keepExif`, sharp writes no EXIF, XMP or ICC data.
-  const options = { limitInputPixels: MAX_PIXELS } as const;
+  const options = { limitInputPixels: pixelLimit(type) } as const;
   try {
     const original = await sharp(bytes, { ...options, animated })
       .autoOrient()
-      .toFormat(type)
+      .toFormat(type, type === "avif" ? { effort: AVIF_EFFORT } : {})
       .toBuffer({ resolveWithObject: true });
 
     const resize = (width: number) =>
@@ -129,11 +145,10 @@ export async function processImage(bytes: Uint8Array, type: ImageType): Promise<
         .resize({ width, withoutEnlargement: true })
         .webp()
         .toBuffer();
-    const [sm, md, lg] = await Promise.all([
-      resize(VARIANT_WIDTHS.sm),
-      resize(VARIANT_WIDTHS.md),
-      resize(VARIANT_WIDTHS.lg),
-    ]);
+    // One after another: each of them decodes the whole image again.
+    const sm = await resize(VARIANT_WIDTHS.sm);
+    const md = await resize(VARIANT_WIDTHS.md);
+    const lg = await resize(VARIANT_WIDTHS.lg);
 
     return {
       type,

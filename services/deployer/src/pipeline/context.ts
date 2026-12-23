@@ -6,7 +6,7 @@ import { errorMessage } from "@/logging.ts";
 import { createLineSplitter, type LogSink, redact } from "@/logs.ts";
 import type { ChildEnv } from "@/process/child-env.ts";
 import type { ReleaseProcesses } from "@/process/releases.ts";
-import type { CommandSpec, ProcessRunner } from "@/process/runner.ts";
+import type { ProcessRunner, RunSpec } from "@/process/runner.ts";
 import type { TrafficProxy } from "@/proxy/traefik.ts";
 import type { StateStore, StepName } from "@/state.ts";
 
@@ -39,7 +39,15 @@ export type PipelineDeps = {
   openDeployLog(id: string): LogSink;
 };
 
-export type Run = { deps: PipelineDeps; id: string; emit: Emit; log: LogSink };
+export type Run = {
+  deps: PipelineDeps;
+  id: string;
+  emit: Emit;
+  log: LogSink;
+  // Aborts when an admin cancels the operation, with an Error as its reason. A step that already
+  // changes what is live runs to its end.
+  signal?: AbortSignal | undefined;
+};
 
 export class StepError extends Error {
   readonly step: StepName;
@@ -73,6 +81,7 @@ export async function runStep<T>(run: Run, step: StepName, body: () => Promise<T
   run.log.write(`== ${step}\n`);
 
   try {
+    run.signal?.throwIfAborted();
     const result = await body();
     run.emit({ type: "step", step, status: "done" });
     return result;
@@ -83,7 +92,7 @@ export async function runStep<T>(run: Run, step: StepName, body: () => Promise<T
 
 export type ExecOptions = { secrets?: readonly string[] };
 
-type Command = Omit<CommandSpec, "onOutput" | "stdin">;
+type Command = Omit<RunSpec, "onOutput" | "stdin" | "signal">;
 
 // Runs a command, sends its output to the deploy log and fails the step on a non-zero exit.
 export async function exec(
@@ -95,8 +104,9 @@ export async function exec(
   const secrets = options.secrets ?? [];
   const lines = createLineSplitter((line) => note(run, step, redact(line, secrets)));
 
-  const result = await run.deps.runner.run({ ...command, onOutput: (chunk) => lines.push(chunk) });
-  lines.flush();
+  const result = await run.deps.runner
+    .run({ ...command, signal: run.signal, onOutput: (chunk) => lines.push(chunk) })
+    .finally(() => lines.flush());
 
   if (result.code !== 0) {
     const shown = [command.command, ...command.args].join(" ");

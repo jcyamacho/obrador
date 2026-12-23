@@ -21,6 +21,7 @@ export async function waitHealthy(run: Run, port: number): Promise<void> {
   const deadline = deps.clock.now().getTime() + deps.healthTimeoutSeconds * 1000;
 
   for (;;) {
+    run.signal?.throwIfAborted();
     if (deps.releases.restarts(run.id) > 0) {
       throw new StepError("health", "The release process exited while starting.");
     }

@@ -17,6 +17,13 @@ export type CommandSpec = {
   onStdout?: (chunk: string) => void;
 };
 
+export type RunSpec = CommandSpec & {
+  // How long the command may take. It is stopped after that.
+  timeoutMs?: number;
+  // Stops the command when it aborts.
+  signal?: AbortSignal | undefined;
+};
+
 export type ExitInfo = { code: number | null; signal: NodeJS.Signals | null };
 
 export type ProcessHandle = {
@@ -30,7 +37,9 @@ export type CommandResult = ExitInfo & { output: string; stdout: string };
 
 export interface ProcessRunner {
   start(spec: CommandSpec): Promise<ProcessHandle>;
-  run(spec: CommandSpec): Promise<CommandResult>;
+  // Rejects when the command had to be stopped. Every command has a time limit, because a deploy
+  // that waits for one holds the lock that a rollback needs.
+  run(spec: RunSpec): Promise<CommandResult>;
   // Signals every process of a user: KILL unless another signal is given. Used at boot to clear
   // leftover releases, and to stop the agent.
   stopAllOf(user: "app" | "agent", signal?: "TERM" | "KILL"): Promise<void>;
@@ -39,6 +48,14 @@ export interface ProcessRunner {
 }
 
 const MAX_CAPTURED_OUTPUT = 1024 * 1024;
+const MINUTE_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 30 * MINUTE_MS;
+
+// Time that a command gets to end after TERM, before KILL.
+const STOP_GRACE_MS = 5000;
+
+// Time for the last output to arrive after a command exits.
+const OUTPUT_GRACE_MS = 2000;
 
 // `sh` prints its own PID, which setsid has made the process group id, then becomes the command.
 const PRINT_PID_THEN_EXEC = 'echo "$$"; exec "$@"';
@@ -65,12 +82,60 @@ export function sudoKillArguments(user: UnixUser, signal: "TERM" | "KILL", pgid:
 }
 
 // Never rejects: a spawn error is reported by the start promise, and here it reads as an exit
-// without a code.
+// without a code. "close" comes after all the output, but a background process that inherited the
+// output keeps it open for as long as it runs, so the wait for it is short.
 function exitOf(child: ChildProcess): Promise<ExitInfo> {
   return new Promise((resolve) => {
+    let grace: NodeJS.Timeout | undefined;
     child.once("error", () => resolve({ code: null, signal: null }));
-    child.once("close", (code, signal) => resolve({ code, signal }));
+    child.once("exit", (code, signal) => {
+      grace = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        resolve({ code, signal });
+      }, OUTPUT_GRACE_MS);
+    });
+    child.once("close", (code, signal) => {
+      clearTimeout(grace);
+      resolve({ code, signal });
+    });
   });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Ends the process group. It returns even when a process cannot be killed.
+async function endGroup(handle: ProcessHandle): Promise<void> {
+  await handle.stop("TERM");
+  await Promise.race([handle.exited, sleep(STOP_GRACE_MS)]);
+  // Also after the command exited: a process it started can have ignored TERM.
+  await handle.stop("KILL");
+  await Promise.race([handle.exited, sleep(STOP_GRACE_MS)]);
+}
+
+async function exitWithin(handle: ProcessHandle, spec: RunSpec): Promise<ExitInfo> {
+  const timeoutMs = spec.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const stopped = Promise.withResolvers<Error>();
+  const cancel = () => stopped.resolve(spec.signal?.reason);
+  const timer = setTimeout(() => {
+    const shown = [spec.command, ...spec.args].join(" ");
+    const limit = `${timeoutMs / MINUTE_MS} minute(s)`;
+    stopped.resolve(new Error(`'${shown}' was stopped because it ran for more than ${limit}.`));
+  }, timeoutMs);
+  if (spec.signal?.aborted) cancel();
+  spec.signal?.addEventListener("abort", cancel, { once: true });
+
+  try {
+    const first = await Promise.race([handle.exited, stopped.promise]);
+    if (!(first instanceof Error)) return first;
+    await endGroup(handle);
+    throw first;
+  } finally {
+    clearTimeout(timer);
+    spec.signal?.removeEventListener("abort", cancel);
+  }
 }
 
 type Sinks = { all(chunk: string): void; stdout(chunk: string): void };
@@ -195,7 +260,7 @@ export function createProcessRunner(options: RunnerOptions): ProcessRunner {
     return direct ? startDirect(spec) : startWithSudo(spec, sudoEnv);
   }
 
-  async function run(spec: CommandSpec): Promise<CommandResult> {
+  async function run(spec: RunSpec): Promise<CommandResult> {
     const keepTail = (text: string) =>
       text.length > MAX_CAPTURED_OUTPUT ? text.slice(-MAX_CAPTURED_OUTPUT) : text;
     let output = "";
@@ -212,7 +277,7 @@ export function createProcessRunner(options: RunnerOptions): ProcessRunner {
         spec.onStdout?.(chunk);
       },
     });
-    const exit = await handle.exited;
+    const exit = await exitWithin(handle, spec);
     return { ...exit, output, stdout };
   }
 

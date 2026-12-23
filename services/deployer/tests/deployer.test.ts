@@ -141,6 +141,25 @@ test("a second deploy fails at once while the first is running", async () => {
   assert.equal(activeRelease(state)?.id, SHA_A);
 });
 
+test("a cancelled deploy fails, frees the lock and leaves the live release alone", async () => {
+  const hold = gate();
+  const { deployer, harness } = setup("auto", { gate: hold.wait });
+  const events: DeployEvent[] = [];
+  const running = deployer.deploy("agent", (event) => events.push(event));
+
+  const answer = await deployer.cancelRunning("admin@example.com");
+  hold.open();
+  await running;
+
+  assert.equal(answer.ok, true);
+  const last = events.at(-1);
+  assert.ok(last?.type === "error");
+  assert.equal(last.message, "Cancelled by admin@example.com.");
+  assert.equal(activeRelease(await harness.state.read())?.id, "seed");
+  assert.equal((await deployer.status()).running, null);
+  assert.equal((await deployer.cancelRunning("admin@example.com")).ok, false);
+});
+
 test("the lock is released after a failed deploy", async () => {
   const { deployer } = setup("auto", { dirtyTree: true });
   const events: DeployEvent[] = [];

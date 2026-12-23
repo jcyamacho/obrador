@@ -289,6 +289,11 @@ export function createPanelHandler(
     return toVariables(c, noticeOf(result));
   });
 
+  panel.post("/cancel", async (c) => {
+    const result = await operations.cancelRunning(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
   panel.post("/preview/stop", async (c) => {
     const result = await operations.stopPreview(c.var.actor);
     return toOverview(c, noticeOf(result));

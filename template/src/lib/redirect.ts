@@ -16,5 +16,13 @@ export function safeRedirectPath(value: string | undefined, fallback: string): s
     return fallback;
   }
 
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+
+  // Parsing resolves `/..//evil.example` to `//evil.example`, which a browser reads as another
+  // site, so the result needs its own check.
+  if (path.startsWith("//")) {
+    return fallback;
+  }
+
+  return path;
 }

@@ -108,7 +108,7 @@ After that, you decide what the website becomes: ask the agent for pages, forms,
 
 Product photos, avatars and other images are uploaded through a media service that is part of Obrador, not of your website's code. Any signed-in user can upload JPEG, PNG, WebP, GIF or AVIF images. By default, each file can be up to 20 MB, and each user can store 200 MB of images (2 GB for an admin). You can change these limits with the `MEDIA_` settings in [Configuration](#configuration).
 
-The media service removes camera data, such as the location, from each upload. It also stores three resized copies of each image, up to 320, 800 and 1600 pixels wide, so pages load quickly on phones. A deleted image disappears from the website at once, and its files are removed 30 days later. Images uploaded in the preview are kept apart from the live website's images.
+The media service removes camera data, such as the location, from each upload. It also stores three resized copies of each image, up to 320, 800 and 1600 pixels wide, so pages load quickly on phones. A deleted image disappears from the website at once, and its files are removed at most 30 days later. Images uploaded in the preview are kept apart from the live website's images.
 
 ## Configuration
 
@@ -128,6 +128,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Off | Sign in with GitHub |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Off | Sign in with Google |
 | `GIT_REMOTE_URL`, `GIT_REMOTE_TOKEN` | No copy | Pushes every published version to a Git repository you own |
+| `TRUSTED_PROXIES` | Private addresses | Addresses of the proxies in front, so that each visitor has their own limit of sign-in attempts. See [operations.md](docs/operations.md#proxies-in-front-of-the-appliance) |
 | `TLS_MODE`, `ACME_EMAIL` | `off` | `acme` makes Obrador request HTTPS certificates itself |
 | `AGENT_GATE` | `session` | `pairing` removes the admin sign-in in front of the agent so that its native apps can connect |
 | `RELEASES_KEEP` | `5` | Versions kept for going back |

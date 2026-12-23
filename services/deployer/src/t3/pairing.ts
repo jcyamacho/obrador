@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import type { ChildEnv } from "@/process/child-env.ts";
+import { errorMessage } from "@/logging.ts";
 import type { ProcessRunner } from "@/process/runner.ts";
 
 // Everything that knows about T3 Code lives in this folder.
 
 export const T3CODE_PORT = 4300;
 const PAIR_MARKER = "/pair#token=";
+const PAIRING_TIMEOUT_MS = 60_000;
 
 export type PairingResult = { kind: "link"; url: string } | { kind: "raw"; output: string };
 
@@ -72,10 +74,7 @@ export type PairingOptions = {
   agentHome: string;
 };
 
-export async function createPairingLink(
-  options: PairingOptions,
-  baseUrl: string,
-): Promise<PairingResult> {
+async function askForLink(options: PairingOptions, baseUrl: string): Promise<PairingResult> {
   const env = options.childEnv.plain("agent", { T3CODE_HOME: join(options.agentHome, ".t3") });
   const result = await options.runner.run({
     user: "agent",
@@ -92,6 +91,7 @@ export async function createPairingLink(
     ],
     cwd: options.agentHome,
     env,
+    timeoutMs: PAIRING_TIMEOUT_MS,
   });
 
   if (result.code !== 0) {
@@ -102,4 +102,16 @@ export async function createPairingLink(
   // to see what it wrote on stderr.
   const text = result.stdout.trim() === "" ? result.output : result.stdout;
   return parsePairingOutput(text, baseUrl);
+}
+
+// The command answers from the agent's own process, which can be too busy to answer in time.
+export async function createPairingLink(
+  options: PairingOptions,
+  baseUrl: string,
+): Promise<PairingResult> {
+  try {
+    return await askForLink(options, baseUrl);
+  } catch (error) {
+    return { kind: "raw", output: errorMessage(error) };
+  }
 }

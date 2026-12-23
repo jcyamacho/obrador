@@ -60,6 +60,7 @@ const USERS = [ALICE, BOB, ADMIN, NEWBIE];
 export async function openTestMedia(
   now: () => Date = () => new Date(),
   limits: Limits = DEFAULT_LIMITS,
+  hasRoom: () => Promise<boolean> = async () => true,
 ) {
   const mediaDir = await mkdtemp(join(tmpdir(), "obrador-media-"));
   const prod = await openStore(mediaDir, "prod");
@@ -80,6 +81,7 @@ export async function openTestMedia(
     limits,
     now,
     newId: newImageId,
+    hasRoom,
   });
 
   const close = async () => {

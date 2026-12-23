@@ -65,7 +65,7 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 ## Known limits
 
-- The auth server limits sign-in attempts for each client address. Behind a platform proxy that forwards a chain of addresses, several clients can end up sharing one limit.
+- The auth server limits sign-in attempts for each client address, which it finds by skipping the trusted proxies in `X-Forwarded-For`. By default it trusts private addresses. Behind a proxy with a public address, or for clients with private addresses, several clients share one limit until `TRUSTED_PROXIES` names the proxies. See [operations.md](operations.md#proxies-in-front-of-the-appliance).
 - The sign-up switch covers email sign-up and the first sign-in with a social account. It does not affect users that an admin creates.
 - There is no filter on the agent's outbound network traffic.
 - The media service, not the app, handles uploaded images. It decides the type from the file's bytes, accepts only raster images (JPEG, PNG, WebP, GIF and AVIF), and re-encodes every upload, which drops metadata such as location. It serves files with `nosniff` and a sandboxing content security policy, so an upload cannot run script on the website's origin. The backups contain the media index of the website but not the image files.

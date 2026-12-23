@@ -12,8 +12,9 @@ export interface ProdDatabase {
   ensure(): Promise<void>;
   // Tags of the migrations in the release that are not applied yet.
   pending(drizzleDir: string): Promise<string[]>;
-  // Applies the pending migrations and returns the output of the migrator.
-  migrate(drizzleDir: string): Promise<string>;
+  // Applies the pending migrations and returns the output of the migrator. They run in one
+  // transaction, so a migrator that is stopped leaves the database as it was.
+  migrate(drizzleDir: string, signal?: AbortSignal): Promise<string>;
   backup(target: string): Promise<void>;
 }
 
@@ -32,7 +33,7 @@ export function createProdDatabase(options: ProdDatabaseOptions): ProdDatabase {
     // Migration SQL is written by the agent. Inside the deployer it could ATTACH the auth
     // database or write files as `obrador`, so it runs in a process of user `app`, which can
     // reach exactly what the release itself can.
-    async migrate(drizzleDir) {
+    async migrate(drizzleDir, signal) {
       const result = await options.runner.run({
         user: "app",
         // The Bun binary that runs the deployer, so the child does not depend on PATH.
@@ -40,6 +41,7 @@ export function createProdDatabase(options: ProdDatabaseOptions): ProdDatabase {
         args: [MIGRATE_SCRIPT, database, drizzleDir],
         cwd: dirname(database),
         env: options.childEnv.plain("app"),
+        signal,
       });
       if (result.code !== 0) {
         const detail = result.output.trim().slice(-2000);

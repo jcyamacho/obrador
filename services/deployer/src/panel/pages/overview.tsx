@@ -10,6 +10,7 @@ import { OpenLink } from "./open-link.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
 import { PostForm } from "./post-form.tsx";
 import { ReleaseId } from "./release-id.tsx";
+import { RunningOperation } from "./running.tsx";
 
 // The owner reads versions, not commit hashes: the image's own release has a name.
 function VersionName({ id }: { id: string }): JSX.Element {
@@ -129,12 +130,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
     <>
       <h1>On your website</h1>
       {hero}
-      {status.running === null ? null : (
-        <p class="notice" role="status">
-          A {status.running.operation} started by {status.running.by} is running.{" "}
-          <a href="/_obrador/logs?kind=deploy">Follow the log</a>.
-        </p>
-      )}
+      {status.running === null ? null : <RunningOperation holder={status.running} />}
       {status.pending.length === 0 ? null : (
         <section class="card pending-card">
           <StateBadge visual="pending" label={`${status.pending.length} awaiting approval`} />{" "}

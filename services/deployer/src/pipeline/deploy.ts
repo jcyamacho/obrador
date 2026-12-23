@@ -40,6 +40,7 @@ export type DeployRequest = {
   caller: string;
   // Set when an admin approved this commit; otherwise the current commit of main is deployed.
   sha?: string;
+  signal?: AbortSignal;
 };
 
 export type DeployOutcome =
@@ -62,7 +63,7 @@ async function buildRelease(
   const { deps } = run;
 
   await runStep(run, "snapshot", async () => {
-    if (requireCleanTree) await assertCleanTree(deps);
+    if (requireCleanTree) await assertCleanTree(deps, run.signal);
     await exportCommit(run);
   });
   await runStep(run, "install", () => installDependencies(run));
@@ -163,7 +164,7 @@ export async function runDeploy(
 ): Promise<DeployOutcome> {
   let id: string;
   try {
-    id = request.sha ?? (await resolveMain(deps));
+    id = request.sha ?? (await resolveMain(deps, request.signal));
   } catch (error) {
     const message = errorMessage(error);
     reportFailure(emit, "snapshot", message);
@@ -185,7 +186,7 @@ export async function runDeploy(
 
   const startedAt = deps.clock.now().toISOString();
   const log = deps.openDeployLog(id);
-  const run: Run = { deps, id, emit, log };
+  const run: Run = { deps, id, emit, log, signal: request.signal };
   log.write(`\n=== deploy of ${id} requested by ${request.caller} at ${startedAt} ===\n`);
   await deps.state.update((state) =>
     withLastDeploy(withoutPending(state, id), { release: id, status: "running", startedAt }),

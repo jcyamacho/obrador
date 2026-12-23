@@ -12,7 +12,7 @@ export type RollbackOutcome = { ok: true; release: string } | { ok: false; messa
 // Changes code, not data: no migration runs and nothing is restored.
 export async function runRollback(
   deps: PipelineDeps,
-  request: { release: string | undefined; caller: string },
+  request: { release: string | undefined; caller: string; signal?: AbortSignal },
 ): Promise<RollbackOutcome> {
   const state = await deps.state.read();
   const choice = rollbackTarget(state, request.release);
@@ -25,7 +25,7 @@ export async function runRollback(
 
   const previous = activeRelease(state);
   const log = deps.openDeployLog(id);
-  const run: Run = { deps, id, emit: () => undefined, log };
+  const run: Run = { deps, id, emit: () => undefined, log, signal: request.signal };
   const at = deps.clock.now().toISOString();
   log.write(`\n=== rollback to ${id} requested by ${request.caller} at ${at} ===\n`);
 

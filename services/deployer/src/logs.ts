@@ -1,26 +1,52 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname } from "node:path";
+import { errorMessage, moduleLogger } from "./logging.ts";
+
+const log = moduleLogger("logs");
 
 export type LogSink = { write(text: string): void };
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const TAIL_READ_BYTES = 512 * 1024;
 
-// One previous generation is kept as `<file>.1`.
+// One previous generation is kept as `<file>.1`. Writing never throws: the output of a child
+// process arrives in an event handler, where an error such as a full disk would end the deployer,
+// and the website with it.
 export function createRotatingLog(file: string, maxBytes = DEFAULT_MAX_BYTES): LogSink {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  let size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+  let size: number | null = null;
+  let failing = false;
+
+  function append(text: string): void {
+    if (size === null) {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    }
+
+    const bytes = Buffer.byteLength(text);
+    if (size > 0 && size + bytes > maxBytes) {
+      renameSync(file, `${file}.1`);
+      size = 0;
+    }
+    appendFileSync(file, text, { mode: 0o600 });
+    size += bytes;
+  }
 
   return {
     write(text) {
-      const bytes = Buffer.byteLength(text);
-      if (size > 0 && size + bytes > maxBytes) {
-        renameSync(file, `${file}.1`);
-        size = 0;
+      try {
+        append(text);
+        failing = false;
+      } catch (error) {
+        // Once per outage: a busy process would otherwise flood the container log.
+        if (!failing) {
+          log.error("Cannot write {file}, so its output is lost: {message}", {
+            file,
+            message: errorMessage(error),
+          });
+        }
+        failing = true;
       }
-      appendFileSync(file, text, { mode: 0o600 });
-      size += bytes;
     },
   };
 }

@@ -56,7 +56,14 @@ afterAll(() => database.close());
 
 let clientAddress = 0;
 
-type Call = { host?: string; proto?: string; cookie?: string; body?: unknown; uri?: string };
+type Call = {
+  host?: string;
+  proto?: string;
+  cookie?: string;
+  body?: unknown;
+  uri?: string;
+  forwardedFor?: string;
+};
 
 // A request as Traefik forwards it. Each one comes from its own client address
 // so that Better Auth's per-address rate limit does not couple the tests.
@@ -68,7 +75,7 @@ async function call(path: string, options: Call = {}): Promise<Response> {
     host,
     "x-forwarded-host": host,
     "x-forwarded-proto": proto,
-    "x-forwarded-for": `198.51.100.${clientAddress}`,
+    "x-forwarded-for": options.forwardedFor ?? `198.51.100.${clientAddress}`,
     origin: `${proto}://${host}`,
   };
   if (options.cookie !== undefined) {
@@ -577,4 +584,20 @@ test("a blocked admin does not count as an admin who is left", async () => {
   assert.equal((await bootstrapAdmin(bootstrapDeps)).kind, "promote");
   const { response } = await signIn("admin@example.com", "initial-password");
   assert.equal(response.status, 200);
+});
+
+test("clients behind the same platform proxy have separate sign-in limits", async () => {
+  const attempt = async (forwardedFor: string) => {
+    const { response } = await signIn("nobody@example.com", "wrong-password", { forwardedFor });
+    return response.status;
+  };
+  const noisy = "203.0.113.10, 10.0.0.7";
+
+  const allowed = [await attempt(noisy), await attempt(noisy), await attempt(noisy)];
+  assert.deepEqual(allowed, [401, 401, 401]);
+  assert.equal(await attempt(noisy), 429);
+
+  // A value that the client sent itself comes first in the chain and gives no new limit.
+  assert.equal(await attempt("192.0.2.99, 203.0.113.10, 10.0.0.7"), 429);
+  assert.equal(await attempt("203.0.113.20, 10.0.0.7"), 401);
 });

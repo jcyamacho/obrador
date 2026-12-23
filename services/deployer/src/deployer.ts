@@ -97,6 +97,8 @@ export interface PanelOperations extends SocketOperations {
   setVariable(kind: EnvKind, name: string, value: string, actor: string): Promise<Result>;
   deleteVariable(kind: EnvKind, name: string, actor: string): Promise<Result>;
   restartRelease(actor: string): Promise<Result>;
+  // Stops the deploy or the rollback that is running. What is live stays live.
+  cancelRunning(actor: string): Promise<Result>;
   // A stopped preview refuses connections until it is started again, here or by the agent
   // with "obrador preview restart".
   stopPreview(actor: string): Promise<Result>;
@@ -149,6 +151,8 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
   const { pipeline } = deps;
   const { paths, clock, state } = pipeline;
   let resettingDev = false;
+  // Set while a deploy or a rollback holds the lock.
+  let cancellation: AbortController | null = null;
 
   // Stopped from the panel. Nothing but an explicit start turns such a preview on again.
   const previewStopped = () => deps.preview.status().state === "stopped";
@@ -158,14 +162,27 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     return deps.lock.tryAcquire({ operation, by, since });
   }
 
+  function acquireCancellable(operation: "deploy" | "rollback", by: string) {
+    const unlock = acquire(operation, by);
+    if (unlock === null) return null;
+
+    const controller = new AbortController();
+    cancellation = controller;
+    const release = () => {
+      cancellation = null;
+      unlock();
+    };
+    return { signal: controller.signal, release };
+  }
+
   function busyMessage(): string {
     const holder = deps.lock.holder();
     return holder === null ? "Another operation is running. Try again." : lockedMessage(holder);
   }
 
-  async function requestApproval(caller: string, emit: Emit): Promise<void> {
-    const sha = await resolveMain(pipeline);
-    await assertCleanTree(pipeline);
+  async function requestApproval(caller: string, emit: Emit, signal: AbortSignal): Promise<void> {
+    const sha = await resolveMain(pipeline, signal);
+    await assertCleanTree(pipeline, signal);
 
     const current = await state.read();
     if (activeRelease(current)?.id === sha) {
@@ -245,8 +262,8 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
   return {
     async deploy(caller, emit) {
-      const release = acquire("deploy", caller);
-      if (release === null) {
+      const held = acquireCancellable("deploy", caller);
+      if (held === null) {
         emit({ type: "error", step: null, message: busyMessage(), hint: "Run 'obrador status'." });
         return;
       }
@@ -255,15 +272,15 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         // Read for every request, so a change in the panel applies to the next deploy.
         const current = await state.read();
         const mode = effectiveDeployMode(current, deps.initialDeployMode);
-        if (mode === "approve") await requestApproval(caller, emit);
-        else await runDeploy(pipeline, { caller }, emit);
+        if (mode === "approve") await requestApproval(caller, emit, held.signal);
+        else await runDeploy(pipeline, { caller, signal: held.signal }, emit);
       } catch (error) {
         const message = errorMessage(error);
         log.error("Deploy requested by {caller} failed: {message}", { caller, message });
         const step = error instanceof StepError ? error.step : null;
         emit({ type: "error", step, message, hint: failureHint(step) });
       } finally {
-        release();
+        held.release();
       }
     },
 
@@ -273,14 +290,13 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       if (pending === undefined)
         return { ok: false, message: "That request is no longer pending." };
 
-      const unlock = acquire("deploy", actor);
-      if (unlock === null) return { ok: false, message: busyMessage() };
+      const held = acquireCancellable("deploy", actor);
+      if (held === null) return { ok: false, message: busyMessage() };
 
       log.info("Deploy of {release} approved by {actor}", { release, actor });
       const caller = `${pending.requestedBy}, approved by ${actor}`;
-      const finished = runDeploy(pipeline, { caller, sha: release }, () => undefined).finally(
-        unlock,
-      );
+      const request = { caller, sha: release, signal: held.signal };
+      const finished = runDeploy(pipeline, request, () => undefined).finally(held.release);
       return { ok: true, finished };
     },
 
@@ -336,18 +352,18 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     },
 
     async rollback(release, caller) {
-      const unlock = acquire("rollback", caller);
-      if (unlock === null) return { ok: false, message: busyMessage() };
+      const held = acquireCancellable("rollback", caller);
+      if (held === null) return { ok: false, message: busyMessage() };
 
       try {
-        const outcome = await runRollback(pipeline, { release, caller });
+        const outcome = await runRollback(pipeline, { release, caller, signal: held.signal });
         if (!outcome.ok) return outcome;
         return {
           ok: true,
           message: `Release ${outcome.release} is live again. No data was changed.`,
         };
       } finally {
-        unlock();
+        held.release();
       }
     },
 
@@ -379,7 +395,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       try {
         const stopped = previewStopped();
         await deps.preview.stop();
-        const failure = await rebuildDevDatabase();
+        const failure = await rebuildDevDatabase().catch(errorMessage);
         if (!stopped) deps.preview.start();
         if (failure !== null) {
           return {
@@ -425,6 +441,20 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       log.info("Release {release} restarted by {actor}", { release: active.id, actor });
       await pipeline.releases.restart(active.id);
       return { ok: true, message: "The active release is restarting with the current variables." };
+    },
+
+    async cancelRunning(actor) {
+      if (cancellation === null) {
+        return { ok: false, message: "No deploy or rollback is running." };
+      }
+
+      log.info("Running operation cancelled by {actor}", { actor });
+      cancellation.abort(new Error(`Cancelled by ${actor}.`));
+      return {
+        ok: true,
+        message:
+          "Cancelling. The version on your website stays unless the new one is already live.",
+      };
     },
 
     async stopPreview(actor) {

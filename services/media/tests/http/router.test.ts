@@ -328,6 +328,66 @@ describe("quota", () => {
   });
 });
 
+describe("protection of the shared container", () => {
+  test("uploads beyond the queue are refused as busy; the others succeed", async () => {
+    const jpeg = await makeImage("jpeg", 20, 20);
+    const requests = Array.from({ length: 24 }, () => uploadRequest(jpeg));
+
+    const responses = await Promise.all(requests.map((request) => media.handle(request)));
+    const statuses = responses.map((response) => response.status);
+
+    assert.equal(statuses.filter((status) => status === 201).length, 16);
+    assert.equal(statuses.filter((status) => status === 503).length, 8);
+    assert.equal((await media.handle(uploadRequest(jpeg))).status, 201);
+  });
+
+  test("an almost full volume refuses uploads before the body is read", async () => {
+    const full = await openTestMedia(undefined, undefined, async () => false);
+    try {
+      const request = uploadRequest(await makeImage("jpeg", 20, 20));
+      const response = await full.handle(request);
+      assert.equal(response.status, 503);
+      assert.equal(((await response.json()) as { error: string }).error, "disk_full");
+      assert.equal(request.bodyUsed, false);
+    } finally {
+      await full.close();
+    }
+  });
+
+  test("uploading and deleting in a loop does not keep more than the quota on disk", async () => {
+    const jpeg = await makeImage("jpeg", 200, 200);
+    const probe = await openTestMedia();
+    await probe.handle(uploadRequest(jpeg));
+    const imageBytes = probe.prod.index.usedBytes(ALICE.id);
+    await probe.close();
+
+    const limits = { ...DEFAULT_LIMITS, userQuotaBytes: imageBytes * 2 };
+    const small = await openTestMedia(undefined, limits);
+    try {
+      const ids: string[] = [];
+      for (let round = 0; round < 5; round += 1) {
+        const response = await small.handle(uploadRequest(jpeg));
+        const { id } = (await response.json()) as ImageJson;
+        ids.push(id);
+        const path = `/_media/api/images/${id}`;
+        await small.handle(mediaRequest(path, { method: "DELETE", user: ALICE }));
+      }
+
+      const onDisk = await Promise.all(
+        ids.map((id) =>
+          stat(imageDir(small.prod.root, id)).then(
+            () => true,
+            () => false,
+          ),
+        ),
+      );
+      assert.equal(onDisk.filter(Boolean).length, 2);
+    } finally {
+      await small.close();
+    }
+  });
+});
+
 describe("serving", () => {
   let image: ImageJson;
   beforeAll(async () => {
@@ -610,6 +670,7 @@ describe("other routes", () => {
       limits: DEFAULT_LIMITS,
       now: () => new Date(),
       newId: newImageId,
+      hasRoom: async () => true,
     });
     const response = await handle(mediaRequest("/_media/api/images", { user: ALICE }));
     assert.equal(response.status, 500);

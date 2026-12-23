@@ -138,3 +138,11 @@ test("group ids are read from /etc/group format", () => {
   assert.equal(groups.get("app"), 1002);
   assert.equal(groups.has("broken"), false);
 });
+
+test("a log that cannot be written loses its output and does not throw", () => {
+  const notADirectory = join(tempDir(), "file");
+  writeFileSync(notADirectory, "");
+  const log = createRotatingLog(join(notADirectory, "release.log"));
+
+  assert.doesNotThrow(() => log.write("line\n"));
+});

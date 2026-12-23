@@ -156,6 +156,10 @@ export function createAuthFor(proto: Proto, scope: CookieScope, deps: AuthDeps) 
     advanced: {
       // Traefik is the only client and it sets X-Forwarded-Host and X-Forwarded-Proto.
       trustedProxyHeaders: true,
+      // Traefik appends the address of the proxy in front to X-Forwarded-For. Better Auth
+      // ignores a chain whose proxies it does not know, and would then count every client
+      // against one shared rate limit.
+      ipAddress: { trustedProxies: env.trustedProxies },
       // Explicit, because Better Auth otherwise skips the origin check whenever
       // NODE_ENV is "test", which `bun test` sets.
       disableOriginCheck: false,

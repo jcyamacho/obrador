@@ -3,13 +3,14 @@ import { buildDirectory, exec, type PipelineDeps, type Run, StepError } from "./
 
 // Every command here runs as `agent` inside the agent's own repository. Its output is untrusted.
 
-export async function resolveMain(deps: PipelineDeps): Promise<string> {
+export async function resolveMain(deps: PipelineDeps, signal?: AbortSignal): Promise<string> {
   const result = await deps.runner.run({
     user: "agent",
     command: "git",
     args: ["rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}"],
     cwd: deps.paths.workspace,
     env: deps.childEnv.plain("agent"),
+    signal,
   });
 
   const sha = result.stdout.trim();
@@ -19,13 +20,14 @@ export async function resolveMain(deps: PipelineDeps): Promise<string> {
   return sha;
 }
 
-export async function assertCleanTree(deps: PipelineDeps): Promise<void> {
+export async function assertCleanTree(deps: PipelineDeps, signal?: AbortSignal): Promise<void> {
   const result = await deps.runner.run({
     user: "agent",
     command: "git",
     args: ["status", "--porcelain"],
     cwd: deps.paths.workspace,
     env: deps.childEnv.plain("agent"),
+    signal,
   });
 
   if (result.code !== 0) throw new StepError("snapshot", "git status failed in /data/workspace.");

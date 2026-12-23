@@ -14,6 +14,26 @@ export function purgeCutoff(now: Date): Date {
   return new Date(now.getTime() - DELETED_RETENTION_DAYS * DAY_MS);
 }
 
+async function removeImages(root: string, index: ImageIndex, ids: readonly string[]) {
+  for (const id of ids) {
+    await removeImageFiles(root, id);
+    index.remove(id);
+  }
+}
+
+/**
+ * Keeps at most `keepBytes` of an owner's deleted images, the newest ones. The quota does not
+ * count deleted images, so without this a user could fill the disk by uploading and deleting.
+ */
+export async function trimDeleted(
+  root: string,
+  index: ImageIndex,
+  ownerId: string,
+  keepBytes: number,
+): Promise<void> {
+  await removeImages(root, index, index.deletedBeyond(ownerId, keepBytes));
+}
+
 /**
  * Removes for good the images of one store that were deleted more than the
  * retention period ago: files first, then the row, so a failure leaves a row
@@ -21,10 +41,7 @@ export function purgeCutoff(now: Date): Date {
  */
 export async function purgeStore(root: string, index: ImageIndex, now: Date): Promise<number> {
   const expired = index.deletedBefore(purgeCutoff(now));
-  for (const id of expired) {
-    await removeImageFiles(root, id);
-    index.remove(id);
-  }
+  await removeImages(root, index, expired);
   await removeStaleIncoming(root, new Date(now.getTime() - STALE_INCOMING_MS));
   return expired.length;
 }

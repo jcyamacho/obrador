@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { copyUntrustedFile } from "@/files.ts";
 import { redact } from "@/logs.ts";
 import type { ChildEnv } from "@/process/child-env.ts";
-import type { CommandResult, ProcessRunner } from "@/process/runner.ts";
+import type { CommandResult, ProcessRunner, RunSpec } from "@/process/runner.ts";
 import { isCommitSha, parseReleaseId } from "@/release-id.ts";
 
 const MAX_BUNDLE_BYTES = 2 * 1024 ** 3;
 const MAX_DIFF_CHARS = 2 * 1024 * 1024;
 const REMOTE_NAME = "obrador";
+const PUSH_TIMEOUT_MS = 10 * 60_000;
 
 export type Diff = { text: string; truncated: boolean };
 export type PushResult = { ok: boolean; output: string };
@@ -68,14 +69,16 @@ export function createGitMirror(options: MirrorOptions): GitMirror {
   const obradorEnv = options.childEnv.plain("obrador", isolation);
   const agentEnv = options.childEnv.plain("agent");
 
-  function inMirror(args: string[], env = obradorEnv, onStdout?: (chunk: string) => void) {
+  type MirrorCommand = Pick<RunSpec, "onStdout" | "timeoutMs">;
+
+  function inMirror(args: string[], env = obradorEnv, more: MirrorCommand = {}) {
     return options.runner.run({
       user: "obrador",
       command: "git",
       args: ["-C", options.mirror, ...args],
       cwd: join(options.mirror, ".."),
       env,
-      ...(onStdout === undefined ? {} : { onStdout }),
+      ...more,
     });
   }
 
@@ -162,7 +165,7 @@ export function createGitMirror(options: MirrorOptions): GitMirror {
       const result = await inMirror(
         ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--stat", "--patch", from, sha],
         obradorEnv,
-        collect,
+        { onStdout: collect },
       );
       if (result.code !== 0) throw new Error(`git diff failed with code ${result.code}.`);
 
@@ -176,7 +179,9 @@ export function createGitMirror(options: MirrorOptions): GitMirror {
       const { url, token } = options.remote;
 
       const env = { ...pushEnvironment(url, token), ...obradorEnv };
-      const result = await inMirror(["push", REMOTE_NAME, `${sha}:refs/heads/main`], env);
+      const result = await inMirror(["push", REMOTE_NAME, `${sha}:refs/heads/main`], env, {
+        timeoutMs: PUSH_TIMEOUT_MS,
+      });
       const secrets = [
         ...(token === undefined ? [] : [token, basicAuthHeader(token)]),
         ...userInfoOf(url),

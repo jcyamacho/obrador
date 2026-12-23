@@ -1206,3 +1206,20 @@ test("the backups page says image files are not in backups", async () => {
   assert.match(page, /not the image files/);
   assert.match(page, /recovered for 30 days/);
 });
+
+test("a running deploy can be cancelled from the overview; a restore cannot", async () => {
+  const overviewWhile = async (operation: "deploy" | "restore") => {
+    const running = { operation, by: "agent", since: "2026-06-01T12:00:00.000Z" };
+    const operations = fakeOperations({ status: { ...emptyStatus(), running } });
+    const response = await createPanelHandler(operations, settings)(request("/_obrador/"));
+    return response.text();
+  };
+  assert.match(await overviewWhile("deploy"), /action="\/_obrador\/cancel"/);
+  assert.doesNotMatch(await overviewWhile("restore"), /action="\/_obrador\/cancel"/);
+
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+  const response = await handler(request("/_obrador/cancel", { method: "POST" }));
+  assert.equal(response.headers.get("location"), "/_obrador/");
+  assert.deepEqual(operations.calls, [{ name: "cancelRunning", args: ["admin@example.com"] }]);
+});

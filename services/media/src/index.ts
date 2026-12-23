@@ -4,6 +4,7 @@ import { configureLogging, moduleLogger } from "./logging.ts";
 import { createRouter } from "./http/router.ts";
 import { createSessionLookup } from "./http/session.ts";
 import { serveOptions } from "./server.ts";
+import { volumeHasRoom } from "./storage/disk.ts";
 import { newImageId } from "./storage/ids.ts";
 import { purgeStore } from "./storage/purge.ts";
 import { type OpenStore, openStore, STORE_NAMES } from "./storage/stores.ts";
@@ -64,6 +65,7 @@ async function start(env: Env): Promise<void> {
     limits: env.limits,
     now: () => new Date(),
     newId: newImageId,
+    hasRoom: () => volumeHasRoom(env.mediaDir),
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.

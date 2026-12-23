@@ -10,7 +10,7 @@ import type { DeployEvent, PipelineDeps } from "@/pipeline/context.ts";
 import type { ChildEnv } from "@/process/child-env.ts";
 import type { PartsMemory } from "@/process/memory.ts";
 import type { ReleaseProcesses } from "@/process/releases.ts";
-import type { CommandResult, CommandSpec, ProcessRunner } from "@/process/runner.ts";
+import type { CommandResult, CommandSpec, ProcessRunner, RunSpec } from "@/process/runner.ts";
 import type { MediaUsage } from "@/db/media.ts";
 import type { Onboarding } from "@/onboarding.ts";
 import { createMemoryStateStore, EMPTY_STATE, type State, type StateStore } from "@/state.ts";
@@ -96,9 +96,10 @@ export function fakeRunner(options: FakeRunnerOptions = {}): FakeRunner {
     return ok();
   }
 
-  async function run(spec: CommandSpec): Promise<CommandResult> {
+  async function run(spec: RunSpec): Promise<CommandResult> {
     calls.push(spec);
     await options.gate?.();
+    spec.signal?.throwIfAborted();
     const failed = options.failOn?.(spec) === true;
     const result = failed ? { code: 1, signal: null, output: "boom\n", stdout: "" } : emulate(spec);
     if (result.output !== "") spec.onOutput?.(result.output);
@@ -371,6 +372,7 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     setVariable: (kind, name, value, actor) => done("setVariable", [kind, name, value, actor]),
     deleteVariable: (kind, name, actor) => done("deleteVariable", [kind, name, actor]),
     restartRelease: (actor) => done("restartRelease", [actor]),
+    cancelRunning: (actor) => done("cancelRunning", [actor]),
     stopPreview: (actor) => done("stopPreview", [actor]),
     startPreview: (actor) => done("startPreview", [actor]),
     stopAgent: (actor) => done("stopAgent", [actor]),

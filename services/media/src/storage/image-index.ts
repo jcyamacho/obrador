@@ -90,6 +90,23 @@ export function createImageIndex(sqlite: SqliteDatabase, db: Database) {
       return rows.map((row) => row.id);
     },
 
+    /** The owner's oldest deleted images, past the newest ones that fit in `keepBytes`. */
+    deletedBeyond(ownerId: string, keepBytes: number): string[] {
+      const rows = db
+        .select({ id: images.id, bytes: images.bytes })
+        .from(images)
+        .where(and(eq(images.ownerId, ownerId), isNotNull(images.deleted)))
+        .orderBy(desc(images.deleted), desc(images.id))
+        .all();
+
+      let kept = 0;
+      const firstBeyond = rows.findIndex((row) => {
+        kept += row.bytes;
+        return kept > keepBytes;
+      });
+      return firstBeyond === -1 ? [] : rows.slice(firstBeyond).map((row) => row.id);
+    },
+
     remove(id: string): void {
       db.delete(images).where(eq(images.id, id)).run();
     },

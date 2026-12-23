@@ -327,3 +327,39 @@ test("rollback to an unknown release is refused", async () => {
 
   assert.equal(outcome.ok, false);
 });
+
+test("a deploy cancelled while it waits for the health check stops the new release", async () => {
+  const harness = createHarness({ healthy: false });
+  const controller = new AbortController();
+  harness.deps.clock.sleep = async () => controller.abort(new Error("Cancelled by admin."));
+
+  const outcome = await runDeploy(
+    harness.deps,
+    { caller: "agent", signal: controller.signal },
+    harness.emit,
+  );
+
+  assert.deepEqual(outcome, {
+    ok: false,
+    release: SHA_A,
+    step: "health",
+    message: "Cancelled by admin.",
+  });
+  assert.equal(harness.releases.ports().has(SHA_A), false);
+  assert.equal(activeRelease(await harness.state.read())?.id, "seed");
+});
+
+test("a deploy does not wait for the git remote; the deploy log gets the result", async () => {
+  const harness = createHarness();
+  harness.deps.pushEnabled = true;
+  const answer = Promise.withResolvers<{ ok: boolean; output: string }>();
+  harness.deps.mirror = { ...harness.deps.mirror, push: () => answer.promise };
+
+  const outcome = await runDeploy(harness.deps, { caller: "agent" }, harness.emit);
+  assert.equal(outcome.ok, true);
+  assert.doesNotMatch(harness.logText(), /Pushed to the git remote/);
+
+  answer.resolve({ ok: true, output: "" });
+  await Bun.sleep(0);
+  assert.match(harness.logText(), /Pushed to the git remote/);
+});

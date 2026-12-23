@@ -8,7 +8,7 @@ import { startRelease } from "./pipeline/start.ts";
 import { readCurrent } from "./pipeline/switch.ts";
 import type { Preview } from "./process/preview.ts";
 import { SEED_RELEASE_ID } from "./release-id.ts";
-import { withActivated, withInterruptedDeploy } from "./state.ts";
+import { type State, withActivated, withInterruptedDeploy } from "./state.ts";
 
 const log = moduleLogger("boot");
 
@@ -23,6 +23,20 @@ function runFor(pipeline: PipelineDeps, id: string): Run {
   return { deps: pipeline, id, emit: () => undefined, log: pipeline.openDeployLog(id) };
 }
 
+// On a full disk the state cannot be written. The website must start all the same.
+async function recordIfPossible(
+  pipeline: PipelineDeps,
+  change: (state: State) => State,
+): Promise<void> {
+  try {
+    await pipeline.state.update(change);
+  } catch (error) {
+    log.error("The release records could not be updated: {message}", {
+      message: errorMessage(error),
+    });
+  }
+}
+
 // Starts the release that /data/current points at. It does not wait for the health check:
 // Traefik shows the maintenance page until the release answers.
 async function startCurrent(pipeline: PipelineDeps, id: string): Promise<void> {
@@ -30,7 +44,7 @@ async function startCurrent(pipeline: PipelineDeps, id: string): Promise<void> {
   const port = await startRelease(run);
   await pipeline.proxy.apply(port);
   const at = pipeline.clock.now().toISOString();
-  await pipeline.state.update((state) => withActivated(state, { id, port, at }));
+  await recordIfPossible(pipeline, (state) => withActivated(state, { id, port, at }));
   log.info("Started release {id} on port {port}", { id, port });
 }
 
@@ -61,7 +75,7 @@ export async function boot(deps: BootDeps): Promise<void> {
   const { pipeline } = deps;
   await rm(deps.lockFile, { force: true });
   const now = pipeline.clock.now().toISOString();
-  await pipeline.state.update((state) => withInterruptedDeploy(state, now));
+  await recordIfPossible(pipeline, (state) => withInterruptedDeploy(state, now));
   await pipeline.runner.stopAllOf("app");
 
   try {
