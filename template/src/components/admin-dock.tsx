@@ -59,11 +59,15 @@ function moveTo(next: DockPosition) {
  * and is not part of the site's design, so a new header or layout does not affect it. An admin can
  * drag it out of the way, and the browser remembers where.
  *
- * Mounted once in the root route. The preview does not show it, because there it would look like a
- * part of the design under review.
+ * Mounted once in the root route. The preview shows it only on an address with `?dock`, because
+ * there it would look like a part of the design under review.
  */
 export function AdminDock({ links }: { links: AdminLinks | null }) {
-  return links === null || isPreview ? null : <Dock links={links} />;
+  const requested = useLocation({
+    select: ({ searchStr }) => new URLSearchParams(searchStr).has("dock"),
+  });
+
+  return links === null || (isPreview && !requested) ? null : <Dock links={links} />;
 }
 
 function Dock({ links }: { links: AdminLinks }) {

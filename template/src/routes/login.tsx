@@ -61,9 +61,9 @@ function LoginPage() {
     <AuthCard title="Sign in" description="Use the email and password of your account.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {search.passwordReset && !error && (
-          <Alert className="border-emerald-300 bg-emerald-50 text-emerald-950">
+          <Alert variant="success">
             <CircleCheck />
-            <AlertDescription className="text-emerald-900">
+            <AlertDescription>
               Your password was changed. Sign in with the new one.
             </AlertDescription>
           </Alert>

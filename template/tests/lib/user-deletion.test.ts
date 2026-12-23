@@ -7,10 +7,8 @@ function recordedDeletion(overrides: Partial<UserDeletion> = {}) {
     block: async () => {
       done.push("block");
     },
-    readPhoto: async () => "photo-1",
-    deleteImage: async (imageId) => {
-      done.push(imageId);
-      return true;
+    deleteImages: async () => {
+      done.push("images");
     },
     deleteData: async () => {
       done.push("data");
@@ -34,11 +32,12 @@ describe("deleteUser", () => {
 
     await deleteUser(deletion);
 
-    expect(done).toEqual(["block", "photo-1", "data", "account"]);
+    expect(done).toEqual(["block", "images", "data", "account"]);
   });
 
-  it("asks for no image when the user had no photo", async () => {
-    const { done, deletion } = recordedDeletion({ readPhoto: async () => null });
+  it("needs no step for images on a website without them", async () => {
+    const { done, deletion } = recordedDeletion();
+    delete deletion.deleteImages;
 
     await deleteUser(deletion);
 
@@ -49,11 +48,11 @@ describe("deleteUser", () => {
     const { done, deletion } = recordedDeletion({ deleteData: fail });
 
     await expect(deleteUser(deletion)).rejects.toThrow("The user is blocked now");
-    expect(done).toEqual(["block", "photo-1"]);
+    expect(done).toEqual(["block", "images"]);
   });
 
-  it("keeps the data, which holds the photo's id, when the photo stays", async () => {
-    const { done, deletion } = recordedDeletion({ deleteImage: async () => false });
+  it("keeps the data, which holds the ids of the images, when an image stays", async () => {
+    const { done, deletion } = recordedDeletion({ deleteImages: fail });
 
     await expect(deleteUser(deletion)).rejects.toThrow("The user is blocked now");
     expect(done).toEqual(["block"]);

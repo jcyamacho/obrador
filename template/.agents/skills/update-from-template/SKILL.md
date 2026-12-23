@@ -20,7 +20,8 @@ ahead of the installed image, and its code can need services that this installat
 ## 1. See what changed in the template
 
 Start on `main` with everything committed. If the working tree has changes that you did not make,
-ask the user what to do with them.
+ask the user what to do with them. Run `obrador status`: if the preview is stopped, start it with
+`obrador preview restart`, because you need it to check the result.
 
 ```sh
 sh /opt/obrador/template/.agents/skills/update-from-template/take-template.sh
@@ -35,23 +36,51 @@ work on that branch yourself.
 - If it exits with code 2, the repository did not start from the template. Follow "When there is
   no common start" below.
 
-Read all the changes, and the record of the last review, which names what the user left for later:
+Otherwise, it puts each file in one of three groups:
+
+- **Compare by hand.** The website and the template both changed it, or it needs care for another
+  reason, such as the schema, the website's name or a file that the template removed. An earlier
+  update that someone made by hand also counts as a change of the website.
+- **The website does not have it or never changed it.** It can come from the template whole, if the
+  user chooses the improvement that it belongs to.
+- **Already the same in the website.** Nothing to do.
+
+Then read what still differs, only in the files that the template changed. A line with `-` is what
+the website has, and a line with `+` is what the template has:
 
 ```sh
-git diff main...obrador-template
+git diff --no-renames main obrador-template -- $(git diff --name-only --no-renames main...obrador-template)
+```
+
+Many of the `-` lines are the website's own work. To see only what the template changed in one file,
+use three dots: `git diff main...obrador-template -- <path>`. To see whether the website changed a
+file itself or got it from an earlier update, read `git log --oneline main -- <path>`.
+
+Read also the record of the last review, which names what the user left for later:
+
+```sh
 git log -1 --format=%B --grep="^chore: record the review of the Obrador template" main
 ```
 
+The diff does not say why a change was made. Look for the reason in the comments and the tests. If
+they do not explain it, read the commit messages at https://github.com/jcyamacho/obrador. The script
+prints the address of the commits that belong to the installed image, when it knows them.
+
+If the website has rules for its design, such as a `DESIGN.md` or a section of its `AGENTS.md`, read
+them before you compare. They decide which changes in appearance and motion fit.
+
 ## 2. Compare with the website
 
-Group the changes into improvements, such as "sign-in forms recover when the connection fails".
-For each one, look for it in the website's code as it is today, and decide:
+Group the changes into improvements, such as "sign-in forms recover when the connection fails". For
+each improvement, look for it in the website's code as it is today, and decide:
 
 - **Already there.** The website does the same, perhaps with other names, other files or another
   design. An agent can have added it by hand before the first review, so also read the commits
   that mention Obrador or the template: `git log --oneline -i --grep=obrador --grep=template`.
 - **Partly there.** The website has an earlier or incomplete form of it. Name what is missing.
 - **Missing.** The website has the part that it improves, or would gain a new feature.
+- **Better in the website.** The website solves it in a better way than the template. Keep the
+  website's version, and tell the user what is better, so that they can report it to Obrador.
 - **Does not apply.** The website removed or replaced that part, and the replacement does not have
   the same problem.
 
@@ -67,10 +96,26 @@ you recommend it. Put them in this order:
 
 1. Fixes for security and data loss, and changes that the appliance needs, such as those in the
    health check, the scripts of `package.json`, the Bun version, the auth client or the image
-   helper. Recommend these.
+   helper. Recommend these. In the first review, also recommend this skill and the section of
+   `AGENTS.md` about it.
 2. New features, and fixes in pages that the website uses.
 3. Changes in appearance and text. The website has its own design, so recommend one only when it
    fits.
+4. General updates of packages, as one item of their own. A package that an improvement needs
+   belongs to that improvement.
+
+Say which improvements need another one, so that the user chooses them together. For example, a new
+version of a package can need a new setting in `vite.config.ts`.
+
+With the list, settle two more things:
+
+- **Security fixes first.** If the website lacks one, offer to add and publish it before the rest. A
+  deploy publishes all of `main`, so finish and commit that fix before you start another change.
+- **Pages that need a session.** Say which states each change must be checked in: signed out, as a
+  normal user or as an admin. For the pages of a normal user, ask for an account made for testing. It
+  is an account of the live site, so remind the user to delete it there at the end. Never ask for the
+  password of an admin, because that account also opens the panel. Ask the user to check the admin
+  pages in the preview.
 
 Wait for the answer before you change anything. If the user already left the choice to you, follow
 your recommendation and report the whole list at the end. If the user wants nothing, go to step 5.
@@ -81,18 +126,29 @@ Never merge `obrador-template` in the usual way, and do not copy the whole templ
 website. Either one brings in what the user did not choose, and adds again what the website already
 has under other names.
 
-Add one improvement at a time, with its tests, as a change that belongs to this website:
+The appliance has no Python. When a script helps you edit several files, write it in TypeScript
+and run it with `bun`.
 
-- A file that the website does not have, or never changed, can come from the template as it is.
-  The website never changed it when `git diff obrador-template...main -- <path>` prints nothing.
+Add one improvement at a time, with its tests, as a change that belongs to this website. Check it and
+commit it before you start the next one, so that each can be undone alone:
+
+- Take a file whole when it is in the script's second group. Do the same with any other file when
+  its direct diff, `git diff main obrador-template -- <path>`, has only the change that you want:
 
   ```sh
   git restore --source=obrador-template -- <path>
   ```
 
+  Then read the file as part of this website. Replace the name and the texts of the template. Check
+  that its colors work in every theme of the website, that its motion follows the website's rules,
+  and that every file it imports exists here.
 - In every other file, read what the template changed with
   `git diff main...obrador-template -- <path>`, and write that change into the website's code.
-  Keep the website's design, texts, names and structure.
+  Keep the website's design, texts, names and structure. Bring the behavior, not every helper: leave
+  out one that solves a problem the website does not have.
+- When you combine a file with `git merge-file`, read the whole result, also when it reports no
+  conflict. If the website already had an earlier form of the change, both versions can end up in
+  the file.
 - **Schema.** Add to `src/db/schema.ts` only the new tables and columns that the improvement needs.
   Keep every one that the website has, also those that the template removed: they can hold the
   live site's data. Then follow the `drizzle-migrations` skill to generate the website's own
@@ -104,36 +160,79 @@ Add one improvement at a time, with its tests, as a change that belongs to this 
   from the template. When the template has another Bun version, always recommend its
   `packageManager` and `@types/bun`, because they match the Bun of the image.
 - **`AGENTS.md` and the skills.** Bring in the rules that describe what you added. Keep the
-  website's own rules, and add no rule for something that the website does not have.
+  website's own rules, and add no rule for something that the website does not have. Change the
+  names of files, components and colors to those of the website.
 
-Then check the result:
+Check each improvement:
 
 1. Run `bun run db:migrate` if there is a new migration, then `bun fmt`, `bun run check` and
-   `bun run build`.
+   `bun run build`. Run them one after another: the tests also build the website, and two builds
+   at the same time can fail.
 2. If dependencies or `vite.config.ts` changed, run `obrador preview restart`.
-3. Look at the changed pages in the preview, and at the website's most important pages.
-4. Commit to `main`. Several commits are fine.
+3. Look at the changed pages in the preview, in the states that you agreed with the user, and at the
+   website's most important pages. The admin dock shows in the preview only on an address with
+   `?dock`, signed in as an admin.
+4. For a security fix, try the attack that it closes, before and after the fix.
+5. Commit to `main`, with one commit for each improvement.
+
+When `vite.config.ts`, `vite` or `nitro` changed, also request a page as the appliance's proxy does.
+It must answer `200`:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: preview.example.com' \
+  -H 'X-Forwarded-For: 203.0.113.7' http://localhost:5173/
+```
+
+To see how a page behaves without a connection, run this in the page. Replacing
+`window.fetch` is not enough, because it does not affect the auth client:
+
+```js
+document.head.insertAdjacentHTML(
+  "beforeend",
+  `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">`,
+);
+```
+
+Reload the page to connect it again.
 
 ## 5. Record the review
 
-Do this last, when the chosen changes are committed, and also when the user chose nothing:
+Do this last, when the chosen changes are committed and checked, and also when the user chose
+nothing. If a part could not be checked, such as an admin page that the user has not looked at yet,
+name it under "Not checked":
 
 ```sh
 git merge -s ours obrador-template \
   -m "chore: record the review of the Obrador template" \
   -m "Added: <the improvements you added>" \
   -m "Already there: <those the website had>" \
+  -m "Better in the website: <those the website solves in a better way>" \
   -m "Declined: <those the user does not want, and why>" \
-  -m "Later: <those the user wants to decide another time>"
+  -m "Later: <those the user wants to decide another time>" \
+  -m "Not checked: <what nobody has tried yet>"
 ```
 
 This merge changes no file. It tells git that the template was reviewed up to here, so the next
 time the script lists only newer changes. `-s ours` is what keeps the files as they are: never
-leave it out. Offer what is under "Later" again in the next review, and copy it into the next
-record if it is still open.
+leave it out.
 
-Tell the user what you added, what you left out, and that it is ready to review in the preview. As
-with every change, publish only when the user asks.
+In the next review, look in the code for each improvement under "Later" before you offer it again:
+it can have been added since. Copy it into the next record only if it is still open.
+
+When the user asks for one of them after the review, add it as step 4 describes. Then write the
+record again, with the improvement under "Added" and without it under "Later". Only this commit is
+new, so it needs no merge:
+
+```sh
+git commit --allow-empty -m "chore: record the review of the Obrador template" -m "Added: <...>"
+```
+
+Copy every other line of the last record into it, because the next review reads only the newest one.
+
+Tell the user what you added, what you left out, what nobody has checked, and that it is ready to
+review in the preview. As with every change, publish only when the user asks. After a deploy, check
+the live website at its public address. A request sent directly to the port of the release carries no
+public host, so a page that needs a session answers `500` there although the website works.
 
 ## When there is no common start
 

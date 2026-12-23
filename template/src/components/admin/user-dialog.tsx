@@ -162,7 +162,7 @@ function TemporaryPassword({ user, password }: { user: AdminUser; password: stri
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogMedia className="bg-emerald-50 text-emerald-700">
+        <AlertDialogMedia className="bg-success/10 text-success">
           <KeyRound />
         </AlertDialogMedia>
         <AlertDialogTitle>Temporary password</AlertDialogTitle>
@@ -182,7 +182,7 @@ function TemporaryPassword({ user, password }: { user: AdminUser; password: stri
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button variant="outline" onClick={copy}>
-          {copied ? <Check className="text-emerald-600" /> : <Copy />}
+          {copied ? <Check className="text-success" /> : <Copy />}
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>

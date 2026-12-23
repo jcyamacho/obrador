@@ -40,7 +40,7 @@ function Root() {
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang={site.language} data-motion={site.motion ? "on" : "off"}>
       <head>
         <HeadContent />
       </head>

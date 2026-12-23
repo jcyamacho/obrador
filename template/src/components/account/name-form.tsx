@@ -68,7 +68,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
             </span>
           )}
           {status.kind === "saved" && (
-            <span className="text-emerald-700 fade-in-0 duration-200 motion-safe:animate-in">
+            <span className="text-success fade-in-0 duration-200 motion-safe:animate-in">
               Name saved.
             </span>
           )}

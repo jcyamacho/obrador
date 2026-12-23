@@ -91,7 +91,7 @@ function MatchedText({ text, term }: MatchedTextProps) {
   return (
     <>
       {found.before}
-      <mark className="rounded-xs bg-amber-200 text-amber-950">{found.match}</mark>
+      <mark className="rounded-xs bg-warning/30 text-foreground">{found.match}</mark>
       {found.after}
     </>
   );

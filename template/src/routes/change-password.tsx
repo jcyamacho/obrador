@@ -73,10 +73,10 @@ function ChangePasswordPage() {
     <AuthCard title="Change password" description={`Signed in as ${session.user.email}.`}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {session.user.mustChangePassword && (
-          <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+          <Alert variant="warning">
             <KeyRound />
             <AlertTitle>This password is temporary</AlertTitle>
-            <AlertDescription className="text-amber-900">
+            <AlertDescription>
               The rest of the site opens once you have chosen your own password.
             </AlertDescription>
           </Alert>

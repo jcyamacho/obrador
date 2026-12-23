@@ -69,8 +69,10 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return parsed as T;
 }
 
+// `console.log` ignores a reader that closed the pipe, such as `head`, so the command still ends
+// with the exit code of its own result. `process.stdout.write` throws EPIPE there.
 function print(line: string): void {
-  process.stdout.write(`${line}\n`);
+  console.log(line);
 }
 
 type DeployEvent =

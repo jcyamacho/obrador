@@ -82,16 +82,18 @@ match the installed version and need no network. `bun run check` catches a wrong
 
 ## Styling
 
-- `src/styles/app.css` holds the shadcn theme as `shadcn init` wrote it: the neutral base color
-  of the `base-nova` style. Give the website its own look by changing the values of those
+- `src/styles/app.css` holds the shadcn theme as `shadcn init` wrote it, with the neutral base color
+  of the `base-nova` style, plus the colors `success` and `warning`. Give the website its own look by changing the values of those
   variables, and add new design tokens there with `@theme`, not in a JavaScript config.
 - Use the semantic color tokens (`bg-background`, `text-foreground`, `text-muted-foreground`,
   `bg-primary`, `text-destructive`, `border-border`) so that every color follows the theme.
+- Use `success` for what succeeded or is on, `destructive` for what failed, and `warning` for what
+  needs attention. `warning` is too light for small text on a light background: use it for borders,
+  icons and tinted backgrounds such as `bg-warning/10`, with `text-foreground` on top. `Alert` has a
+  variant for each of the three. Use a fixed palette color only when the color itself carries a
+  meaning that no token covers, and give it a value for dark mode.
 - The theme has dark values under `.dark`, but nothing sets that class, so the website is light.
   To add dark mode, set `dark` on `<html>` and add a way to switch it.
-- The theme has no token for success. Use `emerald` from the Tailwind palette for what succeeded
-  or is on, and `destructive` for what failed. Use another fixed palette color only when the
-  color itself carries a meaning that no token covers.
 - Merge class names with `cn` from `@/lib/utils`.
 - Icons come from `lucide-react`.
 

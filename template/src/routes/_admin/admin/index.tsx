@@ -42,8 +42,10 @@ import { deleteImage } from "@/lib/media";
 import { pageTitle } from "@/lib/site";
 import { deleteUser } from "@/lib/user-deletion";
 import { userListPage, userListSearchSchema } from "@/lib/user-list";
-import { deleteUserData, readUserPhoto } from "@/server/admin";
+import { deleteUserPhoto } from "@/lib/user-photo";
+import { deleteUserData } from "@/server/admin";
 import { getAuthSettings } from "@/server/auth-settings";
+import { readUserPhoto } from "@/server/user-photo";
 
 export const Route = createFileRoute("/_admin/admin/")({
   // The user list comes from the auth server through the browser's session cookie, so this
@@ -124,8 +126,11 @@ function AdminPage() {
     const deleted = await apply(() =>
       deleteUser({
         block: () => blockUser(user.id),
-        readPhoto: () => readPhoto({ data: { userId: user.id } }),
-        deleteImage,
+        deleteImages: () =>
+          deleteUserPhoto({
+            readPhoto: () => readPhoto({ data: { userId: user.id } }),
+            deleteImage,
+          }),
         deleteData: () => removeData({ data: { userId: user.id } }),
         deleteAccount: () => deleteAccount(user.id),
       }),
@@ -253,7 +258,7 @@ function SignupCard({ enabled, disabled, onChange }: SignupCardProps) {
         <CardTitle className="flex items-center gap-2">
           Sign-up
           {enabled ? (
-            <Badge className="bg-emerald-600 text-white">
+            <Badge className="bg-success text-background">
               <LockOpen />
               Open
             </Badge>

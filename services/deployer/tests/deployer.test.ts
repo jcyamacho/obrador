@@ -194,6 +194,7 @@ test("in approve mode a deploy only records a pending request", async () => {
     ["done"],
   );
   assert.ok(events[0]?.type === "done" && events[0].pending);
+  assert.match(events[0].message, /at https:\/\/agent\.example\.com\/_obrador\/approvals;/);
   const built = harness.runner.calls.some((spec) => spec.command === "bun");
   assert.equal(built, false);
 });

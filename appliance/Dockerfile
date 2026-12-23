@@ -119,6 +119,11 @@ RUN set -eux; \
   visudo --check --file=/etc/sudoers.d/obrador; \
   chmod 0755 /usr/local/bin/obrador /usr/local/lib/obrador/*.sh /etc/s6-overlay/s6-rc.d/*/run
 
+# The commit that the image was built from, so that an agent can find the reasons for the changes of
+# the template. It comes last because it changes with every commit. Empty in a local build.
+ARG OBRADOR_REVISION=
+RUN echo "${OBRADOR_REVISION}" > /opt/obrador/revision
+
 # Stop the container when init fails. A first start copies the seed app and
 # commits it, which can take longer than s6's default limit on a slow volume.
 ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \

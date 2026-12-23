@@ -153,7 +153,7 @@ export function AvatarEditor({ name, imageId, onSave, readStored, onSaved }: Ava
           </span>
         )}
         {status.kind === "saved" && (
-          <span className="text-emerald-700 fade-in-0 duration-200 motion-safe:animate-in">
+          <span className="text-success fade-in-0 duration-200 motion-safe:animate-in">
             {status.label}
           </span>
         )}

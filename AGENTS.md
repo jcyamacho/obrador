@@ -77,7 +77,10 @@ the template is the whole repository.
   image.
 - That skill needs three things: the template in `/opt/obrador/template`, the first commit of the
   workspace as an exact copy of the template, and the subject of that commit. Change them only
-  together with the skill, and keep it working for workspaces that already exist.
+  together with the skill, and keep it working for workspaces that already exist. It also reads
+  the commit of the image from `/opt/obrador/revision`, which is empty in a local build.
+- That skill sends an agent to the commit messages of this repository for the reason of a change. In
+  a commit that changes the template, say what a website gains and what must be added together.
 
 ## Boundaries
 

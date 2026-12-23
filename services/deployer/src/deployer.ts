@@ -27,6 +27,7 @@ import { assertCleanTree, resolveMain } from "./pipeline/snapshot.ts";
 import type { Agent, AgentState } from "./process/agent.ts";
 import type { PartsMemory } from "./process/memory.ts";
 import type { Preview, PreviewStatus } from "./process/preview.ts";
+import { publicUrl } from "./public-url.ts";
 import { isReleaseId } from "./release-id.ts";
 import {
   activeRelease,
@@ -214,7 +215,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       withPending(value, { release: sha, requestedAt, requestedBy: caller }),
     );
 
-    const message = `Release ${sha} waits for approval. An admin approves it at //${deps.agentHost}/_obrador/approvals; 'obrador status' shows when it is live.`;
+    const message = `Release ${sha} waits for approval. An admin approves it at ${publicUrl(deps.agentHost, "/_obrador/approvals")}; 'obrador status' shows when it is live.`;
     emit({ type: "done", release: sha, pending: true, message });
   }
 

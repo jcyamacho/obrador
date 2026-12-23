@@ -82,6 +82,14 @@ export async function deleteAccount(userId: string): Promise<void> {
   }
 }
 
+const refusalSchema = z.object({ message: z.string().min(1) });
+
+/** The reason that the auth server gives for a refusal, or `fallback` when it gives none. */
+async function refusalReason(response: Response, fallback: string): Promise<string> {
+  const body = refusalSchema.safeParse(await response.json().catch(() => null));
+  return body.success ? body.data.message : fallback;
+}
+
 const temporaryPasswordSchema = z.object({ temporaryPassword: z.string().min(1) });
 
 /**
@@ -94,7 +102,8 @@ export async function resetPassword(userId: string): Promise<string> {
   const response = await fetch(url, { method: "POST" });
 
   if (!response.ok) {
-    throw new Error(`The auth server answered ${response.status} to the password reset.`);
+    const fallback = `The auth server answered ${response.status} to the password reset.`;
+    throw new Error(await refusalReason(response, fallback));
   }
 
   const body = temporaryPasswordSchema.parse(await response.json());
@@ -109,6 +118,7 @@ export async function setSignupEnabled(signupEnabled: boolean): Promise<void> {
   });
 
   if (!response.ok) {
-    throw new Error(`The auth server answered ${response.status} to the settings change.`);
+    const fallback = `The auth server answered ${response.status} to the settings change.`;
+    throw new Error(await refusalReason(response, fallback));
   }
 }

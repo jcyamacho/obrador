@@ -162,7 +162,9 @@ GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` foll
 
 Your website started as a copy of the template that was in the image. A newer image contains a newer template, with fixes and features that your website does not have. After you update the image, ask the agent: "What is new in Obrador for this website?"
 
-The agent finds what changed in the template and compares it with your website as it is today. It shows you what your website already has, what it lacks, and what it recommends. You choose what to add. The agent then adapts those changes to your website, keeps your own pages, design and data, and leaves the result in the preview. Nothing is published until you ask for it.
+The agent finds what changed in the template and compares it with your website as it is today. It shows you what your website already has, what it lacks, and what it recommends. You choose what to add. The agent then adapts those changes to your website, keeps your own pages, design and data, and leaves the result in the preview. Nothing is published until you ask for it. If your website lacks a security fix, the agent offers to publish that one first.
+
+Some changes can be checked only signed in. The agent asks you for an account made for testing. It is an account of the live website, so delete it on the website's admin page when the review is done. Do not give the agent the password of an admin, because that account also opens the panel. Check the admin pages in the preview yourself.
 
 The agent records in the website's repository what you reviewed. The next time, it offers only what is new since then and what you left for later.
 

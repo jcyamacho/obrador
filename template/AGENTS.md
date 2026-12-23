@@ -10,7 +10,8 @@ recently, so read the skill for an area before you write code in it, and trust `
 over what you remember.
 
 Bun is the runtime, the package manager, the type checker, the formatter and the test runner.
-The appliance has no Node.js, npm or pnpm: use the Bun commands below and nothing else.
+The appliance has no Node.js, npm or pnpm: use the Bun commands below and nothing else. It has no
+Python either: when a task needs a script, write it in TypeScript and run it with `bun`.
 
 ## Rules
 
@@ -52,6 +53,12 @@ The user reviews every change in the preview and decides when it goes to product
   published, and ask whether to publish.
 - When the user asks to publish, run `obrador deploy` and report the result. One request
   publishes once: later changes wait for a new request.
+- An installation can require an admin's approval for each deploy. `obrador deploy` then answers
+  that the release waits for approval, and nothing is live yet. Say so, and give the user the
+  address from the answer, where an admin approves it. Do not deploy the same commit again.
+  `obrador status` shows when it is live.
+- Check a release at the public address of the website. A request sent directly to the port of the
+  release carries no public host, so a page that needs a session answers `500` there.
 
 ## Updates of the template
 
@@ -88,7 +95,7 @@ script, call the type checker and the formatter as `bun check --no-script` and
 
 | Command | Effect |
 | --- | --- |
-| `obrador deploy` | Publishes the current commit of `main`. |
+| `obrador deploy` | Publishes the current commit of `main`, or requests an admin's approval for it. |
 | `obrador status` | Shows the active release, the state of the last deploy and the preview. |
 | `obrador logs [--deploy] [--preview] [--release <sha>]` | Prints the active release's log, the last deploy's log with `--deploy`, or the preview server's log with `--preview`. |
 | `obrador rollback [<sha>]` | Goes back to the previous release, or to the given one. It changes the code, not the data. |
@@ -119,7 +126,9 @@ script, call the type checker and the formatter as `bun check --no-script` and
   here, so that forms and tests can import it.
 - `src/lib/site.ts`: the values that describe the whole website, starting with its name. Change
   the name there and nowhere else. When a page or component needs the name, read it from `site`,
-  and put any other value that several pages share about the website in the same object.
+  and put any other value that several pages share about the website in the same object. When you
+  write the website in another language, change `language` there and translate the texts that came
+  with the template too, such as those of the sign-in, account and admin pages.
 - `src/db/` also holds the schema, the connection, the migration runner and the seed.
 - `src/env.ts`: the environment variables. The deploy loads this file on its own before the
   build, so it must import only `zod` and nothing from the rest of the app.
@@ -130,7 +139,8 @@ script, call the type checker and the formatter as `bun check --no-script` and
   `bun --bun shadcn search @shadcn -q <word>`. If the registry has it, install it. Write your
   own only when none of them fits, and build it from the components in `src/components/ui/`.
   The `shadcn-components` skill has the details.
-- `src/styles/app.css`: the Tailwind theme. There is no `tailwind.config`.
+- `src/styles/app.css`: the Tailwind theme. There is no `tailwind.config`. `src/styles/motion.css`
+  holds the animation between pages.
 - `tests/`: the tests, written with `bun:test`. The folder mirrors `src/`:
   `tests/<path>/<name>.test.ts` tests `src/<path>/<name>.ts`. Tests of `scripts/` go in
   `tests/scripts/`. No test file lives in `src/` or `scripts/`. Import the code under test
@@ -143,10 +153,12 @@ script, call the type checker and the formatter as `bun check --no-script` and
 ## Motion
 
 The website moves smoothly by default. Keep it that way in what you add, and change the style of
-the motion when the design asks for it.
+the motion when the design asks for it. When the design wants no animation at all, set `motion` to
+`false` in `src/lib/site.ts`. That turns off everything that this section describes, so do not
+remove classes from the components.
 
 - Every navigation to another page is animated: the old page fades out and the new one fades in.
-  `src/router.tsx` starts the animation and `src/styles/app.css` defines it, so a new page needs
+  `src/router.tsx` starts the animation and `src/styles/motion.css` defines it, so a new page needs
   no code for it. Do not add an enter animation to a whole page, because the two would run
   together.
 - A change of only the search parameters, and `router.invalidate()`, update the page without that
@@ -213,8 +225,9 @@ for images that are part of the design.
 - The pages the auth server itself serves under `/_auth/` (its own login, change password and
   recovery pages) are the administrator's fallback for when the app is broken. You cannot
   change them. Do not link to them from the app.
-- A user who still has an initial password, or a temporary one from an admin, is sent to `/change-password` by every other
-  signed-in page. That page lies outside `_authed/` for this reason. Keep that redirect.
+- A user who still has an initial password, or a temporary one from an admin, is sent to
+  `/change-password` by every other signed-in page. That page lies outside `_authed/` for this
+  reason. Keep that redirect.
 - In the browser, sign-in, sign-up, sign-out and user administration go through the client
   exported by `src/lib/auth-client.ts`. That client throws when the server cannot be reached, so
   a form makes its call inside `problemOf` from `src/lib/form-request.ts`, which turns the
@@ -244,9 +257,9 @@ for images that are part of the design.
   not clear whether the content must stay, ask the user.
 - Deleting a user also deletes the photo, but not the other images the user uploaded, because
   a page can still show them. The photo goes first, because the `profiles` row holds the only
-  record of its id. When another table stores image ids that belong to one user, return them from
-  `readUserPhoto` in `src/server/admin.ts` too, and delete those images in
-  `src/lib/user-deletion.ts` before the data.
+  record of its id. `src/lib/user-photo.ts` and `src/server/user-photo.ts` do this part. When
+  another table stores image ids that belong to one user, read them in a server function like
+  `readUserPhoto`, and delete those images in the `deleteImages` step of the admin page too.
 - The admin page keeps its search and its page number in the URL, and the auth server does the
   searching and the paging. Do not load all users to filter them in the browser.
 - The admin page blocks a user, deletes a user and resets a password through
@@ -262,8 +275,8 @@ for images that are part of the design.
   rule is yours to keep: never run `drizzle-kit push`, and never run `CREATE`, `ALTER` or
   `DROP` from app code.
 - Production variables, the production database file, the auth database, the proxy, the auth
-  server, the media service and the deployer are out of reach by design. If a task seems to need one of them, tell
-  the user what is needed. Do not look for a way around it.
+  server, the media service and the deployer are out of reach by design. If a task seems to need
+  one of them, tell the user what is needed. Do not look for a way around it.
 - Keep the build version guard: the build id that `vite.config.ts` defines, the `/build-id`
   route, `src/lib/build-version.ts`, the `BuildVersionGuard` component from
   `src/components/build-version-guard.tsx` that the root route mounts, and the `fetch` and the
@@ -273,8 +286,9 @@ for images that are part of the design.
 - Keep the admin dock: the `AdminDock` component from `src/components/admin-dock.tsx` that the
   root route mounts, and `getAdminLinks` in `src/server/admin.ts`. It is the bar with which an
   admin opens the agent, the preview and the panel from every page of the website. It floats
-  over the page, so a new header or layout does not need its links. The preview does not show
-  it. You can change its colors and the corner where it starts.
+  over the page, so a new header or layout does not need its links. The preview shows
+  it only on an address with `?dock`, to an admin who is signed in there. You can change its colors
+  and the corner where it starts.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
   allowed, Nitro's `accessControl` is off, and no fixed HMR host or port is set. Keep its proxy

@@ -1,5 +1,5 @@
-import { Picture } from "@/components/picture";
-import { AvatarFallback, AvatarImage, Avatar as AvatarRoot } from "@/components/ui/avatar";
+import { AvatarFallback, Avatar as AvatarRoot } from "@/components/ui/avatar";
+import { imageUrl } from "@/lib/media";
 
 interface AvatarProps {
   name: string;
@@ -23,19 +23,18 @@ function initials(name: string): string {
 export function Avatar({ name, imageId, size, className }: AvatarProps) {
   return (
     <AvatarRoot aria-hidden="true" style={{ width: size, height: size }} className={className}>
-      {imageId && (
-        // `keepMounted` puts the photo in the server's HTML. It then covers the initials, which
-        // stay until it has loaded.
-        <AvatarImage
-          key={imageId}
-          keepMounted
-          render={<Picture imageId={imageId} alt="" sizes={`${size}px`} />}
-          className="absolute inset-0 data-error:hidden"
-        />
-      )}
       <AvatarFallback className="font-semibold" style={{ fontSize: Math.round(size * 0.38) }}>
         {initials(name)}
       </AvatarFallback>
+      {imageId && (
+        // A background and not an `<img>`: when the photo cannot be loaded, the browser draws
+        // nothing over the initials, also before the page's JavaScript runs. An `<img>` shows the
+        // icon of a broken image until then.
+        <span
+          className="absolute inset-0 rounded-full bg-cover bg-center"
+          style={{ backgroundImage: `url("${imageUrl(imageId, size > 160 ? "md" : "sm")}")` }}
+        />
+      )}
     </AvatarRoot>
   );
 }
