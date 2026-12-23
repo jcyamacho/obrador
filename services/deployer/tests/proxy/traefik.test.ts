@@ -25,7 +25,9 @@ const base: ProxyState = {
 test("an active release is served through a failover with a health check", () => {
   const { routers, services } = buildDynamicConfig(base).http;
 
-  assert.deepEqual(routers.app, { rule: "Host(`app.example.com`)", priority: 500, service: "app" });
+  assert.equal(routers.app?.rule, "Host(`app.example.com`)");
+  assert.equal(routers.app?.priority, 500);
+  assert.equal(routers.app?.service, "app");
   assert.deepEqual(services.app, {
     failover: { service: "app-current", fallback: "maintenance" },
   });
@@ -38,6 +40,18 @@ test("an active release is served through a failover with a health check", () =>
   assert.deepEqual(services.maintenance, {
     loadBalancer: { servers: [{ url: "http://127.0.0.1:4200" }] },
   });
+});
+
+test("only the website is compressed, without its images and streams of events", () => {
+  const { routers, middlewares } = buildDynamicConfig(base).http;
+  const compressed = Object.entries(routers)
+    .filter(([, router]) => router.middlewares?.includes("compress"))
+    .map(([name]) => name);
+  const types = JSON.stringify(middlewares.compress);
+
+  assert.deepEqual(compressed, ["app"]);
+  assert.match(types, /"text\/html".*"text\/css".*"text\/javascript"/);
+  assert.doesNotMatch(types, /event-stream|image\/(png|jpeg|webp|avif)/);
 });
 
 test("without a release the app router goes straight to the maintenance page", () => {
@@ -87,7 +101,7 @@ test("agent and panel are behind the admin check, the preview behind its pass, a
   assert.deepEqual(routers.panel?.middlewares, ["noindex", "admin-only", "panel-proxy-token"]);
   assert.equal(routers.panel?.rule, "Host(`agent.example.com`) && PathPrefix(`/_obrador`)");
   assert.equal(routers.agent?.service, "t3code");
-  assert.equal(routers.app?.middlewares, undefined);
+  assert.deepEqual(routers.app?.middlewares, ["compress"]);
   assert.deepEqual(middlewares.noindex, {
     headers: { customResponseHeaders: { "X-Robots-Tag": "noindex" } },
   });

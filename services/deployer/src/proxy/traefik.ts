@@ -51,6 +51,21 @@ const PREVIEW_URL = "http://127.0.0.1:5173";
 const MEDIA_URL = "http://127.0.0.1:4400";
 const ADMIN_ONLY = ["noindex", "admin-only"];
 const PREVIEW_ONLY = ["noindex", "preview-pass"];
+// The types of the website's files and pages that shrink when they are compressed. Any other type
+// passes through untouched, because Traefik holds back the start of a response that it could
+// compress, and that would delay a stream of small events.
+const COMPRESSED_TYPES = [
+  "text/html",
+  "text/css",
+  "text/javascript",
+  "application/javascript",
+  "application/json",
+  "application/manifest+json",
+  "application/xml",
+  "text/xml",
+  "text/plain",
+  "image/svg+xml",
+];
 export const PROXY_TOKEN_HEADER = "X-Obrador-Proxy-Token";
 
 function hostRule(host: string): string {
@@ -144,7 +159,12 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     // straight at the maintenance service. During failover the deployer receives the original
     // path and answers every request for another host with the maintenance page.
     app: hasRelease
-      ? { rule: hostRule(state.appHost), priority: 500, service: "app" }
+      ? {
+          rule: hostRule(state.appHost),
+          priority: 500,
+          middlewares: ["compress"],
+          service: "app",
+        }
       : {
           rule: hostRule(state.appHost),
           priority: 500,
@@ -200,6 +220,7 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
         }
       : {}),
     noindex: { headers: { customResponseHeaders: { "X-Robots-Tag": "noindex" } } },
+    compress: { compress: { includedContentTypes: COMPRESSED_TYPES } },
     "maintenance-path": { replacePath: { path: "/_maintenance" } },
     // Traefik replaces any value the client sent for this header.
     "panel-proxy-token": {
