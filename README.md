@@ -145,7 +145,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `latest` | The main branch, updated on every change |
 | `1`, `1.2`, `1.2.3` | Released versions; pin one for an installation you depend on |
 
-Updating the image updates Obrador itself. Your website, its versions and its data stay in the volume.
+Updating the image updates Obrador itself. Your website, its versions and its data stay in the volume. To also bring new template features and fixes into your website, ask the agent, as [Operations](docs/operations.md#updating-the-website-from-the-template) explains.
 
 ## Under the hood
 

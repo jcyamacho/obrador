@@ -43,7 +43,7 @@ The admin page of the starting website, `/admin` on the app host, lists the user
 - If a deletion fails halfway, the user stays in the list as blocked. Delete the user again. If it keeps failing, a table of the website probably still refers to the user: the release output has the cause.
 - An admin who had the agent or the preview open when you blocked them can keep that open connection until it closes, because Traefik checks the session when a connection starts. To end it at once, stop the agent from the panel.
 
-A website created from an older image does not have these actions, because an image update does not change its code. The auth server supports them for every website, so you can ask the agent to add them.
+A website created from an older image does not have these actions, because an image update does not change its code. The auth server supports them for every website, so you can ask the agent to add them, as [Updating the website](#updating-the-website-from-the-template) explains.
 
 ## Deploy mode
 
@@ -155,8 +155,22 @@ The proxy in front must set `X-Forwarded-For` or add to it. If it forwards the h
 GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation, so that updates happen only when you choose. A new image updates Traefik, the auth server, the deployer, the media service and T3 Code. It does not change `/data`, so it does not update [the agent's provider](#the-agents-provider), such as Claude Code.
 
 - The auth server and the media service apply the migrations of their own databases when they start.
-- The seed app is copied only into a new installation. Later improvements to it do not reach existing installations, whose code has already changed.
+- The seed app is copied only into a new installation. Later improvements to it reach an existing website only when you ask the agent for them, as the next section explains.
 - On Railway, an image update is a redeploy of a service with a volume, so the installation is unavailable for a short time. Deploys made by the agent do not cause this.
+
+### Updating the website from the template
+
+Your website started as a copy of the template that was in the image. A newer image contains a newer template, with fixes and features that your website does not have. After you update the image, ask the agent: "What is new in Obrador for this website?"
+
+The agent finds what changed in the template and compares it with your website as it is today. It shows you what your website already has, what it lacks, and what it recommends. You choose what to add. The agent then adapts those changes to your website, keeps your own pages, design and data, and leaves the result in the preview. Nothing is published until you ask for it.
+
+The agent records in the website's repository what you reviewed. The next time, it offers only what is new since then and what you left for later.
+
+A website made from an older image does not have the skill for this yet. The first time, ask the agent:
+
+> Read `/opt/obrador/template/.agents/skills/update-from-template/SKILL.md` and follow it.
+
+If the agent already added changes from the Obrador repository by hand, the first review covers them again, because nothing recorded them. Check that the agent lists them as already there.
 
 ## Off-machine copy of the code
 

@@ -16,4 +16,6 @@ fi
 
 git init --quiet --initial-branch=main
 git add --all
+# The template's update-from-template skill finds the original template by this commit: the first
+# one, with this subject and without other changes.
 git commit --quiet --message "chore: start from the Obrador seed app"

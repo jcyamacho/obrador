@@ -53,6 +53,16 @@ The user reviews every change in the preview and decides when it goes to product
 - When the user asks to publish, run `obrador deploy` and report the result. One request
   publishes once: later changes wait for a new request.
 
+## Updates of the template
+
+This app started as a copy of the Obrador template. An update of the Obrador image brings a newer
+template, but it does not change this repository. When the user asks what is new in Obrador, or
+asks to update the app from it, follow the `update-from-template` skill. Do not copy code from
+the Obrador repository on GitHub, because it can be ahead of the installed image.
+
+The branch `obrador-template` belongs to that skill. Do not commit to it or delete it: it records
+which template changes were already reviewed.
+
 ## Commands
 
 | Command | Use |

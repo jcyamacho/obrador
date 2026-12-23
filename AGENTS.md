@@ -71,9 +71,13 @@ the template is the whole repository.
   them in the same change.
 - Edit a skill in `template/.agents/skills/`. The entries in `template/.claude/skills/` are
   links to it.
-- An image update replaces the services of an existing installation but not its app. A template
-  change does not reach existing installations, and their older apps run against the new
-  services.
+- An image update replaces the services of an existing installation but not its app, so older
+  apps run against the new services. A template change reaches an existing installation only when
+  its agent adds it with the `update-from-template` skill, which reads the template from the
+  image.
+- That skill needs three things: the template in `/opt/obrador/template`, the first commit of the
+  workspace as an exact copy of the template, and the subject of that commit. Change them only
+  together with the skill, and keep it working for workspaces that already exist.
 
 ## Boundaries
 
