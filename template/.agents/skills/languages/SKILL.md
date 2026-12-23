@@ -111,7 +111,7 @@ goes around the router does not, so wrap it in `localizePath`:
 | `src/server/auth.ts` | The `redirect({ href: ... })` in `redirectSignedIn` |
 | `src/routes/forgot-password.tsx` | The page that the email opens: `redirectTo: localizePath("/reset-password")` |
 | `src/components/build-version-guard.tsx` | `localizePath(event.toLocation.href)` in the navigation listener |
-| `src/components/admin-dock.tsx` | The link to the preview: `${links.preview}${localizePath(page)}` |
+| `src/components/admin-dock-bar.tsx` | The link to the preview: `${links.preview}${localizePath(page)}` |
 
 Look for others that the website added:
 

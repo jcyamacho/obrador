@@ -320,7 +320,9 @@ for images that are part of the design.
   admin opens the agent, the preview and the panel from every page of the website. It floats
   over the page, so a new header or layout does not need its links. The preview shows
   it only on an address with `?dock`, to an admin who is signed in there. You can change its colors
-  and the corner where it starts.
+  in `src/components/admin-dock-bar.tsx` and the corner where it starts in
+  `src/lib/dock-position.ts`. Only `AdminDock` imports the first of these files. It does so on
+  demand, so that other visitors do not download the dock.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
   allowed, Nitro's `accessControl` is off, and no fixed HMR host or port is set. Keep its proxy
