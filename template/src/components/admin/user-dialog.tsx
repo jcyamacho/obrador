@@ -89,7 +89,7 @@ export function UserDialog({
 }
 
 function Email({ user }: { user: AdminUser }) {
-  return <strong className="font-medium break-all text-foreground">{user.email}</strong>;
+  return <strong className="font-medium wrap-anywhere text-foreground">{user.email}</strong>;
 }
 
 interface ConfirmationProps {
