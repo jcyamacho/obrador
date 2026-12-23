@@ -8,7 +8,7 @@
         "@logtape/logtape": "2.4.3",
         "cac": "7.1.1",
         "drizzle-orm": "0.45.4",
-        "hono": "5.0.3",
+        "hono": "5.0.5",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -50,7 +50,7 @@
 
     "fallow": ["fallow@3.59.1", "", { "dependencies": { "detect-libc": "2.1.2" }, "optionalDependencies": { "@fallow-cli/darwin-arm64": "3.59.1", "@fallow-cli/darwin-x64": "3.59.1", "@fallow-cli/linux-arm64-gnu": "3.59.1", "@fallow-cli/linux-arm64-musl": "3.59.1", "@fallow-cli/linux-x64-gnu": "3.59.1", "@fallow-cli/linux-x64-musl": "3.59.1", "@fallow-cli/win32-arm64-msvc": "3.59.1", "@fallow-cli/win32-x64-msvc": "3.59.1" }, "bin": { "fallow": "bin/fallow", "fallow-lsp": "bin/fallow-lsp", "fallow-mcp": "bin/fallow-mcp" } }, "sha512-po48Xrru/meG1jZFNlvGBYrB4pSbcgSo07cLX1UgyGWW3OM3UoyVVgjRBBiCHMKnc+eKCSmhUYkGJC6JHOcn8Q=="],
 
-    "hono": ["hono@5.0.3", "", {}, "sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw=="],
+    "hono": ["hono@5.0.5", "", {}, "sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 

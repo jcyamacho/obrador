@@ -259,6 +259,7 @@ for images that are part of the design.
   it. You can change its colors and the corner where it starts.
 - Do not commit `.env`. In the appliance it links to the development variables.
 - Keep the dev server options that let the preview work behind the proxy: any host name is
-  allowed, and no fixed HMR host or port is set. Keep its proxy for `/_auth` and `/_media`
-  as it is too: it presents every request to those services as a request for the preview,
-  which is what keeps the live site's images and sign-in apart from the preview's.
+  allowed, Nitro's `accessControl` is off, and no fixed HMR host or port is set. Keep its proxy
+  for `/_auth` and `/_media` as it is too: it presents every request to those services as a
+  request for the preview, which is what keeps the live site's images and sign-in apart from the
+  preview's.

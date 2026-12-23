@@ -32,6 +32,9 @@ export default defineConfig(({ command }) => ({
     nitro({
       preset: "bun",
       plugins: ["./src/startup.ts"],
+      // Nitro's dev server refuses requests that arrive through a proxy, as every preview request
+      // does. The server listens on loopback only, and the appliance's proxy lets only admins in.
+      devServer: { accessControl: false },
       // The build test writes to its own directory. Everything else uses `.output`.
       output: { dir: process.env.BUILD_OUTPUT_DIR ?? ".output" },
     }),

@@ -10,7 +10,7 @@ The deployer turns a commit of `main` into a running release. It knows nothing a
 | Script `build` | Production build that writes `.output/` |
 | Script `start` | `bun .output/server/index.mjs`. The deployer runs this command directly. |
 | Script `check` | Quality gate, such as type check, lint, format check and tests. A non-zero exit stops the deploy. |
-| Script `dev` | Dev server that accepts `--host` and `--port` |
+| Script `dev` | Dev server that accepts `--host` and `--port`, and answers requests that a proxy forwards for the preview host |
 | Script `db:generate` | `drizzle-kit generate`, which writes SQL to `drizzle/` |
 | Script `db:migrate` | Applies `drizzle/` to `DATABASE_URL`. Only the development database uses it. |
 | Script `db:seed` | Loads example data into the development database |
