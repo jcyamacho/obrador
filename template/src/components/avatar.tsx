@@ -1,4 +1,5 @@
 import { AvatarFallback, Avatar as AvatarRoot } from "@/components/ui/avatar";
+import { initials } from "@/lib/initials";
 import { imageUrl } from "@/lib/media";
 
 interface AvatarProps {
@@ -7,13 +8,6 @@ interface AvatarProps {
   /** Width and height in pixels. */
   size: number;
   className?: string;
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = [words[0], words.length > 1 ? words.at(-1) : undefined].map((word) => word?.[0]);
-
-  return letters.join("").toUpperCase() || "?";
 }
 
 /**
