@@ -137,6 +137,10 @@ script, call the type checker and the formatter as `bun check --no-script` and
   and put any other value that several pages share about the website in the same object. When you
   write the website in another language, change `language` there and translate the texts that came
   with the template too, such as those of the sign-in, account and admin pages.
+- Before you build the website of a business, a person or an event, ask the user for the facts that
+  it shows, such as the address, the opening hours, the contact details and the social media
+  profiles. Never invent one. Leave out what the user does not give you, and say so. Keep the facts
+  that several pages show in `src/lib/site.ts`.
 - `src/db/` also holds the schema, the connection, the migration runner and the seed.
 - `src/env.ts`: the environment variables. The deploy loads this file on its own before the
   build, so it must import only `zod` and nothing from the rest of the app.
