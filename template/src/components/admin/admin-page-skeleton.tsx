@@ -64,7 +64,7 @@ export function AdminPageSkeleton() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
+                <TableHead className="hidden sm:table-cell">Email</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead />
               </TableRow>
@@ -75,7 +75,7 @@ export function AdminPageSkeleton() {
                   <TableCell>
                     <Skeleton className={`h-4 ${row.name}`} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Skeleton className={`h-4 ${row.email}`} />
                   </TableCell>
                   <TableCell>
