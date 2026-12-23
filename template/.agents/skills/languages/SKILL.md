@@ -27,8 +27,8 @@ In each case, start with "Before you translate" and end with "Check the result".
   `/opt/obrador/template/src/i18n/` show how.
 - Tell the user what stays in English, because it belongs to the appliance: the emails to verify an
   address and to reset a password, and the pages under `/_auth/`.
-- Look for texts outside the dictionaries: in components, in the database, in images and in `public/`.
-  Move the texts of components to the dictionaries. Ask the user what to do with the content of the
+- Look for texts outside the dictionaries: in components, also in `src/components/ui/`, in the
+  database, in images and in `public/`. Move the texts of components to the dictionaries. Ask the user what to do with the content of the
   database, such as products or articles, and with the images.
 - Agree with the user on the form of address, such as "tú" or "usted", and keep it in every text.
 - Write each text as a native speaker would for this website, and not word by word.

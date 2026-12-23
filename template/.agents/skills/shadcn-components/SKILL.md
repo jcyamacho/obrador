@@ -49,6 +49,9 @@ git status --short
 - Run `bun fmt` afterwards: the CLI can touch `src/styles/app.css`, which the format check covers.
 - Commit every file that the command added or changed, as `git status` shows them. Besides the
   component, that can be a hook in `src/hooks/`, `package.json`, `bun.lock` or `src/styles/app.css`.
+- A new component can hold English text of its own, often only for screen readers, such as `Close` in
+  `dialog.tsx`. Look for it in the generated file, also in attributes such as `aria-label`. Add each
+  text to the dictionaries in `src/i18n/`, and read it in the component with `texts()`.
 - To see how a component is used, run `bun --bun shadcn docs <name>`.
 
 Do not restyle the generated files in `src/components/ui/` for one screen: pass `className` from the place where you use the component, or
