@@ -50,7 +50,7 @@ test("without a release the app router goes straight to the maintenance page", (
   assert.equal(services["app-current"], undefined);
 });
 
-test("routers are ordered auth-verify, auth, panel, agent, preview, app", () => {
+test("the routers of the preview come before the ones that every host shares", () => {
   const { routers } = buildDynamicConfig(base).http;
   const byPriority = Object.entries(routers)
     .sort(([, a], [, b]) => b.priority - a.priority)
@@ -58,7 +58,10 @@ test("routers are ordered auth-verify, auth, panel, agent, preview, app", () => 
 
   assert.deepEqual(byPriority, [
     "auth-verify",
+    "preview-enter",
+    "preview-auth",
     "auth",
+    "preview-media",
     "media",
     "panel",
     "agent",
@@ -104,7 +107,8 @@ test("without PREVIEW_HOST there is no preview router or service", () => {
     previewHost: undefined,
   }).http;
 
-  assert.equal(routers.preview, undefined);
+  const names = Object.keys(routers).filter((name) => name.startsWith("preview"));
+  assert.deepEqual(names, []);
   assert.equal(middlewares["preview-pass"], undefined);
   assert.equal(services.preview, undefined);
 });
@@ -199,17 +203,48 @@ test("the token appears once in the rendered file, in the panel middleware", () 
   assert.match(text, /X-Obrador-Proxy-Token: panel-token-value/);
 });
 
-test("the media router serves the app and preview hosts without the admin check, in every mode", () => {
-  const both = "(Host(`app.example.com`) || Host(`preview.example.com`)) && PathPrefix(`/_media`)";
-  const modes: Array<[string, Partial<ProxyState>, string]> = [
-    ["session", {}, both],
-    ["pairing", { agentGate: "pairing" }, both],
-    ["acme", { tlsMode: "acme" }, both],
-    ["no preview", { previewHost: undefined }, "Host(`app.example.com`) && PathPrefix(`/_media`)"],
-    ["no release", { activePort: null }, both],
+test("the sign-in and the images of the preview need the pass, whichever header names it", () => {
+  const { routers } = buildDynamicConfig({ ...base, previewHost: "preview.example.com:8080" }).http;
+  const host = "Host(`preview.example.com`)";
+  const forwarded = "HeaderRegexp(`X-Forwarded-Host`, `(?i)^preview\\.example\\.com(:[0-9]+)?$`)";
+
+  assert.deepEqual(routers["preview-auth"], {
+    rule: `(${host} || ${forwarded}) && PathPrefix(\`/_auth\`)`,
+    priority: 940,
+    middlewares: ["noindex", "preview-pass"],
+    service: "auth",
+  });
+  assert.deepEqual(routers["preview-media"], {
+    rule: `(${host} || ${forwarded}) && PathPrefix(\`/_media\`)`,
+    priority: 860,
+    middlewares: ["noindex", "preview-pass"],
+    service: "media",
+  });
+});
+
+test("only the address that gives the pass is open on the preview host", () => {
+  const { routers } = buildDynamicConfig(base).http;
+  const open = Object.values(routers).filter(
+    ({ rule, middlewares }) => rule.includes("preview.example.com") && middlewares === undefined,
+  );
+
+  assert.deepEqual(
+    open.map(({ rule }) => rule),
+    ["Host(`preview.example.com`) && Path(`/_auth/preview/enter`)"],
+  );
+});
+
+test("the media router serves the app host without the admin check, in every mode", () => {
+  const rule = "Host(`app.example.com`) && PathPrefix(`/_media`)";
+  const modes: Array<[string, Partial<ProxyState>]> = [
+    ["session", {}],
+    ["pairing", { agentGate: "pairing" }],
+    ["acme", { tlsMode: "acme" }],
+    ["no preview", { previewHost: undefined }],
+    ["no release", { activePort: null }],
   ];
 
-  for (const [mode, change, rule] of modes) {
+  for (const [mode, change] of modes) {
     const state = { ...base, ...change };
     const { routers, services } = buildDynamicConfig(state).http;
     const media = routers.media;

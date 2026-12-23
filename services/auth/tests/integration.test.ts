@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { afterAll, test } from "bun:test";
-import { generateId } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
-import { createAuthGateway } from "@/accounts/better-auth.ts";
 import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
 import { findSessionUser } from "@/accounts/session-user.ts";
-import { setTemporaryPassword } from "@/accounts/temporary-password.ts";
+import {
+  ensureTestAccounts,
+  readTestAccounts,
+  resetTestAccounts,
+} from "@/accounts/test-accounts.ts";
 import { createApp } from "@/app.ts";
+import { createAccounts, newId } from "@/create-accounts.ts";
 import * as schema from "@/db/schema.ts";
 import { parseEnv } from "@/env.ts";
-import { createSettingsStore } from "@/settings.ts";
 import { openTestDatabase } from "./test-database.ts";
 
-// The whole server except the listener, on a real SQLite file: the real driver,
+// The whole server except the listener, on two real SQLite files: the real driver,
 // pragmas, migrations, bootstrap, Better Auth instances, routes and hooks.
 const env = parseEnv({
   AUTH_DATABASE_URL: "file:/data/db/auth/auth.db",
@@ -21,38 +23,57 @@ const env = parseEnv({
   APP_HOST: "app.localhost",
   AGENT_HOST: "agent.localhost",
   PREVIEW_HOST: "preview.localhost",
+  AUTH_PREVIEW_DATABASE_URL: "file:/data/db/auth/preview.db",
+  AUTH_PREVIEW_SOCKET: "/run/obrador/auth/auth.sock",
   ADMIN_EMAIL: "admin@example.com",
   ADMIN_PASSWORD: "initial-password",
 });
 
 const database = await openTestDatabase();
 const { db } = database;
-const settings = createSettingsStore(db);
-const bootstrapDeps = { db, admin: env.admin, hashPassword, newId: () => generateId() };
+const bootstrapDeps = { db, admin: env.admin, hashPassword, newId };
 
-const auth = createAuthGateway({
-  env,
-  db,
-  mailer: undefined,
-  isSignupEnabled: async () => (await settings.get()).signupEnabled,
-});
+assert.ok(env.preview);
+const previewDatabase = await openTestDatabase();
+const previewDb = previewDatabase.db;
+const testAccountsDeps = { previewDb, hashPassword, newId };
 
 const app = createApp({
   hosts: env.hosts,
   agentHost: env.agentHost,
-  previewHost: env.previewHost,
+  website: createAccounts({
+    db,
+    scope: "website",
+    hosts: env.hosts,
+    secret: env.secret,
+    defaults: { signupEnabled: true },
+    env,
+    mailer: undefined,
+  }),
+  preview: {
+    host: env.preview.host,
+    accounts: createAccounts({
+      db: previewDb,
+      scope: "preview",
+      hosts: [env.preview.host],
+      secret: env.preview.secret,
+      defaults: { signupEnabled: false },
+      env,
+      mailer: undefined,
+    }),
+  },
   secret: env.secret,
-  auth,
-  settings,
   pingDatabase: async () => {
     await db.run(sql`select 1`);
   },
   recoveryEnabled: false,
-  setTemporaryPassword: (userId) => setTemporaryPassword(bootstrapDeps, userId),
   findSessionUser: (sessionId) => findSessionUser(db, sessionId),
 });
 
-afterAll(() => database.close());
+afterAll(async () => {
+  await database.close();
+  await previewDatabase.close();
+});
 
 let clientAddress = 0;
 
@@ -63,6 +84,7 @@ type Call = {
   body?: unknown;
   uri?: string;
   forwardedFor?: string;
+  origin?: string;
 };
 
 // A request as Traefik forwards it. Each one comes from its own client address
@@ -76,7 +98,7 @@ async function call(path: string, options: Call = {}): Promise<Response> {
     "x-forwarded-host": host,
     "x-forwarded-proto": proto,
     "x-forwarded-for": options.forwardedFor ?? `198.51.100.${clientAddress}`,
-    origin: `${proto}://${host}`,
+    origin: options.origin ?? `${proto}://${host}`,
   };
   if (options.cookie !== undefined) {
     headers.cookie = options.cookie;
@@ -416,6 +438,144 @@ test("admins cannot block or delete themselves", async () => {
   assert.equal((await sessionOf(adminCookie)).user.id, user.id);
 });
 
+const PREVIEW = "preview.localhost";
+
+/** The test accounts of the preview, as the deployer reads them. */
+async function testAccounts() {
+  await ensureTestAccounts(testAccountsDeps);
+  const [user, admin] = await readTestAccounts(previewDb);
+  assert.ok(user && admin);
+  return { user, admin };
+}
+
+/** A cookie of the preview under the names that the other hosts read. */
+function renamed(previewCookie: string): string {
+  return previewCookie.replaceAll("obrador-preview.", "better-auth.");
+}
+
+async function signInAsTestAdmin(): Promise<string> {
+  const { admin } = await testAccounts();
+  const { response, cookie } = await signIn(admin.email, admin.password, { host: PREVIEW });
+  assert.equal(response.status, 200);
+  return cookie;
+}
+
+test("the test admin administers the preview with the real pages' requests", async () => {
+  const cookie = await signInAsTestAdmin();
+  const preview = { host: PREVIEW, cookie };
+
+  const { users } = await (await call("/_auth/api/admin/list-users", preview)).json();
+  const emails = users.map((entry: { email: string }) => entry.email).sort();
+  assert.deepEqual(emails, ["admin@preview.test", "user@preview.test"]);
+
+  const { user } = await testAccounts();
+  const reset = await call(`/_auth/users/${user.id}/temporary-password`, { ...preview, body: {} });
+  const { temporaryPassword } = await reset.json();
+  assert.equal(
+    (await signIn(user.email, temporaryPassword, { host: PREVIEW })).response.status,
+    200,
+  );
+});
+
+test("the session of the test admin opens nothing outside the preview", async () => {
+  const cookie = await signInAsTestAdmin();
+  const stolen = `${cookie}; ${renamed(cookie)}`;
+
+  for (const host of ["app.localhost", "agent.localhost"]) {
+    const session = await call("/_auth/api/get-session", { host, cookie: stolen });
+    assert.equal(await session.json(), null, host);
+    const verified = await call("/_auth/verify?role=admin", { host, cookie: stolen, uri: "/" });
+    assert.equal(verified.status, 302, host);
+    const users = await call("/_auth/api/admin/list-users", { host, cookie: stolen });
+    assert.equal(users.status, 401, host);
+  }
+  const code = await call("/_auth/preview/open", { host: "agent.localhost", cookie: stolen });
+  assert.equal(location(code).pathname, "/_auth/login");
+});
+
+test("the check of the agent and the panel refuses a request that names the preview", async () => {
+  // A client can send X-Forwarded-Host itself when a platform's proxy passes it on.
+  const cookie = await signInAsTestAdmin();
+  const response = await call("/_auth/verify?role=admin", { host: PREVIEW, cookie, uri: "/" });
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("x-auth-user-email"), null);
+});
+
+test("what the test admin changes in the preview does not reach the website's accounts", async () => {
+  const cookie = await signInAsTestAdmin();
+  const preview = { host: PREVIEW, cookie };
+  const real = await signUp("customer@example.com", "own-password-1");
+
+  const password = await call(`/_auth/users/${real.id}/temporary-password`, {
+    ...preview,
+    body: {},
+  });
+  assert.equal(password.status, 404);
+  for (const action of ["ban-user", "remove-user"]) {
+    const response = await call(`/_auth/api/admin/${action}`, {
+      ...preview,
+      body: { userId: real.id },
+    });
+    assert.notEqual(response.status, 200, action);
+  }
+  assert.equal((await sessionOf(real.cookie)).user.id, real.id);
+
+  const signup = async (host: string) =>
+    (await (await call("/_auth/settings", { host })).json()).signupEnabled;
+  assert.deepEqual([await signup(PREVIEW), await signup("app.localhost")], [false, true]);
+  await call("/_auth/settings", { cookie: adminCookie, body: { signupEnabled: false } });
+  await call("/_auth/settings", { ...preview, body: { signupEnabled: true } });
+  assert.deepEqual([await signup(PREVIEW), await signup("app.localhost")], [true, false]);
+  await call("/_auth/settings", { cookie: adminCookie, body: { signupEnabled: true } });
+});
+
+test("a page of the preview cannot use an admin's session on the other hosts", async () => {
+  const origin = "http://preview.localhost";
+  for (const host of ["app.localhost", "agent.localhost"]) {
+    const session = { host, cookie: adminCookie, origin };
+    const signOut = await call("/_auth/api/sign-out", { ...session, body: {} });
+    assert.equal(signOut.status, 403, host);
+    const settings = { ...session, body: { signupEnabled: false } };
+    assert.equal((await call("/_auth/settings", settings)).status, 403, host);
+  }
+  assert.equal((await sessionOf(adminCookie)).user.email, "admin@example.com");
+});
+
+test("the accounts of the website do not work in the preview", async () => {
+  const { response } = await signIn("admin@example.com", "a-new-password", { host: PREVIEW });
+  assert.equal(response.status, 401);
+
+  const cookie = `${adminCookie}; ${adminCookie.replaceAll("better-auth.", "obrador-preview.")}`;
+  const session = await call("/_auth/api/get-session", { host: PREVIEW, cookie });
+  assert.equal(await session.json(), null);
+});
+
+test("a reset brings the test accounts back and removes everything else of the preview", async () => {
+  const cookie = await signInAsTestAdmin();
+  const before = await testAccounts();
+  await call("/_auth/settings", { host: PREVIEW, cookie, body: { signupEnabled: true } });
+  const guest = { name: "Guest", email: "guest@example.com", password: "own-password-1" };
+  const joined = await call("/_auth/api/sign-up/email", { host: PREVIEW, body: guest });
+  assert.equal(joined.status, 200);
+  await previewDb.delete(schema.user).where(eq(schema.user.id, before.user.id));
+  await previewDb.update(schema.user).set({ role: "user", banned: true });
+
+  await resetTestAccounts(testAccountsDeps);
+  assert.equal(await ensureTestAccounts(testAccountsDeps), "kept");
+
+  const after = await testAccounts();
+  assert.deepEqual([after.user.id, after.admin.id], [before.user.id, before.admin.id]);
+  assert.notEqual(after.admin.password, before.admin.password);
+  const users = await previewDb.select().from(schema.user);
+  assert.deepEqual(users.map((row) => row.role).sort(), ["admin", "user"]);
+
+  const old = await call("/_auth/api/get-session", { host: PREVIEW, cookie });
+  assert.equal(await old.json(), null);
+  assert.ok(await signInAsTestAdmin());
+  const settings = await (await call("/_auth/settings", { host: PREVIEW })).json();
+  assert.equal(settings.signupEnabled, false);
+});
+
 function location(response: Response): URL {
   assert.equal(response.status, 302);
   return new URL(response.headers.get("location") ?? "");
@@ -451,14 +611,14 @@ test("an admin of the agent host gets into the preview, back to the page and sig
 });
 
 test("in the preview a person signs in and out as another user and keeps the access", async () => {
-  await signUp("tester@example.com", "own-password-1");
+  const { user } = await testAccounts();
   const { pass } = await openPreview(adminCookie);
   const host = "preview.localhost";
 
-  const { cookie } = await signIn("tester@example.com", "own-password-1", { host });
+  const { cookie } = await signIn(user.email, user.password, { host });
   const both = `${adminCookie}; ${pass}; ${cookie}`;
   const signedIn = await (await call("/_auth/api/get-session", { host, cookie: both })).json();
-  assert.equal(signedIn.user.email, "tester@example.com");
+  assert.equal(signedIn.user.email, user.email);
   assert.equal((await gate(both)).status, 200);
 
   const signedOut = await call("/_auth/api/sign-out", { host, cookie: both, body: {} });
@@ -471,7 +631,8 @@ test("in the preview a person signs in and out as another user and keeps the acc
 test("only the pass opens the preview, and it opens nothing else", async () => {
   const { pass } = await openPreview(adminCookie);
   const host = "preview.localhost";
-  const site = await signIn("admin@example.com", "a-new-password", { host });
+  const { admin } = await testAccounts();
+  const site = await signIn(admin.email, admin.password, { host });
   assert.equal(site.response.status, 200);
   assert.equal((await gate(site.cookie)).status, 302);
   assert.equal((await gate(adminCookie)).status, 302);

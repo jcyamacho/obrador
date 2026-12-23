@@ -44,8 +44,11 @@ The user reviews every change in the preview and decides when it goes to product
   their own browser.
 - The preview opens signed out at both addresses, and its session is separate from the live
   site's. Check a change in each state it affects: signed out, signed in as a normal user and
-  signed in as an admin. Signing out in the preview does not close it. Sign in as a normal user
-  only with an account made for testing, because the accounts are the live site's.
+  signed in as an admin. Signing out in the preview does not close it.
+- The preview has its own accounts, which open nothing on the live site. `obrador preview accounts`
+  shows the two that always exist, a normal user and an admin, with their passwords. Sign in with
+  them yourself: never ask the user for an account or a password. The live site's accounts do not
+  work in the preview.
 - `obrador status` says whether the preview is on. A `sleeping` preview is on: it starts when
   it is opened, and the first page then takes longer to load. A `stopped` preview was stopped
   by the administrator: start it with `obrador preview restart` when you need to show a
@@ -100,6 +103,8 @@ script, call the type checker and the formatter as `bun check --no-script` and
 | `obrador logs [--deploy] [--preview] [--release <sha>]` | Prints the active release's log, the last deploy's log with `--deploy`, or the preview server's log with `--preview`. |
 | `obrador rollback [<sha>]` | Goes back to the previous release, or to the given one. It changes the code, not the data. |
 | `obrador preview restart` | Restarts the preview server, or starts it when it is stopped. |
+| `obrador preview accounts` | Shows the email, the password and the id of the preview's test user and test admin. |
+| `obrador preview reset-accounts` | Deletes every account of the preview and creates the two test accounts again, with new passwords and the same ids. |
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and loads the seed. |
 | `obrador env list` | Lists the names of the app's variables, with values for development only. |
 
@@ -265,9 +270,10 @@ for images that are part of the design.
 - The admin page blocks a user, deletes a user and resets a password through
   `src/lib/auth-admin.ts`. A password reset answers with a temporary password: show it to the
   admin once, and never store it, log it or send it to a server function.
-- The preview and the live site share the accounts but not the data. Blocking a user or resetting
-  a password in the preview changes the real account, so try it only with an account made for
-  testing. The preview does not offer to delete a user, because the live data would stay behind.
+- The preview and the live site share neither the accounts nor the data, so you can try every action
+  of the admin page in the preview. To have another user to act on, open registration there or
+  register one. If a test account stops working, run `obrador preview reset-accounts`. The two test
+  accounts keep their ids, so rows of the development database that belong to them stay theirs.
 
 ## What you must not change, and what is out of reach
 

@@ -112,10 +112,10 @@ With the list, settle two more things:
 - **Security fixes first.** If the website lacks one, offer to add and publish it before the rest. A
   deploy publishes all of `main`, so finish and commit that fix before you start another change.
 - **Pages that need a session.** Say which states each change must be checked in: signed out, as a
-  normal user or as an admin. For the pages of a normal user, ask for an account made for testing. It
-  is an account of the live site, so remind the user to delete it there at the end. Never ask for the
-  password of an admin, because that account also opens the panel. Ask the user to check the admin
-  pages in the preview.
+  normal user or as an admin. `obrador preview accounts` gives you a user and an admin that exist only
+  in the preview, so check those pages yourself. Never ask for an account or a password of the live
+  site. If the command says that its action is unknown or that the auth server does not answer, ask
+  the user to check those pages in the preview.
 
 Wait for the answer before you change anything. If the user already left the choice to you, follow
 your recommendation and report the whole list at the end. If the user wants nothing, go to step 5.
@@ -198,7 +198,7 @@ Reload the page to connect it again.
 ## 5. Record the review
 
 Do this last, when the chosen changes are committed and checked, and also when the user chose
-nothing. If a part could not be checked, such as an admin page that the user has not looked at yet,
+nothing. If a part could not be checked, such as a page that needs an outside service,
 name it under "Not checked":
 
 ```sh

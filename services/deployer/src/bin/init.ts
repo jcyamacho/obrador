@@ -41,6 +41,12 @@ async function main(): Promise<void> {
   const authEnv = renderEnvFile({
     AUTH_DATABASE_URL: fileUrl(paths.authDb),
     AUTH_SECRET: config.authSecret ?? secrets.authSecret,
+    ...(config.previewHost === undefined
+      ? {}
+      : {
+          AUTH_PREVIEW_DATABASE_URL: fileUrl(paths.authPreviewDb),
+          AUTH_PREVIEW_SOCKET: paths.authSocket,
+        }),
   });
   await writeFileAtomic(paths.authEnvFile, authEnv, { mode: 0o600 });
 

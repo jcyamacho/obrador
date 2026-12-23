@@ -12,6 +12,7 @@ import { memoryDocument } from "./pages/memory.tsx";
 import { messagePage } from "./pages/message.tsx";
 import { onboardingBlock } from "./pages/onboarding.tsx";
 import { releasesPage } from "./pages/overview.tsx";
+import { testAccountsPage } from "./pages/test-accounts.tsx";
 import { variablesPage } from "./pages/variables.tsx";
 
 const LOG_TAIL = 500;
@@ -113,6 +114,11 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
       const list = await operations.backups();
       const failures = operations.backupFailures();
       return send(c, { current: "backups", title: "Backups" }, backupsPage(list, failures));
+    },
+
+    async testAccounts(c: PanelContext): Promise<Response> {
+      const result = await operations.testAccounts();
+      return send(c, { current: "releases", title: "Test accounts" }, testAccountsPage(result));
     },
 
     // A page with only a message, for a request that the panel does not serve.

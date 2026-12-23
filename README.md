@@ -80,7 +80,7 @@ If a platform or proxy in front of Obrador handles HTTPS, you need nothing else.
 
 Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, open the agent, and check the model credential.
 
-While you are signed in as admin, every page of your website shows a small bar with three buttons: edit with the agent, see the same page in the preview, and open the panel. Only admins see the bar. The preview opens signed out, so you can look at a change as a visitor, and you can sign in there with any account. If it covers something, drag it to another place, and your browser remembers it.
+While you are signed in as admin, every page of your website shows a small bar with three buttons: edit with the agent, see the same page in the preview, and open the panel. Only admins see the bar. The preview opens signed out, so you can look at a change as a visitor, and you can sign in there with a test account: the panel shows one of a normal user and one of an admin. If it covers something, drag it to another place, and your browser remembers it.
 
 The agent accepts only browsers that are linked to it. The bar and the panel link your browser the first time that you open the agent from them.
 

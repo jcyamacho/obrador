@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { type AuthGateway, BASE_PATH, type SessionUser } from "./accounts/better-auth.ts";
 import { moduleLogger } from "./logging.ts";
+import { resolveOrigin } from "./origin/hosts.ts";
 import { type OriginEnv, trustedOrigin } from "./origin/middleware.ts";
 import { createPageRoutes } from "./pages/routes.tsx";
 import { createPreviewRoutes } from "./preview/routes.tsx";
@@ -16,26 +17,94 @@ const log = moduleLogger("router");
 /** Auth requests are small JSON documents; anything larger is refused. */
 export const MAX_BODY_BYTES = 100 * 1024;
 
-export type AppDeps = {
-  hosts: readonly string[];
-  agentHost: string;
-  /** Undefined when the installation has no preview. */
-  previewHost: string | undefined;
-  /** Signs the pass that opens the preview. */
-  secret: string;
+/** A separate set of users, sessions and settings, with every operation on them. */
+export type Accounts = {
   auth: AuthGateway;
   settings: SettingsStore;
-  /** Rejects when the database does not answer. */
-  pingDatabase: () => Promise<void>;
-  recoveryEnabled: boolean;
   /** Returns the new password, or null when the user does not exist. */
   setTemporaryPassword: (userId: string) => Promise<string | null>;
-  /** The user of an open session, or null once the session has ended. */
+};
+
+type SharedDeps = {
+  agentHost: string;
+  /** Rejects when a database does not answer. */
+  pingDatabase: () => Promise<void>;
+  recoveryEnabled: boolean;
+};
+
+export type AppDeps = SharedDeps & {
+  /** The hosts of the website and the agent, which share the website's accounts. */
+  hosts: readonly string[];
+  website: Accounts;
+  /** Undefined when the installation has no preview. */
+  preview: { host: string; accounts: Accounts } | undefined;
+  /** Signs the pass that opens the preview. */
+  secret: string;
+  /** The user of an open session of the website's accounts, or null once it has ended. */
   findSessionUser: (sessionId: string) => Promise<SessionUser | null>;
 };
 
-/** Every route of the auth server behind the rules that hold for all of them. */
-export function createApp(deps: AppDeps): Hono<OriginEnv> {
+/**
+ * The auth server. The host of a request selects the accounts here, once, and the routes behind
+ * that choice know no other accounts. So a new route cannot act on the website's accounts for a
+ * request of the preview.
+ */
+export function createApp(deps: AppDeps): Hono {
+  const { hosts, website, preview } = deps;
+  const checks = createChecks(deps);
+  const websiteApp = createAccountsApp(website, hosts, checks, deps);
+
+  const app = new Hono();
+  if (preview !== undefined) {
+    const previewHosts = [preview.host];
+    const previewApp = createAccountsApp(preview.accounts, previewHosts, checks, deps);
+
+    app.all("*", async (c, next) => {
+      const onPreview = resolveOrigin(c.req.raw.headers, previewHosts) !== null;
+      if (!onPreview) {
+        await next();
+        return;
+      }
+      return previewApp.fetch(c.req.raw);
+    });
+  }
+  app.all("*", (c) => websiteApp.fetch(c.req.raw));
+  return app;
+}
+
+/**
+ * What Traefik asks before it lets a request reach the agent, the panel or the preview. All of
+ * these depend on an admin of the website's accounts, on every host.
+ */
+function createChecks(deps: AppDeps): Hono<OriginEnv> {
+  const { hosts, preview, website } = deps;
+  const { getSession, getSessionUser } = website.auth;
+  const checks = new Hono<OriginEnv>();
+
+  checks.route("/verify", createVerifyRoutes({ hosts, getSessionUser }));
+
+  if (preview !== undefined) {
+    checks.route(
+      "/",
+      createPreviewRoutes({
+        agentHost: deps.agentHost,
+        previewHost: preview.host,
+        secret: deps.secret,
+        getSession,
+        findSessionUser: deps.findSessionUser,
+      }),
+    );
+  }
+  return checks;
+}
+
+/** Every route for one set of accounts, behind the rules that hold for all of them. */
+function createAccountsApp(
+  accounts: Accounts,
+  hosts: readonly string[],
+  checks: Hono<OriginEnv>,
+  deps: SharedDeps,
+): Hono<OriginEnv> {
   const app = new Hono<OriginEnv>();
 
   app.onError((error, c) => {
@@ -83,7 +152,7 @@ export function createApp(deps: AppDeps): Hono<OriginEnv> {
     }),
   );
 
-  app.use(trustedOrigin(deps.hosts));
+  app.use(trustedOrigin(hosts));
 
   app.all(`${BASE_PATH}/*`, (c) => {
     // Better Auth throws for a host outside its allowlist; answer before it does.
@@ -91,49 +160,34 @@ export function createApp(deps: AppDeps): Hono<OriginEnv> {
     if (origin === null) {
       return c.json({ message: "Unknown host." }, 400);
     }
-    return deps.auth.handle(c.req.raw, origin);
+    return accounts.auth.handle(c.req.raw, origin);
   });
 
   const routes = new Hono<OriginEnv>();
-  const { getSessionUser } = deps.auth;
+  const { settings, setTemporaryPassword } = accounts;
+  const { getSessionUser, providers } = accounts.auth;
 
-  routes.route("/verify", createVerifyRoutes({ getSessionUser }));
-
-  if (deps.previewHost !== undefined) {
-    routes.route(
-      "/",
-      createPreviewRoutes({
-        agentHost: deps.agentHost,
-        previewHost: deps.previewHost,
-        secret: deps.secret,
-        getSession: deps.auth.getSession,
-        findSessionUser: deps.findSessionUser,
-      }),
-    );
-  }
+  routes.route("/", checks);
 
   routes.route(
     "/settings",
     createSettingsRoutes({
-      store: deps.settings,
+      store: settings,
       recoveryEnabled: deps.recoveryEnabled,
       getSessionUser,
     }),
   );
 
-  routes.route(
-    "/users",
-    createUserRoutes({ getSessionUser, setTemporaryPassword: deps.setTemporaryPassword }),
-  );
+  routes.route("/users", createUserRoutes({ getSessionUser, setTemporaryPassword }));
 
   routes.route(
     "/",
     createPageRoutes({
       agentHost: deps.agentHost,
       getSessionUser,
-      settings: deps.settings,
+      settings,
       recoveryEnabled: deps.recoveryEnabled,
-      providers: deps.auth.providers,
+      providers,
     }),
   );
 

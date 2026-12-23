@@ -6,6 +6,7 @@ import type { PairingResult } from "@/t3/pairing.ts";
 import {
   AgentIcon,
   CancelIcon,
+  KeyIcon,
   LinkIcon,
   OpenIcon,
   PreviewIcon,
@@ -75,6 +76,16 @@ function Open({ place, label, on }: OpenProps): JSX.Element | null {
     <OpenLink href={place.href} primary={true} label={label}>
       Open
     </OpenLink>
+  );
+}
+
+// The accounts exist also while the preview is off, so this link never changes.
+function TestAccountsLink(): JSX.Element {
+  return (
+    <a class="button" href="/_obrador/preview-accounts">
+      <KeyIcon />
+      Test accounts
+    </a>
   );
 }
 
@@ -221,7 +232,12 @@ export function PreviewCard({ status, place }: PartCardProps): JSX.Element {
         idle={true}
         what="The preview is off and refuses connections. Start it to see changes."
         place={place}
-        links={<Open place={place} label="Open the preview" on={false} />}
+        links={
+          <>
+            <Open place={place} label="Open the preview" on={false} />
+            <TestAccountsLink />
+          </>
+        }
         power={<Start action="/_obrador/preview/start" label="Start the preview" />}
       />
     );
@@ -246,7 +262,12 @@ export function PreviewCard({ status, place }: PartCardProps): JSX.Element {
       idle={false}
       what={what}
       place={place}
-      links={<Open place={place} label="Open the preview" on={true} />}
+      links={
+        <>
+          <Open place={place} label="Open the preview" on={true} />
+          <TestAccountsLink />
+        </>
+      }
       power={
         <PostForm action="/_obrador/preview/stop">
           <button aria-label="Stop the preview">

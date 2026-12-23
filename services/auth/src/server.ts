@@ -1,3 +1,5 @@
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { MAX_BODY_BYTES } from "./app.ts";
 
 const HOST = "127.0.0.1";
@@ -40,4 +42,21 @@ export function serveOptions(
       return plainText("Internal server error", 500);
     },
   } satisfies Bun.Serve.Options<undefined>;
+}
+
+/**
+ * Serves `handle` on a Unix socket that only the user of this process can open. The socket's
+ * directory must already keep every other user out, because a socket gets its mode only after it
+ * exists.
+ */
+export function serveOnPrivateSocket(
+  path: string,
+  handle: (request: Request) => Response | Promise<Response>,
+): Bun.Server<undefined> {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  // A process that was killed leaves its socket behind, and the address is then taken.
+  rmSync(path, { force: true });
+  const server = Bun.serve({ unix: path, development: false, fetch: handle });
+  chmodSync(path, 0o600);
+  return server;
 }

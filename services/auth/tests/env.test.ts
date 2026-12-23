@@ -11,6 +11,12 @@ const valid = {
   ADMIN_PASSWORD: "initial-password",
 };
 
+const preview = {
+  PREVIEW_HOST: "preview.localhost",
+  AUTH_PREVIEW_DATABASE_URL: "file:/data/db/auth/preview.db",
+  AUTH_PREVIEW_SOCKET: "/run/obrador/auth/auth.sock",
+};
+
 function messageFor(source: Record<string, string | undefined>): string {
   try {
     parseEnv(source);
@@ -50,6 +56,24 @@ test("the minimal environment gets the defaults", () => {
   assert.equal(env.github, undefined);
 });
 
+test("a preview needs accounts and a secret of its own", () => {
+  const env = parseEnv({ ...valid, ...preview });
+  assert.equal(env.preview?.host, "preview.localhost");
+  assert.equal(env.preview?.databasePath, "/data/db/auth/preview.db");
+  assert.notEqual(env.preview?.secret, env.secret);
+
+  const { PREVIEW_HOST } = preview;
+  const alone = messageFor({ ...valid, PREVIEW_HOST });
+  assert.match(alone, /AUTH_PREVIEW_DATABASE_URL: is required when PREVIEW_HOST is set/);
+  assert.match(alone, /AUTH_PREVIEW_SOCKET: is required when PREVIEW_HOST is set/);
+
+  const shared = { AUTH_PREVIEW_DATABASE_URL: valid.AUTH_DATABASE_URL };
+  assert.match(
+    messageFor({ ...valid, ...preview, ...shared }),
+    /must differ from AUTH_DATABASE_URL/,
+  );
+});
+
 test("an optional variable passed as an empty string counts as unset", () => {
   const env = parseEnv({
     ...valid,
@@ -65,9 +89,11 @@ test("a host keeps only its name: the port and the letter case are dropped", () 
   const env = parseEnv({
     ...valid,
     APP_HOST: "App.Localhost:8080",
-    PREVIEW_HOST: "preview.localhost",
+    ...preview,
+    PREVIEW_HOST: "Preview.Localhost:8080",
   });
-  assert.deepEqual(env.hosts, ["app.localhost", "agent.example.com", "preview.localhost"]);
+  assert.deepEqual(env.hosts, ["app.localhost", "agent.example.com"]);
+  assert.equal(env.preview?.host, "preview.localhost");
 });
 
 test("a host with a scheme or a path is rejected", () => {

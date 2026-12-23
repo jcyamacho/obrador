@@ -22,7 +22,7 @@ s6-overlay starts and supervises the fixed processes. The deployer starts and st
 | Process | Unix user | Listens on | Writes to |
 | --- | --- | --- | --- |
 | Traefik | `obrador` | `0.0.0.0:8080` (or the port in `PORT`), plus `0.0.0.0:8443` when `TLS_MODE=acme`. These are the only public ports. | `/data/acme`, when `TLS_MODE=acme` |
-| Auth server | `obrador` | `127.0.0.1:4100` | The auth database |
+| Auth server | `obrador` | `127.0.0.1:4100` and, when `PREVIEW_HOST` is set, `/run/obrador/auth/auth.sock` | The auth database and the preview's accounts |
 | Media service | `obrador` | `127.0.0.1:4400` | `/data/media` |
 | Deployer | `obrador` | `127.0.0.1:4200`, `/run/obrador/deployer.sock` and, as the gate of the live preview, `127.0.0.1:5173` | `/data/releases`, `/data/current`, `/data/state`, `/data/env`, `/data/backups`, `/data/logs`, the production database (to restore a backup), the Traefik dynamic configuration |
 | T3 Code | `agent` | `127.0.0.1:4300` | `/data/workspace`, `/data/agent` |
@@ -47,13 +47,14 @@ All traffic enters through Traefik, which routes by host name. Obrador uses sepa
 | `AGENT_HOST` | `/` | T3 Code | Role `admin` |
 | `AGENT_HOST` | `/_obrador/*` | Deployer panel | Role `admin` |
 | `PREVIEW_HOST`, when set | `/` | Live preview | A browser with an admin's preview pass |
-| `APP_HOST`, `PREVIEW_HOST` | `/_media/*` | Media service | Public. The media service checks each request itself. |
-| Any host | `/_auth/*` | Auth server | Public (sign-in, sign-up, session) |
+| `PREVIEW_HOST`, when set | `/_media/*`, `/_auth/*` | Media service, auth server | A browser with an admin's preview pass, except on `/_auth/preview/enter`, which gives the pass |
+| `APP_HOST` | `/_media/*` | Media service | Public. The media service checks each request itself. |
+| Any other host | `/_auth/*` | Auth server | Public (sign-in, sign-up, session) |
 
-- Traefik tries routes in this order of priority: `/_auth/verify` (1000), `/_auth` (900), `/_media` (850), the panel (800), the agent (700), the preview (600) and the app (500). So the auth and media paths answer on the app host before the app sees the request.
+- Traefik tries routes in this order of priority: `/_auth/verify` (1000), `/_auth` on the preview host (950 for the address that gives the pass, 940 for the rest), `/_auth` (900), `/_media` on the preview host (860), `/_media` (850), the panel (800), the agent (700), the preview (600) and the app (500). So the auth and media paths answer on the app host before the app sees the request.
 - The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`. Only the deployer writes it: when it starts and on every release change, always by replacing the whole file at once.
 - A `forwardAuth` middleware protects the agent host and the panel, and another one protects the preview host. Each asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
-- The media service serves image files and `GET /_media/api/limits` to anyone. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
+- The media service serves image files and `GET /_media/api/limits` without a session. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
 - The app route has a fallback. Traefik checks `/healthz` on the active release every 5 seconds. When no release is healthy, the deployer answers instead with a maintenance page that links to the panel.
 - `/_auth/verify`, the endpoint behind `forwardAuth`, refuses requests that come from outside the container.
 
@@ -62,11 +63,12 @@ All traffic enters through Traefik, which routes by host name. Obrador uses sepa
 The auth server is a separate service built on Better Auth. One auth server handles sign-in for the app, the agent and the media service. It does not live inside the app because, if the agent broke the app, the admin would lose the sign-in and could not reach the agent to fix it.
 
 - Users, sessions and accounts live in the auth database. The app, the media service and Traefik ask the auth server over HTTP. Besides the auth server, only the deployer opens the file, to back it up.
+- The preview has its own users, sessions and accounts, in a second database of the auth server. The host of a request decides which of the two databases the auth server uses. At its start, it creates a test user and a test admin in the preview's database. The agent gets them from the `obrador` command and the admin from the panel, through the deployer, which asks the auth server on a Unix socket. The reasons are in [ADR-0005](decisions/0005-give-the-preview-accounts-of-its-own.md).
 - There are two roles, `admin` and `user`. The auth server creates the first admin at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. That admin must change the password at the first sign-in.
 - The app uses only Better Auth's browser client. Its forms call `/_auth/api/*` on their own origin. Its server does not run Better Auth: it asks the auth server over `127.0.0.1` who the current user is.
 - The app keeps a `profiles` table with the auth user id, name and email, and updates it from the session. App tables reference `profiles`, so the app never reads the auth database.
 - When all hosts are under one parent domain and `COOKIE_DOMAIN` is set, one sign-in covers the app host and the agent host. Otherwise the admin signs in once on each of them, with the same account.
-- The preview host separates access from identity. A preview pass opens the host: the auth server gives it to a browser after it finds an admin's session on the agent host, and the pass ends with that session. The website in the preview has its own session cookie, which no other host shares. So an admin arrives there signed out, and can sign in as any user and sign out without losing access. The reasons are in [ADR-0004](decisions/0004-open-the-preview-with-a-pass-that-is-not-the-website-session.md).
+- The preview host separates access from identity. A preview pass opens the host: the auth server gives it to a browser after it finds an admin's session on the agent host, and the pass ends with that session. The website in the preview has its own session cookie, which no other host shares. So an admin arrives there signed out, and can sign in with any account of the preview and sign out without losing access. The reasons are in [ADR-0004](decisions/0004-open-the-preview-with-a-pass-that-is-not-the-website-session.md).
 - T3 Code also has its own access control, which pairs each browser with the agent. The panel pairs a browser when an admin opens the agent through `/_obrador/agent`. That route sends the browser's cookies to T3 Code's session endpoint (`/api/auth/session`) to find out whether the browser is paired. If it is, the route redirects to the agent. If it is not, the route creates a one-time pairing link and redirects to that link. For another device, the panel shows a pairing link. The admin never needs a terminal.
 
 ## Publishing a release
@@ -107,11 +109,12 @@ On a new installation, the deployer starts a seed release that was built into th
 
 ## Data
 
-There are five SQLite databases, one file each, in separate directories. File ownership decides which process can open which file, so the agent can only open the development app database.
+There are six SQLite databases, one file each. The auth server's two databases share a directory, and each of the others has its own. File ownership decides which process can open which file, so the agent can only open the development app database.
 
 | Database | File | Who can open it |
 | --- | --- | --- |
 | Auth | `/data/db/auth/auth.db` | `obrador`: the auth server, and the deployer for backups |
+| Accounts of the preview | `/data/db/auth/preview.db` | `obrador`: the auth server. It has no backup, because a reset creates the test accounts again |
 | Production | `/data/db/prod/app.db` | `app`: the active release, the migrations, and the processes that the deployer starts to read or copy the database. The deployer itself, as `obrador`, only replaces the file in a restore |
 | Development | `/data/db/dev/app.db` | `agent`: the agent and the live preview |
 | Media index, website | `/data/media/prod/media.db` | `obrador`: the media service, and the deployer for backups and usage figures |

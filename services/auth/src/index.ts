@@ -1,18 +1,21 @@
-import { generateId } from "better-auth";
 import { hashPassword } from "better-auth/crypto";
 import { sql } from "drizzle-orm";
-import { createAuthGateway } from "./accounts/better-auth.ts";
 import { bootstrapAdmin } from "./accounts/bootstrap.ts";
-import { createMailer } from "./accounts/mail.ts";
+import { createMailer, type Mailer } from "./accounts/mail.ts";
 import { findSessionUser } from "./accounts/session-user.ts";
-import { setTemporaryPassword } from "./accounts/temporary-password.ts";
+import {
+  ensureTestAccounts,
+  readTestAccounts,
+  resetTestAccounts,
+} from "./accounts/test-accounts.ts";
 import { createApp } from "./app.ts";
+import { createAccounts, newId } from "./create-accounts.ts";
 import { openDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
-import { type Env, EnvError, parseEnv } from "./env.ts";
+import { type Env, EnvError, parseEnv, type PreviewEnv } from "./env.ts";
 import { configureLogging, moduleLogger } from "./logging.ts";
-import { serveOptions } from "./server.ts";
-import { createSettingsStore } from "./settings.ts";
+import { createTestAccountsApi } from "./preview/test-accounts.ts";
+import { serveOnPrivateSocket, serveOptions } from "./server.ts";
 
 const SHUTDOWN_GRACE_SECONDS = 5;
 
@@ -31,24 +34,49 @@ function readEnv(): Env | null {
   }
 }
 
-function openAuthDatabase(path: string) {
+function openAuthDatabase(path: string, variable: string) {
   try {
-    return openDatabase(path);
+    const opened = openDatabase(path);
+    runMigrations(opened.sqlite, opened.db);
+    return opened;
   } catch (error) {
-    throw new Error("Could not open the database file named by AUTH_DATABASE_URL", {
-      cause: error,
-    });
+    throw new Error(`Could not open the database file named by ${variable}`, { cause: error });
   }
 }
 
-async function start(env: Env): Promise<void> {
-  const { sqlite, db } = openAuthDatabase(env.databasePath);
+/** The accounts that exist only in the preview, and the socket where the deployer reads them. */
+async function startPreviewAccounts(preview: PreviewEnv, env: Env, mailer: Mailer | undefined) {
+  const { sqlite, db } = openAuthDatabase(preview.databasePath, "AUTH_PREVIEW_DATABASE_URL");
+  const testAccountsDeps = { previewDb: db, hashPassword, newId };
 
-  runMigrations(sqlite, db);
+  const outcome = await ensureTestAccounts(testAccountsDeps);
+  if (outcome === "created") {
+    log.info("Created the test accounts of the preview");
+  }
+
+  const api = createTestAccountsApi({
+    read: () => readTestAccounts(db),
+    reset: () => resetTestAccounts(testAccountsDeps),
+  });
+  const socket = serveOnPrivateSocket(preview.socketPath, api.fetch);
+
+  const accounts = createAccounts({
+    db,
+    scope: "preview",
+    hosts: [preview.host],
+    secret: preview.secret,
+    defaults: { signupEnabled: false },
+    env,
+    mailer,
+  });
+  return { host: preview.host, accounts, sqlite, db, socket };
+}
+
+async function start(env: Env): Promise<void> {
+  const { sqlite, db } = openAuthDatabase(env.databasePath, "AUTH_DATABASE_URL");
   log.info("Database migrations are up to date");
 
-  const credentialDeps = { db, hashPassword, newId: () => generateId() };
-  const bootstrap = await bootstrapAdmin({ ...credentialDeps, admin: env.admin });
+  const bootstrap = await bootstrapAdmin({ db, hashPassword, newId, admin: env.admin });
   if (bootstrap.kind === "create") {
     log.info("Created the first admin {email}", { email: env.admin.email });
   }
@@ -61,34 +89,34 @@ async function start(env: Env): Promise<void> {
     );
   }
 
-  const settings = createSettingsStore(db);
   const mailer = env.mail === undefined ? undefined : createMailer(env.mail);
   if (mailer === undefined) {
     log.info("SMTP_URL is not set: email verification and password recovery are off");
   }
 
-  const auth = createAuthGateway({
-    env,
+  const website = createAccounts({
     db,
+    scope: "website",
+    hosts: env.hosts,
+    secret: env.secret,
+    defaults: { signupEnabled: true },
+    env,
     mailer,
-    isSignupEnabled: async () => {
-      const current = await settings.get();
-      return current.signupEnabled;
-    },
   });
+  const preview =
+    env.preview === undefined ? undefined : await startPreviewAccounts(env.preview, env, mailer);
 
   const app = createApp({
     hosts: env.hosts,
     agentHost: env.agentHost,
-    previewHost: env.previewHost,
+    website,
+    preview,
     secret: env.secret,
-    auth,
-    settings,
     pingDatabase: async () => {
       await db.run(sql`select 1`);
+      await preview?.db.run(sql`select 1`);
     },
     recoveryEnabled: mailer !== undefined,
-    setTemporaryPassword: (userId) => setTemporaryPassword(credentialDeps, userId),
     findSessionUser: (sessionId) => findSessionUser(db, sessionId),
   });
 
@@ -101,7 +129,7 @@ async function start(env: Env): Promise<void> {
   log.info("Auth server listening on http://{host}:{port} for {hosts}", {
     host: server.hostname,
     port: server.port,
-    hosts: env.hosts.join(", "),
+    hosts: [...env.hosts, ...(preview === undefined ? [] : [preview.host])].join(", "),
   });
 
   let stopping = false;
@@ -120,6 +148,8 @@ async function start(env: Env): Promise<void> {
     // Stops accepting, closes idle connections and waits for the requests in flight.
     await server.stop();
     clearTimeout(timer);
+    void preview?.socket.stop(true);
+    preview?.sqlite.close();
     sqlite.close();
     process.exit(0);
   };

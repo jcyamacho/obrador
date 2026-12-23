@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TableCell, TableRow } from "@/components/ui/table";
 import type { AdminUser } from "@/lib/auth-admin";
-import { isPreview } from "@/lib/build-version";
 import { hasRole, type Role } from "@/lib/session";
 import { findMatch } from "@/lib/user-list";
 import { cn } from "@/lib/utils";
@@ -134,11 +133,9 @@ function UserMenu({
           {user.blocked ? "Unblock" : "Block"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {/* The preview shares its accounts with the live site but not its data: deleting a user
-            here would leave their live data behind, with no account to delete it from. */}
-        <DropdownMenuItem variant="destructive" disabled={isPreview} onClick={onDelete}>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
           <Trash2 />
-          {isPreview ? "Delete (live site only)" : "Delete…"}
+          Delete…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

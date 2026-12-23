@@ -202,6 +202,35 @@ function requireAction(given: string, expected: string, command: string): void {
   throw new CliError(`Unknown action '${given}'. Use: obrador ${command} ${expected}`);
 }
 
+type TestAccount = { id: string; role: string; email: string; password: string };
+
+async function testAccounts(method: "GET" | "POST", path: string): Promise<void> {
+  const { accounts } = await call<{ accounts: TestAccount[] }>(method, path);
+  print("Accounts for the website in the preview. They do not work anywhere else.");
+  for (const account of accounts) {
+    print(`${account.role}:`);
+    print(`  email     ${account.email}`);
+    print(`  password  ${account.password}`);
+    print(`  user id   ${account.id}`);
+  }
+  print("If one stops working, run 'obrador preview reset-accounts'.");
+}
+
+async function preview(action: string): Promise<void> {
+  switch (action) {
+    case "restart":
+      return simple("POST", "/v1/preview/restart");
+    case "accounts":
+      return testAccounts("GET", "/v1/preview/accounts");
+    case "reset-accounts":
+      return testAccounts("POST", "/v1/preview/accounts/reset");
+    default:
+      throw new CliError(
+        `Unknown action '${action}'. Use: obrador preview restart, accounts or reset-accounts`,
+      );
+  }
+}
+
 type EnvListing = { prod: { names: string[] }; dev: { variables: Record<string, string> } };
 
 async function envList(): Promise<void> {
@@ -232,11 +261,11 @@ cli
     simple("POST", "/v1/rollback", sha === undefined ? {} : { release: sha }),
   );
 cli
-  .command("preview <action>", "preview restart: restart the preview server")
-  .action((action: string) => {
-    requireAction(action, "restart", "preview");
-    return simple("POST", "/v1/preview/restart");
-  });
+  .command(
+    "preview <action>",
+    "preview restart: restart the preview server. preview accounts: show the test accounts. preview reset-accounts: delete every account of the preview and create the test accounts again",
+  )
+  .action(preview);
 cli
   .command(
     "db <action>",

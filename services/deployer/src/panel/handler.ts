@@ -237,6 +237,7 @@ export function createPanelHandler(
   panel.get("/approvals", (c) => views.approvals(c));
   panel.get("/env", (c) => views.variables(c));
   panel.get("/backups", (c) => views.backups(c));
+  panel.get("/preview-accounts", (c) => views.testAccounts(c));
   // Pairing is part of the overview. A browser that opens this address is sent there.
   panel.get("/pair", (c) => c.redirect(OVERVIEW, 303));
 

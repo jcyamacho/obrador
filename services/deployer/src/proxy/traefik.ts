@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { hostWithoutPort } from "@/config.ts";
 import { writeFileAtomic } from "@/files.ts";
 
 export type ProxyState = {
@@ -54,8 +55,45 @@ export const PROXY_TOKEN_HEADER = "X-Obrador-Proxy-Token";
 
 function hostRule(host: string): string {
   // Host() matches the name only; a port in the configured value is for links.
-  const name = host.replace(/:[0-9]+$/, "");
-  return `Host(\`${name}\`)`;
+  return `Host(\`${hostWithoutPort(host)}\`)`;
+}
+
+// Matches every request that the services take for one of `host`. They read X-Forwarded-Host, and
+// behind a platform's proxy a client can send that header itself, with another host in `Host`.
+function servedAsRule(host: string): string {
+  const name = hostWithoutPort(host).replaceAll(".", "\\.");
+  return `(${hostRule(host)} || HeaderRegexp(\`X-Forwarded-Host\`, \`(?i)^${name}(:[0-9]+)?$\`))`;
+}
+
+// From outside, everything on the preview host needs the pass, also the shared services: the
+// test accounts and the images of the preview are for admins only. The only exception is the
+// address that gives the pass.
+function previewRouters(host: string): Record<string, Router> {
+  return {
+    "preview-enter": {
+      rule: `${hostRule(host)} && Path(\`/_auth/preview/enter\`)`,
+      priority: 950,
+      service: "auth",
+    },
+    "preview-auth": {
+      rule: `${servedAsRule(host)} && PathPrefix(\`/_auth\`)`,
+      priority: 940,
+      middlewares: PREVIEW_ONLY,
+      service: "auth",
+    },
+    "preview-media": {
+      rule: `${servedAsRule(host)} && PathPrefix(\`/_media\`)`,
+      priority: 860,
+      middlewares: PREVIEW_ONLY,
+      service: "media",
+    },
+    preview: {
+      rule: hostRule(host),
+      priority: 600,
+      middlewares: PREVIEW_ONLY,
+      service: "preview",
+    },
+  };
 }
 
 function server(url: string): LoadBalancer {
@@ -69,26 +107,22 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     state.tlsMode === "acme" ? { entryPoints: ["websecure"], tls: { certResolver: "le" } } : {};
   const agentMiddlewares = state.agentGate === "pairing" ? {} : { middlewares: ADMIN_ONLY };
 
-  const mediaHosts = hasPreview
-    ? `(${hostRule(state.appHost)} || ${hostRule(state.previewHost as string)})`
-    : hostRule(state.appHost);
+  const forPreview = state.previewHost === undefined ? {} : previewRouters(state.previewHost);
 
-  const routers: Record<string, Router> = {
+  const plainRouters: Record<string, Router> = {
     "auth-verify": {
       rule: "PathPrefix(`/_auth/verify`)",
       priority: 1000,
       middlewares: ["local-only"],
       service: "auth",
-      ...tls,
     },
-    auth: { rule: "PathPrefix(`/_auth`)", priority: 900, service: "auth", ...tls },
-    // Uploads and images for the app and the preview. The media service authorizes each request
-    // itself, so this router has no admin check: images are public and any signed-in user uploads.
+    auth: { rule: "PathPrefix(`/_auth`)", priority: 900, service: "auth" },
+    // The media service authorizes each request itself, so this router has no admin check: the
+    // images of the app are public and any signed-in user uploads.
     media: {
-      rule: `${mediaHosts} && PathPrefix(\`/_media\`)`,
+      rule: `${hostRule(state.appHost)} && PathPrefix(\`/_media\`)`,
       priority: 850,
       service: "media",
-      ...tls,
     },
     panel: {
       rule: `${hostRule(state.agentHost)} && PathPrefix(\`/_obrador\`)`,
@@ -96,7 +130,6 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
       // The token comes after the admin check, so only requests that passed it carry it.
       middlewares: [...ADMIN_ONLY, "panel-proxy-token"],
       service: "deployer",
-      ...tls,
     },
     // While the agent is stopped, the deployer answers on its host with a page that links to
     // the panel.
@@ -105,32 +138,23 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
       priority: 700,
       ...agentMiddlewares,
       service: state.agentStopped ? "deployer" : "t3code",
-      ...tls,
     },
-    ...(hasPreview
-      ? {
-          preview: {
-            rule: hostRule(state.previewHost as string),
-            priority: 600,
-            middlewares: PREVIEW_ONLY,
-            service: "preview",
-            ...tls,
-          },
-        }
-      : {}),
+    ...forPreview,
     // A middleware belongs to a router, so the path can only be rewritten when the router points
     // straight at the maintenance service. During failover the deployer receives the original
     // path and answers every request for another host with the maintenance page.
     app: hasRelease
-      ? { rule: hostRule(state.appHost), priority: 500, service: "app", ...tls }
+      ? { rule: hostRule(state.appHost), priority: 500, service: "app" }
       : {
           rule: hostRule(state.appHost),
           priority: 500,
           middlewares: ["maintenance-path"],
           service: "maintenance",
-          ...tls,
         },
   };
+  const routers = Object.fromEntries(
+    Object.entries(plainRouters).map(([name, router]) => [name, { ...router, ...tls }]),
+  );
 
   const deployerUrl = `http://127.0.0.1:${state.deployerPort}`;
   const services: Record<string, LoadBalancer | Failover> = {

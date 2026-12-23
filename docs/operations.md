@@ -39,7 +39,7 @@ The admin page of the starting website, `/admin` on the app host, lists the user
 | Delete | Deletes the account, the profile and the photo. It cannot be undone. Other images that the user uploaded stay in the media service, because pages of the website can use them. |
 
 - You cannot do any of this to your own account, so the admin who acts always remains.
-- The website and the preview share the accounts, so a block or a reset in the preview also applies to the website. The preview does not offer Delete, because it cannot reach the website's data about the user.
+- The preview has its own accounts, so nothing that you do on its admin page changes a user of the website.
 - If a deletion fails halfway, the user stays in the list as blocked. Delete the user again. If it keeps failing, a table of the website probably still refers to the user: the release output has the cause.
 - An admin who had the agent or the preview open when you blocked them can keep that open connection until it closes, because Traefik checks the session when a connection starts. To end it at once, stop the agent from the panel.
 
@@ -164,7 +164,7 @@ Your website started as a copy of the template that was in the image. A newer im
 
 The agent finds what changed in the template and compares it with your website as it is today. It shows you what your website already has, what it lacks, and what it recommends. You choose what to add. The agent then adapts those changes to your website, keeps your own pages, design and data, and leaves the result in the preview. Nothing is published until you ask for it. If your website lacks a security fix, the agent offers to publish that one first.
 
-Some changes can be checked only signed in. The agent asks you for an account made for testing. It is an account of the live website, so delete it on the website's admin page when the review is done. Do not give the agent the password of an admin, because that account also opens the panel. Check the admin pages in the preview yourself.
+Some changes can be checked only signed in. The agent does that with the [test accounts of the preview](#test-accounts). Never give it the password of an account of the website: the account of an admin also opens the panel.
 
 The agent records in the website's repository what you reviewed. The next time, it offers only what is new since then and what you left for later.
 
@@ -182,9 +182,20 @@ Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a r
 
 Only an admin can open the preview host. If you are not signed in on the agent host, the preview sends you there to sign in, and then brings you back to the page.
 
-You arrive at the previewed website signed out, as a visitor. Sign in on the website's own login page to see it as a user or as an admin. Signing in and out there does not affect your access to the preview or your session on the other hosts. When you sign out of the agent host, or are blocked, the preview closes too.
+You arrive at the previewed website signed out, as a visitor. Sign in on the website's own login page, with a test account, to see it as a user or as an admin. Signing in and out there does not affect your access to the preview or your session on the other hosts. When you sign out of the agent host, or are blocked, the preview closes too.
 
-The preview and the website share the accounts. To see the preview as a normal user, use an account made for testing.
+Images and email links of the preview open only in a browser that has access to the preview.
+
+### Test accounts
+
+The preview has its own accounts, and those of the website do not work there. Every installation has two: a normal user and an admin of the previewed website. They open nothing else: not the website, the agent or the panel.
+
+- To see their emails and passwords, open the panel and select "Test accounts" on the preview's card. The agent reads them with `obrador preview accounts`.
+- If one stops working, for example because its password was changed, ask the agent to run `obrador preview reset-accounts`. That deletes every account of the preview and creates the two again with new passwords.
+- Registration in the preview has its own switch, on the preview's admin page. It starts closed.
+- Accounts of the preview are not in the backups.
+
+An installation that shared the accounts with the preview gets the test accounts when it starts with the new image. Your account of the website then stops working in the preview. Example data that belonged to it stays under its old owner: ask the agent to move it to a test account or to create it again.
 
 The preview does not run all the time. It starts when someone opens it, from the preview host or from the agent's browser, and that first page takes longer to load while the dev server starts. It stops when no connection to it has been open for 15 minutes. A browser tab that stays open on the preview keeps it running.
 

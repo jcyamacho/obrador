@@ -54,6 +54,14 @@ export const NEWBIE: TestUser = {
   cookie: "s=newbie",
 };
 
+/** An admin whose account exists only in the preview, as the auth server answers for that host. */
+export const PREVIEW_ADMIN: TestUser = {
+  id: "test-admin",
+  isAdmin: true,
+  mustChangePassword: false,
+  cookie: "s=test-admin",
+};
+
 const USERS = [ALICE, BOB, ADMIN, NEWBIE];
 
 /** For tests: both stores in a temporary media directory and a router over them. */
@@ -73,7 +81,9 @@ export async function openTestMedia(
     lookUpSession: async (headers) => {
       sessionLookups.push(headers);
       const cookie = headers.get("cookie");
-      const user = USERS.find((candidate) => candidate.cookie === cookie);
+      const known =
+        headers.get("x-forwarded-host") === PREVIEW_HOST ? [...USERS, PREVIEW_ADMIN] : USERS;
+      const user = known.find((candidate) => candidate.cookie === cookie);
       return user === undefined
         ? null
         : { id: user.id, isAdmin: user.isAdmin, mustChangePassword: user.mustChangePassword };

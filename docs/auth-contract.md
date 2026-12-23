@@ -8,7 +8,15 @@ An image update replaces the auth server but not the website of an existing inst
 
 The auth server listens on `http://127.0.0.1:4100`, and only there. The deployer, the media service and the website's dev server use this address as it is written here, and the deployer gives it to the website as `AUTH_INTERNAL_URL`.
 
-Traefik sends every request for a path under `/_auth`, on any host, to the auth server. It sends `/_auth/verify` only when the request comes from inside the container.
+Traefik sends every request for a path under `/_auth`, on any host, to the auth server. It sends `/_auth/verify` only when the request comes from inside the container. For the preview host, it asks for the preview pass first, except on `/_auth/preview/enter`.
+
+## Two sets of accounts
+
+The website and the preview have separate accounts, each in its own database, with its own signing secret and its own registration setting. [ADR 0005](decisions/0005-give-the-preview-accounts-of-its-own.md) gives the reasons.
+
+The auth server chooses the set by the host of the request, from `X-Forwarded-Host`: the preview host has the preview's accounts, and the app and agent hosts have the website's. So every item on this page that reads or changes an account does it in the set of that host. The two checks for Traefik are the exception: they always use the website's accounts, because they decide who can open the agent, the panel and the preview.
+
+A caller that acts for the preview must send the preview host, as the website's dev server does. If it sends another host, it acts on the accounts of the website.
 
 ## Admin check: `GET /_auth/verify`
 
@@ -19,7 +27,7 @@ Traefik's `forwardAuth` calls `GET /_auth/verify?role=admin` before it lets a re
 | `200` with `X-Auth-User-Id`, `X-Auth-User-Email` and `X-Auth-User-Role` | The session's user has the role and no longer needs to change the initial password | Traefik copies the three headers to the request it lets through. The panel records `X-Auth-User-Email` as the person who acted. `X-Auth-User-Role` is empty when the user has no role. |
 | `302` to `/_auth/login?redirect=<path>` on the same host | No session | The person signs in on the auth server's page and comes back to the path |
 | `302` to `/_auth/change-password?redirect=<path>` on the same host | The user still has the initial password | The person changes it and comes back to the path |
-| `403` with a page | The forwarded host is not a configured host, or the user lacks the role | Traefik shows the page |
+| `403` with a page | The forwarded host is not the app host or the agent host, or the user lacks the role | Traefik shows the page |
 
 The auth server's own pages under `/_auth` exist for this check. The website has its own sign-in pages, as [ADR 0002](decisions/0002-give-the-website-its-own-sign-in-pages-over-the-auth-api.md) describes, so the website does not depend on the auth server's pages.
 
@@ -88,7 +96,9 @@ The Admin plugin's own `set-user-password` does not end the sessions or set `mus
 
 ## Registration and recovery settings: `/_auth/settings`
 
-`GET /_auth/settings` is public. It answers JSON with `signupEnabled` and `recoveryEnabled`. `recoveryEnabled` is true when the installation can send email, so a page can hide or explain password recovery. The website's server reads these values to choose which forms to show.
+`GET /_auth/settings` is public. It answers JSON with `signupEnabled` and `recoveryEnabled`. `recoveryEnabled` is true when the installation can send email, so a page can hide or explain password recovery. The website's server reads these values to choose which forms to show. It sends the same headers as in the session lookup, because the website and the preview each have their own `signupEnabled`.
+
+A request that names no known host gets the values of the website. A website made from an earlier template sends no host here, so its pages in the preview show the website's `signupEnabled`. The auth server still applies the preview's own setting to a sign-up there.
 
 `POST /_auth/settings` changes `signupEnabled`. The website's admin page sends it from the browser. The auth server accepts it only when all of these hold:
 
@@ -105,3 +115,23 @@ New fields can be added to both answers. Removing or renaming a field breaks the
 - `mustChangePassword` is true for the first admin, for an admin account that the auth server restores from the environment, and for a user whose password an admin reset. A successful password change or reset clears it. While it is true, the website sends the user to its password change page, and the media service refuses the user's uploads.
 - `banned` in the user list is true while a user is blocked.
 - The Admin plugin stores the roles of a user as a comma-separated list in `role`. The roles are `admin` and `user`. The website and the media service split the list at the commas.
+
+## Test accounts of the preview
+
+An installation with a preview has two accounts in the preview's set, which the auth server creates at its start when they do not exist:
+
+| Id | Email | Role |
+| --- | --- | --- |
+| `test-user` | `user@preview.test` | `user` |
+| `test-admin` | `admin@preview.test` | `admin` |
+
+The ids and emails are the same in every installation. The passwords are random, and the preview's database keeps them readable next to the accounts.
+
+The auth server answers about them only on the Unix socket `/run/obrador/auth/auth.sock`, which only the user of the services can open. The deployer calls it for the `obrador` command and for the panel:
+
+| Request | Effect |
+| --- | --- |
+| `GET /test-accounts` | Returns the two accounts |
+| `POST /test-accounts/reset` | Deletes every account of the preview, creates the two again with new passwords and returns them |
+
+Both answer `200` with `{ "accounts": [{ "id", "role", "email", "password" }] }`. The passwords are the ones that the auth server created. If somebody changes one in the preview, it stays changed until a reset.

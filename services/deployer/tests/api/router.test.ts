@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { callerOf, createSocketHandler } from "@/api/router.ts";
-import { fakeOperations, PROD_SECRET, SHA_A } from "../helpers.ts";
+import { fakeOperations, PROD_SECRET, SHA_A, TEST_ACCOUNTS } from "../helpers.ts";
 
 function request(method: string, path: string, body?: string): Request {
   return new Request(`http://localhost${path}`, {
@@ -26,6 +26,8 @@ test("only the contract's routes exist on the socket", async () => {
     ["POST", "/v1/approve"],
     ["GET", "/v1/secrets"],
     ["DELETE", "/v1/rollback"],
+    ["POST", "/v1/preview/accounts"],
+    ["GET", "/v1/preview/accounts/reset"],
     ["POST", "/v1/rollback/"],
     ["GET", "/_obrador/"],
     ["POST", "/_obrador/deploy-mode"],
@@ -70,6 +72,19 @@ test("env lists production names without values and development with values", as
     dev: { variables: { API_URL: "http://dev" } },
   });
   assert.equal(text.includes(PROD_SECRET), false);
+});
+
+test("the agent reads and resets the test accounts of the preview", async () => {
+  const operations = fakeOperations();
+  const handler = createSocketHandler(operations);
+
+  const read = await handler(request("GET", "/v1/preview/accounts"));
+  assert.deepEqual(await read.json(), { ok: true, accounts: TEST_ACCOUNTS });
+  assert.deepEqual(operations.calls, []);
+
+  const reset = await handler(request("POST", "/v1/preview/accounts/reset"));
+  assert.deepEqual(await reset.json(), { ok: true, accounts: TEST_ACCOUNTS });
+  assert.deepEqual(operations.calls, [{ name: "resetTestAccounts", args: ["agent"] }]);
 });
 
 test("rollback accepts a valid release id or none, and nothing else", async () => {

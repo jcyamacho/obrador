@@ -10,6 +10,7 @@ import {
   withoutVariable,
   withVariable,
 } from "./app-env.ts";
+import type { TestAccounts, TestAccountsResult } from "./auth/test-accounts.ts";
 import { type BackupInfo, isRestorable, listBackups } from "./db/backup.ts";
 import type { BackupFailure } from "./db/daily-backups.ts";
 import { type MediaUsage, readMediaUsage } from "./db/media.ts";
@@ -51,7 +52,7 @@ const log = moduleLogger("deployer");
 
 export type Result = { ok: true; message: string } | { ok: false; message: string };
 
-const PREVIEW_OFF: Result = {
+const PREVIEW_OFF: { ok: false; message: string } = {
   ok: false,
   message: "The preview is off: PREVIEW_HOST is not set for this appliance.",
 };
@@ -85,6 +86,10 @@ export interface SocketOperations {
   logs(query: LogsQuery): Promise<LogsResult>;
   rollback(release: string | undefined, caller: string): Promise<Result>;
   restartPreview(caller: string): Promise<Result>;
+  // The accounts that exist only in the preview. They open nothing outside it, so the agent may
+  // have them.
+  testAccounts(): Promise<TestAccountsResult>;
+  resetTestAccounts(caller: string): Promise<TestAccountsResult>;
   resetDevDatabase(caller: string): Promise<Result>;
   env(): Promise<EnvListing>;
 }
@@ -138,6 +143,7 @@ export type DeployerDeps = {
   agent: Agent;
   preview: Preview;
   previewLog: LogSink;
+  testAccounts: TestAccounts;
   appEnv: AppEnvSource;
   readUserVariables(): Promise<AppEnv>;
   // Stores the user variables and rewrites both rendered env files.
@@ -397,6 +403,18 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         ok: true,
         message: "The preview is restarting. 'obrador logs --preview' shows its output.",
       };
+    },
+
+    async testAccounts() {
+      if (!deps.preview.enabled) return PREVIEW_OFF;
+      return deps.testAccounts.read();
+    },
+
+    async resetTestAccounts(caller) {
+      if (!deps.preview.enabled) return PREVIEW_OFF;
+
+      log.info("Accounts of the preview reset by {caller}", { caller });
+      return deps.testAccounts.reset();
     },
 
     async resetDevDatabase() {

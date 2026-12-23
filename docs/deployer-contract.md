@@ -79,6 +79,8 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 | `obrador logs [--release <id>] [--deploy] [--preview] [--tail <n>]` | Shows the output of the active release by default. `--deploy` shows the build log of the last deploy, and `--preview` the dev server. |
 | `obrador rollback [<id>]` | Points traffic at the previous release, or at the given one. Does not change data. |
 | `obrador preview restart` | Restarts the preview server, and starts one that was stopped from the panel |
+| `obrador preview accounts` | Shows the email, the password and the id of the two test accounts of the preview, a normal user and an admin |
+| `obrador preview reset-accounts` | Deletes every account of the preview and creates the two test accounts again, with the same ids and new passwords |
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and runs the seed |
 | `obrador env list` | Lists the names of the app variables, with values only for development |
 

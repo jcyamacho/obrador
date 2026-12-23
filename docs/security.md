@@ -32,7 +32,7 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 **Secrets stay out of process arguments.** Any user in the container can read `/proc/<pid>/cmdline`. So the token for `git push` travels in environment variables, and each service starts with only the variables that it needs. The agent's process does not inherit the admin password, the auth secret or the git token.
 
-**Database files.** Each database is a SQLite file in its own directory. The auth database belongs to `obrador`, the production database to `app` (with `obrador` in its group), and the development database to `agent`. The media indexes belong to `obrador`. The agent cannot open any of them except the development database. Migrations reach production only through a deploy.
+**Database files.** Each database is a SQLite file in its own directory. The two databases of accounts, for the website and for the preview, belong to `obrador`, the production database to `app` (with `obrador` in its group), and the development database to `agent`. The media indexes belong to `obrador`. The agent cannot open any of them except the development database. Migrations reach production only through a deploy.
 
 **Network.** Every internal server listens on `127.0.0.1`. Only Traefik listens on the public interface. `/_auth/verify` is reachable only from inside the container.
 
@@ -40,9 +40,9 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 **Panel.** The panel is reached only through Traefik, behind the admin check. Every process in the container can connect to the panel's loopback port, so the panel does not trust `Host` or `Origin` alone. After the admin check, Traefik adds a header with a random token that only Traefik and the deployer know, and the panel refuses any request without it. The deployer creates a new token at each start and writes it only to the Traefik dynamic configuration, which other users cannot read. State-changing requests must use `POST`, with one exception: `GET /_obrador/agent`, which can create a one-time pairing link. It is a `GET` because the website links to it. A page on another site can send an admin's browser there, but that only gives the admin's own browser access to the agent, and the page cannot read the pairing link. From another site, a browser can send a `POST` only with the content types of a form, and the panel refuses such a request unless the browser marks it as same-origin with `Sec-Fetch-Site`, or its `Origin` matches `AGENT_HOST`. The panel always shows the deploy mode, with a caution sign while it is `auto`, and shows a warning while `AGENT_GATE` is `pairing`. Only the panel can change the deploy mode. The agent's CLI cannot. Only the panel can stop and start the agent. The file that keeps the agent stopped is in a directory that the agent cannot write. Stopping the agent frees memory and is not a security barrier: the preview still runs the agent's code when someone opens it.
 
-**Media service.** Traefik sends `/_media` on the app and preview hosts to the media service without an admin check, so the media service checks each request itself:
+**Media service.** Traefik sends `/_media` on the app host to the media service without an admin check, so the media service checks each request itself:
 
-- Image files and `GET /_media/api/limits` are public. This is true on the preview host too, even though the rest of the preview needs an admin.
+- Image files and `GET /_media/api/limits` need no session. On the app host they are public. On the preview host, Traefik asks for the preview pass first, as for the rest of that host.
 - Listing images, uploading, reading one image's record (`GET /_media/api/images/:id`) and deleting need a session from the auth server. Uploads and deletes must also come from a page of the same origin. The media service never approves a CORS preflight, so a page on another site can send such a request only with the content types of a form. The media service refuses that request unless the browser marks it as same-origin with `Sec-Fetch-Site`, or its `Origin` is the origin of the host that received it. A user who must still change the password cannot upload.
 - Users manage only their own images. An admin can read the record of any image, use any image in the app, and delete any image. Only an admin can list the images of all users.
 - The app host uses the production store and the preview host the development store. Any other host is refused, so preview uploads never reach the website.
@@ -50,6 +50,10 @@ The agent's interface gives remote code execution by design: whoever gets in can
 **Agent and preview hosts** send `X-Robots-Tag: noindex`, and so does the panel. With `AGENT_GATE=pairing`, the agent host does not send it.
 
 **Preview access.** The preview host opens only with a preview pass, and the auth server gives the pass only after it finds an admin's session on the agent host. The pass is a signed, `HttpOnly` cookie of the preview host. It names the admin's session, and the auth server checks that session and the role on every request, so a sign-out, a block or a lost role closes the preview. The code that carries the admin from one host to the other works once and expires after a minute. The previewed code can read the pass. With it, someone can open the preview until the admin's session ends, but cannot reach the agent, the panel or the admin's account.
+
+From outside, every address of the preview host needs the pass, including the auth server and the media service on that host. The only exception is `/_auth/preview/enter`, the address that gives the pass. Behind a platform's proxy, Traefik trusts `X-Forwarded-Host`, and a client can send that header itself. So Traefik also asks for the pass when only that header names the preview host.
+
+**Accounts of the preview.** The preview has its own accounts, in a separate database with a separate signing secret, and the auth server chooses the set by the host of the request. The agent can read the passwords of the preview's test user and test admin. Those accounts open nothing outside the preview: the check for the agent host and the panel always uses the website's accounts, and refuses a request that names the preview host. The media service also uses a separate store for the preview. The auth server gives the passwords only on a Unix socket in a directory that belongs to `obrador`, and the agent gets them through the `obrador` command. The reasons are in [ADR-0005](decisions/0005-give-the-preview-accounts-of-its-own.md).
 
 **First admin.** The admin must change the initial password from `ADMIN_PASSWORD` at the first sign-in. Until then, the agent host redirects to the change-password page.
 
@@ -80,9 +84,9 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 The agent can act as an admin who uses it. This version accepts that risk. The agent has three ways to do it:
 
-- The admin's session cookie reaches the app's server and the agent's interface. It also reaches the preview's dev server when `COOKIE_DOMAIN` is set, or when the admin signs in to the website in the preview. The agent writes or runs all three, so it can copy the cookie. The session in a copied cookie gives the agent the admin's access, also from inside the container.
+- The admin's session cookie reaches the app's server and the agent's interface. It also reaches the preview's dev server when `COOKIE_DOMAIN` is set. The agent writes or runs all three, so it can copy the cookie. The session in a copied cookie gives the agent the admin's access, also from inside the container.
 - The admin's password passes through the app's sign-in pages, which the agent writes. [ADR-0002](decisions/0002-give-the-website-its-own-sign-in-pages-over-the-auth-api.md) explains why the app has its own sign-in pages.
-- The agent's code runs in the admin's browser on the app host, and on the preview host while the admin is signed in to the website there. On both, the auth server accepts user administration with the admin's session.
+- The agent's code runs in the admin's browser on the app host. There, the auth server accepts user administration with the admin's session. On the preview host, it accepts only the accounts of the preview.
 
 As an admin, the agent can use the panel: change the deploy mode, approve its own release, change the app's variables and restore a backup. It can also manage users. So the panel and `approve` mode protect against an agent that makes mistakes. They do not protect against an agent that acts against the admin, for example because it follows instructions hidden in a web page.
 

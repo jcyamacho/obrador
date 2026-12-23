@@ -101,4 +101,13 @@ export const settings = sqliteTable(
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],
 );
 
+/**
+ * The accounts that the preview starts with. Their passwords are kept readable, because the agent
+ * and the panel show them. Only the database of the preview's accounts has rows here.
+ */
+export const testAccount = sqliteTable("test_account", {
+  userId: text("user_id").primaryKey(),
+  password: text("password").notNull(),
+});
+
 export const authTables = { user, session, account, verification };

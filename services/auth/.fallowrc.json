@@ -3,7 +3,7 @@
   "minimumVersion": "3.59.1",
   "boundaries": {
     "zones": [
-      { "name": "main", "patterns": ["src/index.ts", "src/server.ts"] },
+      { "name": "main", "patterns": ["src/index.ts", "src/server.ts", "src/create-accounts.ts"] },
       { "name": "config", "patterns": ["src/env.ts", "src/logging.ts"] },
       { "name": "db", "patterns": ["src/db/**"] },
       { "name": "origin", "patterns": ["src/origin/**"] },
@@ -16,7 +16,7 @@
       { "name": "http", "patterns": ["src/app.ts"] }
     ],
     "rules": [
-      { "from": "main", "allow": ["config", "db", "accounts", "settings", "http"] },
+      { "from": "main", "allow": ["config", "db", "accounts", "settings", "preview", "http"] },
       { "from": "config", "allow": [] },
       { "from": "db", "allow": ["config"] },
       { "from": "origin", "allow": [] },

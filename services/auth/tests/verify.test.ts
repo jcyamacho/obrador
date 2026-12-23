@@ -126,6 +126,7 @@ function deps(user: SessionUser | null) {
   const lookups: string[] = [];
   return {
     lookups,
+    hosts,
     getSessionUser: async (_headers: Headers, origin: RequestOrigin) => {
       lookups.push(origin.proto);
       return user;
@@ -179,6 +180,16 @@ test("a forged host gets a 403 page: no redirect and no session lookup", async (
   assert.equal(response.status, 403);
   assert.equal(response.headers.get("location"), null);
   assert.match(response.headers.get("content-type") ?? "", /text\/html/);
+  assert.deepEqual(fake.lookups, []);
+});
+
+test("an admin of another host's accounts is refused without a session lookup", async () => {
+  const fake = { ...deps(admin), hosts: ["app.example.com"] };
+  const response = await verify(
+    verifyRequest({ "x-forwarded-host": "agent.example.com", "x-forwarded-proto": "https" }),
+    fake,
+  );
+  assert.equal(response.status, 403);
   assert.deepEqual(fake.lookups, []);
 });
 

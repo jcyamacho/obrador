@@ -22,6 +22,9 @@ const env = parseEnv({
 const database = await openTestDatabase();
 const sent: MailMessage[] = [];
 const auth = createAuthGateway({
+  scope: "website",
+  hosts: env.hosts,
+  secret: env.secret,
   env,
   db: database.db,
   mailer: {

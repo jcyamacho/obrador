@@ -50,6 +50,8 @@ function sqliteFilePath(url: string): string {
   return rest.startsWith("/") ? fileURLToPath(url) : rest;
 }
 
+const absolutePath = z.string().startsWith("/", "must be an absolute path");
+
 const nonEmpty = z.string().min(1);
 
 // The private, carrier-grade NAT, link-local and loopback ranges, where a platform's own proxies
@@ -83,6 +85,8 @@ const schema = z
     APP_HOST: host,
     AGENT_HOST: host,
     PREVIEW_HOST: host.optional(),
+    AUTH_PREVIEW_DATABASE_URL: sqliteFileUrl.optional(),
+    AUTH_PREVIEW_SOCKET: absolutePath.optional(),
     COOKIE_DOMAIN: cookieDomain.optional(),
     TRUSTED_PROXIES: networks.default(PRIVATE_NETWORKS),
     ADMIN_EMAIL: z.email("must be an email address").toLowerCase(),
@@ -108,11 +112,22 @@ const schema = z
         });
       }
     };
+    requireTogether("PREVIEW_HOST", "AUTH_PREVIEW_DATABASE_URL");
+    requireTogether("PREVIEW_HOST", "AUTH_PREVIEW_SOCKET");
     requireTogether("SMTP_URL", "MAIL_FROM");
     requireTogether("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET");
     requireTogether("GITHUB_CLIENT_SECRET", "GITHUB_CLIENT_ID");
     requireTogether("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
     requireTogether("GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_ID");
+
+    // The accounts of the preview must never be the accounts of the website.
+    if (value.AUTH_PREVIEW_DATABASE_URL === value.AUTH_DATABASE_URL) {
+      context.addIssue({
+        code: "custom",
+        path: ["AUTH_PREVIEW_DATABASE_URL"],
+        message: "must differ from AUTH_DATABASE_URL",
+      });
+    }
 
     // Traefik sends each host to a different part of the installation, so two
     // variables that name the same host would leave one part unreachable.
@@ -149,18 +164,29 @@ const schema = z
     }
   });
 
+export type PreviewEnv = {
+  /** PREVIEW_HOST without port. */
+  host: string;
+  /** Path of the SQLite file named by AUTH_PREVIEW_DATABASE_URL. */
+  databasePath: string;
+  /** Signs the cookies and the email links of the preview's accounts. */
+  secret: string;
+  /** Where the deployer reads and resets the test accounts. */
+  socketPath: string;
+};
+
 export type OAuthCredentials = { clientId: string; clientSecret: string };
 
 export type Env = {
   /** Path of the SQLite file named by AUTH_DATABASE_URL. */
   databasePath: string;
   secret: string;
-  /** Host names without port: app, agent and, when set, preview. */
+  /** APP_HOST and AGENT_HOST without port: the hosts of the website's accounts. */
   hosts: string[];
   /** AGENT_HOST without port: the host of the agent and the deployer panel. */
   agentHost: string;
-  /** PREVIEW_HOST without port, when the installation has a preview. */
-  previewHost: string | undefined;
+  /** Set when the installation has a preview. */
+  preview: PreviewEnv | undefined;
   cookieDomain: string | undefined;
   /** Addresses and CIDR ranges of the proxies in front, which are never the client. */
   trustedProxies: string[];
@@ -182,6 +208,24 @@ function oauth(
     return undefined;
   }
   return { clientId, clientSecret };
+}
+
+function previewOf(value: z.infer<typeof schema>): PreviewEnv | undefined {
+  const { AUTH_SECRET, PREVIEW_HOST, AUTH_PREVIEW_DATABASE_URL, AUTH_PREVIEW_SOCKET } = value;
+  if (
+    PREVIEW_HOST === undefined ||
+    AUTH_PREVIEW_DATABASE_URL === undefined ||
+    AUTH_PREVIEW_SOCKET === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    host: PREVIEW_HOST,
+    databasePath: sqliteFilePath(AUTH_PREVIEW_DATABASE_URL),
+    // Derived, so that neither set of accounts accepts what was signed for the other.
+    secret: new Bun.CryptoHasher("sha256", AUTH_SECRET).update("preview-accounts").digest("hex"),
+    socketPath: AUTH_PREVIEW_SOCKET,
+  };
 }
 
 /**
@@ -207,7 +251,6 @@ export function parseEnv(source: EnvSource): Env {
   }
 
   const value = result.data;
-  const previewHosts = value.PREVIEW_HOST === undefined ? [] : [value.PREVIEW_HOST];
   const mail =
     value.SMTP_URL !== undefined && value.MAIL_FROM !== undefined
       ? { smtpUrl: value.SMTP_URL, from: value.MAIL_FROM }
@@ -216,9 +259,9 @@ export function parseEnv(source: EnvSource): Env {
   return {
     databasePath: sqliteFilePath(value.AUTH_DATABASE_URL),
     secret: value.AUTH_SECRET,
-    hosts: [value.APP_HOST, value.AGENT_HOST, ...previewHosts],
+    hosts: [value.APP_HOST, value.AGENT_HOST],
     agentHost: value.AGENT_HOST,
-    previewHost: value.PREVIEW_HOST,
+    preview: previewOf(value),
     cookieDomain: value.COOKIE_DOMAIN,
     trustedProxies: value.TRUSTED_PROXIES,
     admin: { email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },

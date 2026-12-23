@@ -21,6 +21,7 @@ import {
   mediaRequest,
   NEWBIE,
   openTestMedia,
+  PREVIEW_ADMIN,
   PREVIEW_HOST,
   uploadRequest,
 } from "../test-support.ts";
@@ -605,6 +606,36 @@ describe("deletion", () => {
     const response = await remove(image.id, { user: ADMIN, host: PREVIEW_HOST });
     assert.equal(response.status, 404);
     assert.equal((await fetchImage(image.urls.sm)).status, 200);
+  });
+});
+
+describe("an admin of the preview", () => {
+  test("cannot list, read, upload or delete images of the website from either host", async () => {
+    const jpeg = await makeImage("jpeg", 20, 20);
+    const image = await uploaded(jpeg, { user: ALICE });
+    const record = `/_media/api/images/${image.id}`;
+
+    const onApp = [
+      mediaRequest("/_media/api/images?all=1", { user: PREVIEW_ADMIN }),
+      mediaRequest(record, { user: PREVIEW_ADMIN }),
+      mediaRequest(record, { user: PREVIEW_ADMIN, method: "DELETE" }),
+      uploadRequest(jpeg, { user: PREVIEW_ADMIN }),
+    ];
+    for (const request of onApp) {
+      assert.equal((await errorOf(request)).status, 401, `${request.method} ${request.url}`);
+    }
+
+    const onPreview = { user: PREVIEW_ADMIN, host: PREVIEW_HOST };
+    const own = await uploaded(jpeg, onPreview);
+    const list = await media.handle(mediaRequest("/_media/api/images?all=1", onPreview));
+    const ids = ((await list.json()) as { images: ImageJson[] }).images.map(({ id }) => id);
+    assert.ok(ids.includes(own.id));
+    assert.ok(!ids.includes(image.id));
+
+    const removal = await media.handle(mediaRequest(record, { ...onPreview, method: "DELETE" }));
+    assert.equal(removal.status, 404);
+    assert.equal((await fetchImage(image.urls.sm)).status, 200);
+    assert.equal((await fetchImage(own.urls.sm)).status, 404);
   });
 });
 

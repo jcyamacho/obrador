@@ -42,6 +42,8 @@ test("defaults follow the contract", () => {
   assert.equal(config.paths.prodDb, "/data/db/prod/app.db");
   assert.equal(config.paths.devDb, "/data/db/dev/app.db");
   assert.equal(config.paths.authDb, "/data/db/auth/auth.db");
+  assert.equal(config.paths.authPreviewDb, "/data/db/auth/preview.db");
+  assert.equal(config.paths.authSocket, "/run/obrador/auth/auth.sock");
 });
 
 test("an empty optional variable counts as unset", () => {

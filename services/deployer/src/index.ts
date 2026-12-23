@@ -4,6 +4,7 @@ import { connect as connectSocket } from "node:net";
 import { join } from "node:path";
 import { createSocketHandler } from "./api/router.ts";
 import { createFileAppEnvSource, readAppEnv, writeAppEnv } from "./app-env.ts";
+import { createTestAccounts } from "./auth/test-accounts.ts";
 import { boot } from "./boot.ts";
 import { type Config, loadConfigOrExit } from "./config.ts";
 import { backupDatabase } from "./db/backup.ts";
@@ -221,6 +222,7 @@ async function main(): Promise<void> {
     agent,
     preview,
     previewLog,
+    testAccounts: createTestAccounts(paths.authSocket),
     appEnv,
     readUserVariables: () => readAppEnv(paths.appEnvFile),
     saveUserVariables: async (user) => {

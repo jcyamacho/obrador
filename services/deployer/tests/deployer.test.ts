@@ -14,6 +14,7 @@ import {
   isBun,
   seedState,
   SHA_A,
+  TEST_ACCOUNTS,
 } from "./helpers.ts";
 
 type Setup = {
@@ -32,6 +33,7 @@ type SetupOptions = HarnessOptions & {
   pairingFails?: boolean;
   modelCredential?: boolean;
   browserLink?: BrowserLink;
+  previewEnabled?: boolean;
 };
 
 function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
@@ -61,7 +63,7 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
       },
     },
     preview: {
-      enabled: true,
+      enabled: options.previewEnabled ?? true,
       start: () => {
         previewCalls.push("start");
         previewState = "sleeping";
@@ -76,6 +78,10 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
       status: () => ({ state: previewState, pid: 1, restarts: 0, lastExit: null, enabled: true }),
     },
     previewLog: { write: () => undefined },
+    testAccounts: {
+      read: async () => ({ ok: true, accounts: TEST_ACCOUNTS }),
+      reset: async () => ({ ok: true, accounts: TEST_ACCOUNTS }),
+    },
     appEnv: {
       load: async (kind): Promise<Variables> =>
         kind === "prod"
@@ -635,4 +641,15 @@ test("hiding and showing the steps is the admin's choice and is stored", async (
 
   await deployer.setOnboardingVisibility("shown", "admin@example.com");
   assert.equal((await deployer.onboarding()).visible, true);
+});
+
+test("without a preview there are no test accounts to read or reset", async () => {
+  const off = setup("auto", { previewEnabled: false }).deployer;
+  for (const result of [await off.testAccounts(), await off.resetTestAccounts("agent")]) {
+    assert.ok(!result.ok);
+    assert.match(result.message, /PREVIEW_HOST is not set/);
+  }
+
+  const on = setup("auto").deployer;
+  assert.deepEqual(await on.testAccounts(), { ok: true, accounts: TEST_ACCOUNTS });
 });

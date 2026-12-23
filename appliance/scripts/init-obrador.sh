@@ -38,6 +38,8 @@ install -d -o obrador -g obrador -m 0700 /data/media/prod /data/media/dev
 # setgid, so the deployer socket is created with group `agent`.
 install -d -o obrador -g agent -m 2750 /run/obrador
 install -d -o obrador -g obrador -m 0755 /run/obrador/traefik /run/obrador/static
+# The auth server's socket answers with the passwords of the preview's test accounts.
+install -d -o obrador -g obrador -m 0700 /run/obrador/auth
 
 (
   keep_env "$DEPLOYER_ENV"

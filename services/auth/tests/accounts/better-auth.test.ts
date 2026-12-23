@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterAll, test } from "bun:test";
 import {
+  type AuthDeps,
   changedPasswordUserId,
   createAuthFor,
   createAuthGateway,
@@ -21,7 +22,10 @@ const source = {
 };
 const env = parseEnv(source);
 const database = await openTestDatabase();
-const deps = {
+const deps: AuthDeps = {
+  scope: "website",
+  hosts: env.hosts,
+  secret: env.secret,
   env,
   db: database.db,
   mailer: undefined,
@@ -43,18 +47,18 @@ function apiRequest(path: string, headers: Record<string, string>, body?: unknow
 }
 
 test("the Drizzle schema has every table and column Better Auth will use", async () => {
-  const context = await createAuthFor("http", "installation", deps).$context;
+  const context = await createAuthFor("http", deps).$context;
   assert.equal(typeof context.checkSchema, "function");
   await context.checkSchema?.();
 });
 
 test("session cookies are host-only and plain over HTTP, Secure over HTTPS", async () => {
-  const http = await createAuthFor("http", "installation", deps).$context;
+  const http = await createAuthFor("http", deps).$context;
   assert.equal(http.authCookies.sessionToken.name, "better-auth.session_token");
   assert.equal(http.authCookies.sessionToken.attributes.secure, false);
   assert.equal(http.authCookies.sessionToken.attributes.domain, undefined);
 
-  const https = await createAuthFor("https", "installation", deps).$context;
+  const https = await createAuthFor("https", deps).$context;
   assert.equal(https.authCookies.sessionToken.name, "__Secure-better-auth.session_token");
   assert.equal(https.authCookies.sessionToken.attributes.secure, true);
   assert.equal(https.authCookies.sessionToken.attributes.httpOnly, true);
@@ -67,7 +71,7 @@ test("COOKIE_DOMAIN puts the parent domain on the cookie", async () => {
     AGENT_HOST: "agent.example.com",
     COOKIE_DOMAIN: "example.com",
   });
-  const context = await createAuthFor("https", "installation", { ...deps, env: shared }).$context;
+  const context = await createAuthFor("https", { ...deps, env: shared }).$context;
   assert.equal(context.authCookies.sessionToken.attributes.domain, "example.com");
 });
 
@@ -76,10 +80,14 @@ test("the preview's session cookie has its own name and stays on its host", asyn
     ...source,
     APP_HOST: "app.example.com",
     AGENT_HOST: "agent.example.com",
-    PREVIEW_HOST: "preview.example.com",
     COOKIE_DOMAIN: "example.com",
   });
-  const context = await createAuthFor("https", "preview", { ...deps, env: shared }).$context;
+  const context = await createAuthFor("https", {
+    ...deps,
+    scope: "preview",
+    hosts: ["preview.example.com"],
+    env: shared,
+  }).$context;
   const { sessionToken } = context.authCookies;
   assert.equal(sessionToken.name, "__Secure-obrador-preview.session_token");
   assert.equal(sessionToken.attributes.domain, undefined);
@@ -123,6 +131,8 @@ test("a state-changing request is accepted from a configured origin only", async
 
   assert.equal((await signOut("http://app.localhost:8080")).status, 200);
   assert.equal((await signOut("http://evil.example")).status, 403);
+  // The website's accounts do not trust the preview, whose pages nobody has reviewed.
+  assert.equal((await signOut("http://preview.localhost:8080")).status, 403);
   // The HTTP instance must not trust an HTTPS page, and the reverse.
   assert.equal((await signOut("https://app.localhost:8080")).status, 403);
 });

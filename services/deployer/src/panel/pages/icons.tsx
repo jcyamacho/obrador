@@ -19,6 +19,14 @@ export function MenuIcon(): JSX.Element {
   );
 }
 
+export function BackIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M20 12H4M10.5 5.5L4 12l6.5 6.5" />
+    </Icon>
+  );
+}
+
 export function OpenIcon(): JSX.Element {
   return (
     <Icon>
@@ -73,6 +81,33 @@ export function AgentIcon(): JSX.Element {
     <Icon>
       <rect x="4" y="8" width="16" height="12" rx="2.5" />
       <path d="M12 8V4.5M9 13.5v1.5M15 13.5v1.5M1.5 13v3M22.5 13v3" />
+    </Icon>
+  );
+}
+
+export function UserIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="8" r="3.8" />
+      <path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" />
+    </Icon>
+  );
+}
+
+export function AdminIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M12 3l7.5 2.800v5.700c0 4.5-3 7.7-7.5 9.5-4.5-1.8-7.5-5-7.5-9.500V5.800z" />
+      <path d="M8.8 12l2.3 2.3 4.2-4.5" />
+    </Icon>
+  );
+}
+
+export function KeyIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="8" cy="15.5" r="4" />
+      <path d="M11 12.500l8-8M16 7.500l2.5 2.5" />
     </Icon>
   );
 }

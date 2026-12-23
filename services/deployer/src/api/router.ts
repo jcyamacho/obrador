@@ -119,6 +119,16 @@ export function createSocketHandler(
     return c.json(result, result.ok ? 200 : 409);
   });
 
+  app.get("/v1/preview/accounts", async (c) => {
+    const result = await operations.testAccounts();
+    return c.json(result, result.ok ? 200 : 409);
+  });
+
+  app.post("/v1/preview/accounts/reset", async (c) => {
+    const result = await operations.resetTestAccounts(c.var.caller);
+    return c.json(result, result.ok ? 200 : 409);
+  });
+
   app.post("/v1/db/reset-dev", async (c) => {
     const result = await operations.resetDevDatabase(c.var.caller);
     return c.json(result, result.ok ? 200 : 409);

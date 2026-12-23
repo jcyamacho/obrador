@@ -15,16 +15,15 @@ export type SettingsStore = {
   set(value: Settings): Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { signupEnabled: true };
-
-export function createSettingsStore(db: Database): SettingsStore {
+/** `defaults` holds until an admin changes a setting. */
+export function createSettingsStore(db: Database, defaults: Settings): SettingsStore {
   return {
     async get() {
       const rows = await db
         .select({ signupEnabled: settings.signupEnabled })
         .from(settings)
         .limit(1);
-      return rows[0] ?? DEFAULT_SETTINGS;
+      return rows[0] ?? defaults;
     },
     async set(value) {
       const row = { signupEnabled: value.signupEnabled, updatedAt: new Date() };

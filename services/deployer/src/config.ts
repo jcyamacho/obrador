@@ -58,6 +58,9 @@ export type Paths = {
   devEnvFile: string;
   authDbDir: string;
   authDb: string;
+  // The accounts of the preview, and where the auth server answers about them.
+  authPreviewDb: string;
+  authSocket: string;
   prodDbDir: string;
   prodDb: string;
   devDbDir: string;
@@ -132,6 +135,8 @@ export function resolvePaths(dataDir: string, runDir: string, seedRelease: strin
     devEnvFile: join(envDir, "app.dev.env"),
     authDbDir,
     authDb: join(authDbDir, "auth.db"),
+    authPreviewDb: join(authDbDir, "preview.db"),
+    authSocket: join(runDir, "auth", "auth.sock"),
     prodDbDir,
     prodDb: join(prodDbDir, "app.db"),
     devDbDir,

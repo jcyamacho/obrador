@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import type { AuthGateway, SessionUser } from "@/accounts/better-auth.ts";
-import { type AppDeps, createApp, MAX_BODY_BYTES } from "@/app.ts";
+import { type Accounts, type AppDeps, createApp, MAX_BODY_BYTES } from "@/app.ts";
 
 const forwarded = { "x-forwarded-host": "app.example.com", "x-forwarded-proto": "https" };
 
-function app(overrides: Partial<AppDeps> = {}, user: SessionUser | null = null) {
+type Overrides = Partial<AppDeps & Accounts>;
+
+function app(overrides: Overrides = {}, user: SessionUser | null = null) {
   const apiCalls: string[] = [];
   const auth: AuthGateway = {
     handle: async (request, origin) => {
@@ -16,16 +18,20 @@ function app(overrides: Partial<AppDeps> = {}, user: SessionUser | null = null) 
     getSessionUser: async () => user,
     providers: [],
   };
+  const website: Accounts = {
+    auth,
+    settings: { get: async () => ({ signupEnabled: true }), set: async () => {} },
+    setTemporaryPassword: async () => null,
+    ...overrides,
+  };
   const handle = createApp({
     hosts: ["app.example.com", "agent.example.com"],
     agentHost: "agent.example.com",
-    previewHost: undefined,
+    website,
+    preview: undefined,
     secret: "a-secret",
-    auth,
-    settings: { get: async () => ({ signupEnabled: true }), set: async () => {} },
     pingDatabase: async () => {},
     recoveryEnabled: false,
-    setTemporaryPassword: async () => null,
     findSessionUser: async () => null,
     ...overrides,
   });

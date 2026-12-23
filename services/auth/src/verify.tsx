@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { SessionLookup, SessionUser } from "./accounts/better-auth.ts";
 import { hasRole } from "./accounts/roles.ts";
-import type { RequestOrigin } from "./origin/hosts.ts";
+import { isConfiguredHost, type RequestOrigin } from "./origin/hosts.ts";
 import type { OriginEnv } from "./origin/middleware.ts";
 import { sanitizeRedirect } from "./origin/redirect.ts";
 import { ForbiddenPage } from "./pages/forbidden.tsx";
@@ -47,6 +47,11 @@ export function decideVerify(input: VerifyInput): VerifyDecision {
 }
 
 export type VerifyRoutesDeps = {
+  /**
+   * The hosts that this check protects. The preview is not one of them: its accounts must never
+   * answer for the agent or the panel, whatever host the forwarded headers name.
+   */
+  hosts: readonly string[];
   getSessionUser: SessionLookup;
 };
 
@@ -57,9 +62,11 @@ export type VerifyRoutesDeps = {
  */
 export function createVerifyRoutes(deps: VerifyRoutesDeps): Hono<PageEnv & OriginEnv> {
   const app = new Hono<PageEnv & OriginEnv>();
+  const protectedOrigin = (origin: RequestOrigin | null) =>
+    origin !== null && isConfiguredHost(origin.host, deps.hosts) ? origin : null;
 
   app.get("/", pageMiddleware, async (c) => {
-    const { origin } = c.var;
+    const origin = protectedOrigin(c.var.origin);
     const user = origin === null ? null : await deps.getSessionUser(c.req.raw.headers, origin);
     const requiredRole = c.req.query("role") ?? null;
     const forwardedUri = c.req.header("x-forwarded-uri") ?? null;

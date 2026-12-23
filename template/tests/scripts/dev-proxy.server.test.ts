@@ -14,6 +14,8 @@ setDefaultTimeout(60_000);
 const previewHost = "preview.example.com";
 const workDirectory = mkdtempSync(join(tmpdir(), "obrador-app-dev-"));
 
+const settings = { signupEnabled: false, recoveryEnabled: false };
+
 type Received = { path: string; forwardedHost: string | null; origin: string | null };
 
 function standIn(received: Received[]) {
@@ -26,6 +28,13 @@ function standIn(received: Received[]) {
         forwardedHost: request.headers.get("x-forwarded-host"),
         origin: request.headers.get("origin"),
       });
+
+      if (request.method === "GET" && request.url.endsWith("/_auth/settings")) {
+        return Response.json(settings);
+      }
+      if (request.url.endsWith("/_auth/api/get-session")) {
+        return Response.json(null);
+      }
 
       return Response.json(
         { from: "stand-in" },
@@ -53,10 +62,10 @@ function isStableServices(plugin: PluginOption): boolean {
 }
 
 beforeAll(async () => {
-  // The app's server code validates these when Nitro starts it. The requests below never reach it.
+  // The app's server code reads these when Nitro starts it.
   process.env.NODE_ENV ??= "development";
   process.env.DATABASE_URL ??= `file:${join(workDirectory, "app.db")}`;
-  process.env.AUTH_INTERNAL_URL ??= "http://127.0.0.1:4100";
+  process.env.AUTH_INTERNAL_URL = auth.url.origin;
   process.env.APP_HOST ??= "app.example.com";
   process.env.AGENT_HOST ??= "agent.example.com";
 
@@ -116,4 +125,15 @@ test("the dev server forwards a write from its own page to /_auth with the previ
     forwardedHost: previewHost,
     origin: `http://${previewHost}`,
   });
+});
+
+test("the sign-up page asks for the registration setting of the host it is on", async () => {
+  const response = await fetch(`${devServerUrl}/signup`, {
+    headers: { "x-forwarded-host": previewHost, "x-forwarded-proto": "https" },
+  });
+  await response.text();
+
+  const lookup = authReceived.find(({ path }) => path === "/_auth/settings");
+  expect(response.status).toBe(200);
+  expect(lookup?.forwardedHost).toBe(previewHost);
 });

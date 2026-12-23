@@ -23,6 +23,7 @@
       { "name": "env-files", "patterns": ["src/env-files.ts"] },
       { "name": "process", "patterns": ["src/process/**"] },
       { "name": "db", "patterns": ["src/db/**"] },
+      { "name": "auth", "patterns": ["src/auth/**"] },
       { "name": "git", "patterns": ["src/git/**"] },
       { "name": "proxy", "patterns": ["src/proxy/**"] },
       { "name": "t3", "patterns": ["src/t3/**"] },
@@ -39,6 +40,7 @@
           "env-files",
           "process",
           "db",
+          "auth",
           "git",
           "proxy",
           "t3",
@@ -54,13 +56,17 @@
       { "from": "env-files", "allow": ["core", "db"] },
       { "from": "process", "allow": ["core"] },
       { "from": "db", "allow": ["core", "process", "bin"] },
+      { "from": "auth", "allow": ["core"] },
       { "from": "git", "allow": ["core", "process"] },
       { "from": "proxy", "allow": ["core"] },
       { "from": "t3", "allow": ["core", "process"] },
       { "from": "pipeline", "allow": ["core", "process", "db", "git", "proxy"] },
-      { "from": "deployer", "allow": ["core", "process", "db", "git", "t3", "pipeline"] },
+      { "from": "deployer", "allow": ["core", "process", "db", "auth", "git", "t3", "pipeline"] },
       { "from": "api", "allow": ["core", "pipeline", "deployer"] },
-      { "from": "panel", "allow": ["core", "process", "db", "git", "proxy", "t3", "deployer"] }
+      {
+        "from": "panel",
+        "allow": ["core", "process", "db", "auth", "git", "proxy", "t3", "deployer"]
+      }
     ],
     "coverage": {
       "requireAllFiles": true,

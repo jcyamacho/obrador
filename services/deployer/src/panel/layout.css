@@ -63,6 +63,21 @@ h2 {
 main > h1:first-child {
   margin-top: 8px;
 }
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--text);
+}
+.back + h1 {
+  margin-top: 8px;
+}
 p.lead {
   margin: 0 0 16px;
   color: var(--muted);
@@ -679,6 +694,19 @@ code,
 .state-stopped {
   color: var(--muted);
   background: var(--subtle);
+}
+.credentials {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.credentials dt {
+  color: var(--muted);
+}
+.credentials dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .detail {
   display: block;

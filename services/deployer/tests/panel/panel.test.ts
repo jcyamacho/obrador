@@ -12,6 +12,7 @@ import {
   SHA_A,
   SHA_B,
   SHA_C,
+  TEST_ACCOUNTS,
 } from "../helpers.ts";
 
 const TOKEN = "token-that-only-traefik-knows";
@@ -1264,4 +1265,28 @@ test("the button of the compact menu opens the page links and tells how many app
   const requestedAt = "2026-06-01T12:00:00.000Z";
   const waiting = await page([{ release: SHA_A, requestedAt, requestedBy: "agent" }]);
   assert.match(button(waiting), /aria-label="Menu, 1 awaiting approval"/);
+});
+
+test("the preview's card leads to the test accounts in every state, and the page shows them", async () => {
+  const states = ["running", "stopped"] as const;
+  for (const state of states) {
+    const status = emptyStatus();
+    const preview = { ...status.preview, enabled: true, state };
+    const operations = fakeOperations({ status: { ...status, preview } });
+    const page = await (
+      await createPanelHandler(operations, settings)(request("/_obrador"))
+    ).text();
+    assert.match(page, /href="\/_obrador\/preview-accounts"/, state);
+  }
+
+  const handler = createPanelHandler(fakeOperations(), settings);
+  const response = await handler(request("/_obrador/preview-accounts"));
+  const page = await response.text();
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const [, main = ""] = page.split("<main");
+  assert.match(main, /<a class="back" href="\/_obrador\/">/);
+  for (const { email, password } of TEST_ACCOUNTS) {
+    assert.ok(page.includes(email));
+    assert.ok(page.includes(password));
+  }
 });

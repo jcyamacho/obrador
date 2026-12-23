@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AppEnv, Variables } from "@/app-env.ts";
+import type { TestAccount } from "@/auth/test-accounts.ts";
 import { type Paths, resolvePaths } from "@/config.ts";
 import type { ApprovalStart, PanelOperations, Result, Status } from "@/deployer.ts";
 import type { GitMirror } from "@/git/mirror.ts";
@@ -309,6 +310,11 @@ export type FakeOperations = PanelOperations & { calls: Array<{ name: string; ar
 
 export const PROD_SECRET = "prod-value-that-must-stay-private";
 
+export const TEST_ACCOUNTS: TestAccount[] = [
+  { id: "test-user", role: "user", email: "user@preview.test", password: "user-password" },
+  { id: "test-admin", role: "admin", email: "admin@preview.test", password: "admin-password" },
+];
+
 export function emptyStatus(): Status {
   return {
     deployMode: "auto",
@@ -360,6 +366,11 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     },
     rollback: (release, caller) => done("rollback", [release, caller]),
     restartPreview: (caller) => done("restartPreview", [caller]),
+    testAccounts: async () => ({ ok: true, accounts: TEST_ACCOUNTS }),
+    async resetTestAccounts(caller) {
+      record("resetTestAccounts", [caller]);
+      return { ok: true, accounts: TEST_ACCOUNTS };
+    },
     resetDevDatabase: (caller) => done("resetDevDatabase", [caller]),
     env: async () => ({
       prod: { names: ["DATABASE_URL", "STRIPE_KEY"] },

@@ -7,7 +7,7 @@ import type { Database } from "@/db/client.ts";
 import { authTables } from "@/db/schema.ts";
 import type { Env } from "@/env.ts";
 import { moduleLogger } from "@/logging.ts";
-import { allowedHostPatterns, hostnameOf, type Proto, type RequestOrigin } from "@/origin/hosts.ts";
+import { allowedHostPatterns, type Proto, type RequestOrigin } from "@/origin/hosts.ts";
 import { isSameOriginPath } from "@/origin/redirect.ts";
 import { type Mailer, resetPasswordMessage, verifyEmailMessage } from "./mail.ts";
 import { ADMIN_ROLE, USER_ROLE } from "./roles.ts";
@@ -37,8 +37,19 @@ const CHANGE_PASSWORD_PATH = "/change-password";
 const REQUEST_RESET_PATH = "/request-password-reset";
 const RESET_LINK_PATH = "/reset-password/:token";
 
+/**
+ * Which accounts these are: the website's, which also open the agent and the panel, or the
+ * preview's, which open nothing outside the preview.
+ */
+export type AccountScope = "website" | "preview";
+
 export type AuthDeps = {
-  env: Env;
+  scope: AccountScope;
+  /** The hosts where these accounts sign in. A request from a page of any other host is refused. */
+  hosts: readonly string[];
+  /** Signs the cookies and the email links of these accounts. */
+  secret: string;
+  env: Pick<Env, "cookieDomain" | "trustedProxies" | "github" | "google">;
   db: Database;
   mailer: Mailer | undefined;
   isSignupEnabled: () => Promise<boolean>;
@@ -103,13 +114,10 @@ function sendInBackground(mailer: Mailer, message: Parameters<Mailer["send"]>[0]
 }
 
 /**
- * Who a session cookie is for. The preview's cookie has its own name and never leaves the preview
- * host, so a person can sign in and out of the website there without touching the session with
- * which they use the other hosts.
+ * The preview's cookie has its own name and never leaves the preview host, so a person can sign in
+ * and out of the website there without touching the session with which they use the other hosts.
  */
-export type CookieScope = "installation" | "preview";
-
-function cookieOptions(scope: CookieScope, cookieDomain: string | undefined) {
+function cookieOptions(scope: AccountScope, cookieDomain: string | undefined) {
   if (scope === "preview") {
     return { cookiePrefix: PREVIEW_COOKIE_PREFIX };
   }
@@ -120,12 +128,12 @@ function cookieOptions(scope: CookieScope, cookieDomain: string | undefined) {
 }
 
 /**
- * One Better Auth instance per scheme and cookie scope. Better Auth fixes the cookie names, the
- * `Secure` flag and the `__Secure-` name prefix when it starts, but this server answers plain
- * HTTP on `*.localhost` and HTTPS behind a TLS terminator at the same time. So the scheme and the
- * host of each request select the instance.
+ * One Better Auth instance per scheme. Better Auth fixes the cookie names, the `Secure` flag and
+ * the `__Secure-` name prefix when it starts, but this server answers plain HTTP on `*.localhost`
+ * and HTTPS behind a TLS terminator at the same time. So the scheme of each request selects the
+ * instance.
  */
-export function createAuthFor(proto: Proto, scope: CookieScope, deps: AuthDeps) {
+export function createAuthFor(proto: Proto, deps: AuthDeps) {
   const { env, mailer } = deps;
 
   const clearMustChangePassword = async (userId: string) => {
@@ -135,9 +143,9 @@ export function createAuthFor(proto: Proto, scope: CookieScope, deps: AuthDeps) 
 
   return betterAuth({
     appName: "Obrador",
-    secret: env.secret,
+    secret: deps.secret,
     basePath: BASE_PATH,
-    baseURL: { allowedHosts: allowedHostPatterns(env.hosts), protocol: proto },
+    baseURL: { allowedHosts: allowedHostPatterns(deps.hosts), protocol: proto },
     database: drizzleAdapter(deps.db, { provider: "sqlite", schema: authTables }),
     telemetry: { enabled: false },
     logger: {
@@ -163,7 +171,7 @@ export function createAuthFor(proto: Proto, scope: CookieScope, deps: AuthDeps) 
       // Explicit, because Better Auth otherwise skips the origin check whenever
       // NODE_ENV is "test", which `bun test` sets.
       disableOriginCheck: false,
-      ...cookieOptions(scope, env.cookieDomain),
+      ...cookieOptions(deps.scope, env.cookieDomain),
     },
     rateLimit: {
       enabled: true,
@@ -284,25 +292,10 @@ export type AuthGateway = {
 };
 
 export function createAuthGateway(deps: AuthDeps): AuthGateway {
-  const instances = {
-    installation: {
-      http: createAuthFor("http", "installation", deps),
-      https: createAuthFor("https", "installation", deps),
-    },
-    preview: {
-      http: createAuthFor("http", "preview", deps),
-      https: createAuthFor("https", "preview", deps),
-    },
-  };
-
-  const { previewHost } = deps.env;
-  const instanceFor = (origin: RequestOrigin) => {
-    const isPreview = previewHost !== undefined && hostnameOf(origin.host) === previewHost;
-    return instances[isPreview ? "preview" : "installation"][origin.proto];
-  };
+  const instances = { http: createAuthFor("http", deps), https: createAuthFor("https", deps) };
 
   const getSession: AuthGateway["getSession"] = async (headers, origin) => {
-    const result = await instanceFor(origin).api.getSession({ headers });
+    const result = await instances[origin.proto].api.getSession({ headers });
     if (result === null) {
       return null;
     }
@@ -321,7 +314,7 @@ export function createAuthGateway(deps: AuthDeps): AuthGateway {
   return {
     providers: [...githubProviders, ...googleProviders],
     handle(request, origin) {
-      return instanceFor(origin).handler(request);
+      return instances[origin.proto].handler(request);
     },
     getSession,
     async getSessionUser(headers, origin) {
