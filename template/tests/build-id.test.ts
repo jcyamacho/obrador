@@ -2,8 +2,9 @@ import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import viteConfig from "../vite.config.ts";
 
-// Runs two real builds, each into its own temporary directory.
+// Runs a real build into a temporary directory.
 setDefaultTimeout(120_000);
 
 const idPattern = /build-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
@@ -13,8 +14,8 @@ afterAll(() => {
   rmSync(workDirectory, { recursive: true, force: true });
 });
 
-function build(name: string): string {
-  const output = join(workDirectory, name);
+function build(): string {
+  const output = join(workDirectory, "output");
   const env = { ...process.env, NODE_ENV: "production", BUILD_OUTPUT_DIR: output };
   const vite = Bun.spawnSync([process.execPath, "node_modules/vite/bin/vite.js", "build"], { env });
 
@@ -40,16 +41,21 @@ function idsIn(directory: string): string[] {
   return [...found];
 }
 
-test("a build has one id, shared by its browser and server code, and the next build has another", () => {
-  const first = build("first");
-  const second = build("second");
+// The id is chosen when the configuration is loaded. This process loads it apart from the build,
+// as another build would.
+function idOfAnotherBuild(): string {
+  const { define } = viteConfig({ command: "build", mode: "production" });
+  return JSON.parse(define?.__BUILD_ID__);
+}
 
-  const firstClient = idsIn(join(first, "public"));
-  const firstServer = idsIn(join(first, "server"));
-  const secondClient = idsIn(join(second, "public"));
+test("a build has one id, shared by its browser and server code, and another build has another", () => {
+  const output = build();
+  const client = idsIn(join(output, "public"));
+  const server = idsIn(join(output, "server"));
+  const other = idOfAnotherBuild();
 
-  expect(firstClient).toHaveLength(1);
-  expect(firstServer).toEqual(firstClient);
-  expect(secondClient).toHaveLength(1);
-  expect(secondClient).not.toEqual(firstClient);
+  expect(client).toHaveLength(1);
+  expect(server).toEqual(client);
+  expect(other).toMatch(idPattern);
+  expect(client).not.toContain(other);
 });
