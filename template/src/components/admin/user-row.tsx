@@ -40,15 +40,21 @@ interface UserRowProps extends UserActions {
 export function UserRow({ user, search, isSelf, disabled, ...actions }: UserRowProps) {
   return (
     <TableRow className={cn(user.blocked && "bg-muted/60 text-muted-foreground")}>
-      <TableCell className={cn("font-medium", user.blocked && "line-through")}>
-        {user.name}
-        {isSelf && <span className="ml-2 text-xs font-normal text-muted-foreground">You</span>}
+      <TableCell className="whitespace-normal">
+        <span className={cn("font-medium wrap-anywhere", user.blocked && "line-through")}>
+          {user.name}
+        </span>
+        {isSelf && <span className="ml-2 text-xs text-muted-foreground">You</span>}
+        {/* A phone has no room for the email column, so the email goes under the name there. */}
+        <div className="text-xs wrap-anywhere text-muted-foreground sm:hidden">
+          <MatchedText text={user.email} term={search} />
+        </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         <MatchedText text={user.email} term={search} />
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {user.blocked && (
             <Badge variant="destructive">
               <Ban />
