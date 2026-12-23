@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { findMatch, userListPage, userPageSize } from "@/lib/user-list.ts";
+import { findMatch, userListPage, userListSearchSchema, userPageSize } from "@/lib/user-list.ts";
+
+describe("userListSearchSchema", () => {
+  it("ignores a value that is not valid and keeps the others", () => {
+    expect(userListSearchSchema.parse({ email: 123, page: 2 })).toEqual({ page: 2 });
+    expect(userListSearchSchema.parse({ email: "ada", page: 0 })).toEqual({ email: "ada" });
+  });
+});
 
 describe("userListPage", () => {
   it("gives the positions of a full page and of a last page that is not full", () => {

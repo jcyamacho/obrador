@@ -11,9 +11,10 @@ import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
 import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
+import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
 
-const searchSchema = z.object({ redirect: z.string().optional() });
+const searchSchema = z.object({ redirect: searchParam(z.string()) });
 
 // This page is outside `_authed/` on purpose: a user who still has an initial password is sent
 // here by every other signed-in page, so it must accept that user.

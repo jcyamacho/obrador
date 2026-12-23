@@ -10,13 +10,14 @@ import { Input } from "@/components/ui/input";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
+import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({
-  redirect: z.string().optional(),
+  redirect: searchParam(z.string()),
   // Set by the reset-password page after a successful reset.
-  passwordReset: z.boolean().optional(),
+  passwordReset: searchParam(z.boolean()),
 });
 
 export const Route = createFileRoute("/login")({

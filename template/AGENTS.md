@@ -113,6 +113,9 @@ script, call the type checker and the formatter as `bun check --no-script` and
 - `src/routes/`: file-based routes. Routes under `_authed/` need a session, routes under
   `_admin/` need the admin role, and the rest are public. `src/routeTree.gen.ts` is generated
   and not committed. Never edit it.
+- Declare each search parameter of a route with `searchParam` from `src/lib/search.ts`, as in
+  `z.object({ page: searchParam(z.number()) })`. It ignores a value that is not valid. Without it,
+  a wrong value in the URL makes the whole page answer `500`.
 - `src/server/`: server functions, one file per feature, and the helpers they share. All
   database access and every read of `env` happens here or in server routes, never in components
   or route loaders. `bun run check` fails when browser code imports `src/db/` or `src/env.ts`:

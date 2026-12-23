@@ -15,9 +15,13 @@ import {
   readResetLink,
   resetPasswordSchema,
 } from "@/lib/password";
+import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
 
-const searchSchema = z.object({ token: z.string().optional(), error: z.string().optional() });
+const searchSchema = z.object({
+  token: searchParam(z.string()),
+  error: searchParam(z.string()),
+});
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: searchSchema,

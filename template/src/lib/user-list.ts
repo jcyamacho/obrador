@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { searchParam } from "@/lib/search";
 
 export const userPageSize = 25;
 
 /** What the admin page's URL says about the list. Without `page` it shows the first one. */
 export const userListSearchSchema = z.object({
   /** Part of an email address. */
-  email: z.string().optional(),
-  page: z.number().int().min(1).optional(),
+  email: searchParam(z.string()),
+  page: searchParam(z.number().int().min(1)),
 });
 
 export type UserListSearch = z.infer<typeof userListSearchSchema>;
