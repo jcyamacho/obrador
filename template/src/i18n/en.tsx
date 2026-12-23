@@ -18,6 +18,7 @@ export const en = {
   },
 
   home: {
+    description: "The starting page of a new website.",
     title: "Your website is up.",
     introduction:
       "This page is the starting point. Tell the agent what your website is for, and it turns this into it.",

@@ -138,6 +138,9 @@ script, call the type checker and the formatter as `bun check --no-script` and
 - `src/i18n/`: every text that a visitor sees, in one file for each language, such as `en.tsx`. A page
   or component reads them with `texts()` from `src/i18n/texts.ts`, as in `texts().login.title`, and
   holds no text of its own. When you add a page, add a group of texts for it.
+  - Search engines show the description of a page under its title. The home page has one in
+    `home.description`: replace it when you build the website. Give each other public page its own
+    description, in its group of texts and in the `head` of its route, as the home page does.
   - Call `texts()` inside the component or the function that needs the text, never at the top level
     of a file. In a Zod schema, write the message as `{ error: () => texts().nameForm.enterName }`.
   - Write a text that holds a value as a function, such as `step: (position: number) => ...`. Do not

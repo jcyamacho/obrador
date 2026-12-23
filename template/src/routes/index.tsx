@@ -11,6 +11,7 @@ export const Route = createFileRoute("/")({
     const session = await getSession();
     return { session };
   },
+  head: () => ({ meta: [{ name: "description", content: texts().home.description }] }),
   component: Home,
 });
 
