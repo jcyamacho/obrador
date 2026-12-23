@@ -134,6 +134,12 @@ Set `GIT_REMOTE_URL` to push every published release to the `main` branch of a r
 
 ## The live preview
 
+Only an admin can open the preview host. If you are not signed in on the agent host, the preview sends you there to sign in, and then brings you back to the page.
+
+You arrive at the previewed website signed out, as a visitor. Sign in on the website's own login page to see it as a user or as an admin. Signing in and out there does not affect your access to the preview or your session on the other hosts. When you sign out of the agent host, or are blocked, the preview closes too.
+
+The preview and the website share the accounts. To see the preview as a normal user, use an account made for testing.
+
 The preview does not run all the time. It starts when someone opens it, from the preview host or from the agent's browser, and that first page takes longer to load while the dev server starts. It stops when no connection to it has been open for 15 minutes. A browser tab that stays open on the preview keeps it running.
 
 - `obrador status` and the panel show a stopped preview as `sleeping`. A sleeping preview is available: it starts when it is opened.
@@ -165,6 +171,7 @@ This web mode has these known limits:
 | The app host shows the maintenance page | No release is healthy. Read the release log on the panel, then roll back or ask the agent to fix the app. The agent and the panel keep working. |
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
+| The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
 | Sign-in fails for everyone behind a platform proxy | The auth server's rate limit may be counting all clients as one address. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |
 | Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time, so keep write transactions short. |

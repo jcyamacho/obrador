@@ -7,7 +7,7 @@ import type { Database } from "@/db/client.ts";
 import { authTables } from "@/db/schema.ts";
 import type { Env } from "@/env.ts";
 import { moduleLogger } from "@/logging.ts";
-import { allowedHostPatterns, type Proto } from "@/origin/hosts.ts";
+import { allowedHostPatterns, hostnameOf, type Proto, type RequestOrigin } from "@/origin/hosts.ts";
 import { isSameOriginPath } from "@/origin/redirect.ts";
 import { type Mailer, resetPasswordMessage, verifyEmailMessage } from "./mail.ts";
 import { ADMIN_ROLE, USER_ROLE } from "./roles.ts";
@@ -26,6 +26,11 @@ export type SessionUser = {
   role: string | null;
   mustChangePassword: boolean;
 };
+
+/** An open session and the user it belongs to. */
+export type UserSession = { id: string; user: SessionUser };
+
+const PREVIEW_COOKIE_PREFIX = "obrador-preview";
 
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
@@ -98,12 +103,29 @@ function sendInBackground(mailer: Mailer, message: Parameters<Mailer["send"]>[0]
 }
 
 /**
- * One Better Auth instance per scheme. Better Auth fixes the cookie `Secure`
- * flag and the `__Secure-` name prefix when it starts, but this server answers
- * plain HTTP on `*.localhost` and HTTPS behind a TLS terminator at the same
- * time, so the scheme of each request selects the instance.
+ * Who a session cookie is for. The preview's cookie has its own name and never leaves the preview
+ * host, so a person can sign in and out of the website there without touching the session with
+ * which they use the other hosts.
  */
-export function createAuthFor(proto: Proto, deps: AuthDeps) {
+export type CookieScope = "installation" | "preview";
+
+function cookieOptions(scope: CookieScope, cookieDomain: string | undefined) {
+  if (scope === "preview") {
+    return { cookiePrefix: PREVIEW_COOKIE_PREFIX };
+  }
+  if (cookieDomain === undefined) {
+    return {};
+  }
+  return { crossSubDomainCookies: { enabled: true, domain: cookieDomain } };
+}
+
+/**
+ * One Better Auth instance per scheme and cookie scope. Better Auth fixes the cookie names, the
+ * `Secure` flag and the `__Secure-` name prefix when it starts, but this server answers plain
+ * HTTP on `*.localhost` and HTTPS behind a TLS terminator at the same time. So the scheme and the
+ * host of each request select the instance.
+ */
+export function createAuthFor(proto: Proto, scope: CookieScope, deps: AuthDeps) {
   const { env, mailer } = deps;
 
   const clearMustChangePassword = async (userId: string) => {
@@ -137,9 +159,7 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
       // Explicit, because Better Auth otherwise skips the origin check whenever
       // NODE_ENV is "test", which `bun test` sets.
       disableOriginCheck: false,
-      ...(env.cookieDomain === undefined
-        ? {}
-        : { crossSubDomainCookies: { enabled: true, domain: env.cookieDomain } }),
+      ...cookieOptions(scope, env.cookieDomain),
     },
     rateLimit: {
       enabled: true,
@@ -244,12 +264,16 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
   });
 }
 
-/** Looks up the user of the session cookie in `headers`, for the scheme the browser used. */
-export type SessionLookup = (headers: Headers, proto: Proto) => Promise<SessionUser | null>;
+/** Looks up the user of the session cookie in `headers`, for the origin the browser used. */
+export type SessionLookup = (
+  headers: Headers,
+  origin: RequestOrigin,
+) => Promise<SessionUser | null>;
 
 export type AuthGateway = {
-  /** Handles a request under `/_auth/api` for the scheme the browser used. */
-  handle(request: Request, proto: Proto): Promise<Response>;
+  /** Handles a request under `/_auth/api` for the origin the browser used. */
+  handle(request: Request, origin: RequestOrigin): Promise<Response>;
+  getSession(headers: Headers, origin: RequestOrigin): Promise<UserSession | null>;
   getSessionUser: SessionLookup;
   /** The social providers that have credentials, in the order the pages show them. */
   providers: readonly Provider[];
@@ -257,8 +281,34 @@ export type AuthGateway = {
 
 export function createAuthGateway(deps: AuthDeps): AuthGateway {
   const instances = {
-    http: createAuthFor("http", deps),
-    https: createAuthFor("https", deps),
+    installation: {
+      http: createAuthFor("http", "installation", deps),
+      https: createAuthFor("https", "installation", deps),
+    },
+    preview: {
+      http: createAuthFor("http", "preview", deps),
+      https: createAuthFor("https", "preview", deps),
+    },
+  };
+
+  const { previewHost } = deps.env;
+  const instanceFor = (origin: RequestOrigin) => {
+    const isPreview = previewHost !== undefined && hostnameOf(origin.host) === previewHost;
+    return instances[isPreview ? "preview" : "installation"][origin.proto];
+  };
+
+  const getSession: AuthGateway["getSession"] = async (headers, origin) => {
+    const result = await instanceFor(origin).api.getSession({ headers });
+    if (result === null) {
+      return null;
+    }
+    const user = {
+      id: result.user.id,
+      email: result.user.email,
+      role: result.user.role ?? null,
+      mustChangePassword: result.user.mustChangePassword === true,
+    };
+    return { id: result.session.id, user };
   };
 
   const githubProviders: Provider[] = deps.env.github === undefined ? [] : ["github"];
@@ -266,20 +316,13 @@ export function createAuthGateway(deps: AuthDeps): AuthGateway {
 
   return {
     providers: [...githubProviders, ...googleProviders],
-    handle(request, proto) {
-      return instances[proto].handler(request);
+    handle(request, origin) {
+      return instanceFor(origin).handler(request);
     },
-    async getSessionUser(headers, proto) {
-      const result = await instances[proto].api.getSession({ headers });
-      if (result === null) {
-        return null;
-      }
-      return {
-        id: result.user.id,
-        email: result.user.email,
-        role: result.user.role ?? null,
-        mustChangePassword: result.user.mustChangePassword === true,
-      };
+    getSession,
+    async getSessionUser(headers, origin) {
+      const session = await getSession(headers, origin);
+      return session?.user ?? null;
     },
   };
 }

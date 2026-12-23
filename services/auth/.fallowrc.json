@@ -12,6 +12,7 @@
       { "name": "users", "patterns": ["src/users.ts"] },
       { "name": "pages", "patterns": ["src/pages/**"] },
       { "name": "verify", "patterns": ["src/verify.tsx"] },
+      { "name": "preview", "patterns": ["src/preview/**"] },
       { "name": "http", "patterns": ["src/app.ts"] }
     ],
     "rules": [
@@ -24,9 +25,10 @@
       { "from": "users", "allow": ["accounts"] },
       { "from": "pages", "allow": ["origin", "accounts", "settings"] },
       { "from": "verify", "allow": ["origin", "accounts", "pages"] },
+      { "from": "preview", "allow": ["origin", "accounts", "pages", "verify"] },
       {
         "from": "http",
-        "allow": ["config", "origin", "accounts", "settings", "users", "pages", "verify"]
+        "allow": ["config", "origin", "accounts", "settings", "users", "pages", "verify", "preview"]
       }
     ],
     "coverage": {

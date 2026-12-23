@@ -56,7 +56,7 @@ function api(path: string, host: string, body?: unknown): Promise<Response> {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return auth.handle(request, "http");
+  return auth.handle(request, { proto: "http", host, origin: `http://${host}` });
 }
 
 async function requestReset(host: string, redirectTo: string | undefined) {

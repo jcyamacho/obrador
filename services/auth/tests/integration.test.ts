@@ -5,6 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
 import { createAuthGateway } from "@/accounts/better-auth.ts";
 import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
+import { findSessionUser } from "@/accounts/session-user.ts";
 import { setTemporaryPassword } from "@/accounts/temporary-password.ts";
 import { createApp } from "@/app.ts";
 import * as schema from "@/db/schema.ts";
@@ -19,6 +20,7 @@ const env = parseEnv({
   AUTH_SECRET: "k9!vQ2#xL7@mZ4$wN8^bT1&cR5*dY3(e",
   APP_HOST: "app.localhost",
   AGENT_HOST: "agent.localhost",
+  PREVIEW_HOST: "preview.localhost",
   ADMIN_EMAIL: "admin@example.com",
   ADMIN_PASSWORD: "initial-password",
 });
@@ -38,6 +40,8 @@ const auth = createAuthGateway({
 const app = createApp({
   hosts: env.hosts,
   agentHost: env.agentHost,
+  previewHost: env.previewHost,
+  secret: env.secret,
   auth,
   settings,
   pingDatabase: async () => {
@@ -45,6 +49,7 @@ const app = createApp({
   },
   recoveryEnabled: false,
   setTemporaryPassword: (userId) => setTemporaryPassword(bootstrapDeps, userId),
+  findSessionUser: (sessionId) => findSessionUser(db, sessionId),
 });
 
 afterAll(() => database.close());
@@ -402,6 +407,146 @@ test("admins cannot block or delete themselves", async () => {
     assert.equal(refused.status, 400, action);
   }
   assert.equal((await sessionOf(adminCookie)).user.id, user.id);
+});
+
+function location(response: Response): URL {
+  assert.equal(response.status, 302);
+  return new URL(response.headers.get("location") ?? "");
+}
+
+function gate(cookie: string | undefined, uri = "/") {
+  return call("/_auth/verify/preview", { host: "preview.localhost:8080", cookie, uri });
+}
+
+/** Follows the redirects from the preview host to the agent host and back, as a browser does. */
+async function openPreview(agentCookie: string, uri = "/") {
+  const toAgent = location(await gate(undefined, uri));
+  const toPreview = location(
+    await call(`${toAgent.pathname}${toAgent.search}`, { host: toAgent.host, cookie: agentCookie }),
+  );
+  const entered = await call(`${toPreview.pathname}${toPreview.search}`, { host: toPreview.host });
+  return { toAgent, toPreview, entered, pass: cookieHeader(entered) };
+}
+
+test("an admin of the agent host gets into the preview, back to the page and signed out", async () => {
+  const { toAgent, toPreview, entered, pass } = await openPreview(adminCookie, "/shop?tab=new");
+  assert.equal(toAgent.origin, "http://agent.localhost:8080");
+  assert.equal(toPreview.origin, "http://preview.localhost:8080");
+  assert.equal(location(entered).href, "http://preview.localhost:8080/shop?tab=new");
+  assert.match(entered.headers.getSetCookie().join(), /HttpOnly/);
+
+  const allowed = await gate(pass);
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get("x-auth-user-email"), null);
+
+  const session = await call("/_auth/api/get-session", { host: "preview.localhost", cookie: pass });
+  assert.equal(await session.json(), null);
+});
+
+test("in the preview a person signs in and out as another user and keeps the access", async () => {
+  await signUp("tester@example.com", "own-password-1");
+  const { pass } = await openPreview(adminCookie);
+  const host = "preview.localhost";
+
+  const { cookie } = await signIn("tester@example.com", "own-password-1", { host });
+  const both = `${adminCookie}; ${pass}; ${cookie}`;
+  const signedIn = await (await call("/_auth/api/get-session", { host, cookie: both })).json();
+  assert.equal(signedIn.user.email, "tester@example.com");
+  assert.equal((await gate(both)).status, 200);
+
+  const signedOut = await call("/_auth/api/sign-out", { host, cookie: both, body: {} });
+  assert.equal(signedOut.status, 200);
+  assert.equal(await (await call("/_auth/api/get-session", { host, cookie: both })).json(), null);
+  assert.equal((await gate(both)).status, 200);
+  assert.equal((await sessionOf(adminCookie)).user.email, "admin@example.com");
+});
+
+test("only the pass opens the preview, and it opens nothing else", async () => {
+  const { pass } = await openPreview(adminCookie);
+  const host = "preview.localhost";
+  const site = await signIn("admin@example.com", "a-new-password", { host });
+  assert.equal(site.response.status, 200);
+  assert.equal((await gate(site.cookie)).status, 302);
+  assert.equal((await gate(adminCookie)).status, 302);
+  assert.equal((await gate(`${pass.slice(0, -6)}AAAAA%3D`)).status, 302);
+
+  const agent = { host: "agent.localhost", cookie: pass, uri: "/" };
+  assert.equal((await call("/_auth/verify?role=admin", agent)).status, 302);
+});
+
+test("the pass ends with the admin's session or role", async () => {
+  const own = await signUp("second-admin@example.com", "own-password-1");
+  const setRole = (role: string) =>
+    db.update(schema.user).set({ role }).where(eq(schema.user.id, own.id));
+  await setRole("admin");
+
+  const { pass } = await openPreview(own.cookie);
+  assert.equal((await gate(pass)).status, 200);
+  await setRole("user");
+  assert.equal((await gate(pass)).status, 302);
+  await setRole("admin");
+  assert.equal((await gate(pass)).status, 200);
+
+  await call("/_auth/api/sign-out", { cookie: own.cookie, body: {} });
+  assert.equal((await gate(pass)).status, 302);
+  await setRole("user");
+});
+
+test("the agent host gives a code only to an admin, and the code works once", async () => {
+  const open = "/_auth/preview/open?redirect=%2Fshop";
+  const host = "agent.localhost";
+  const visitor = location(await call(open, { host }));
+  assert.equal(visitor.pathname, "/_auth/login");
+  assert.equal(visitor.searchParams.get("redirect"), open);
+
+  const user = await signUp("curious@example.com", "own-password-1");
+  assert.equal((await call(open, { host, cookie: user.cookie })).status, 403);
+  assert.equal((await call(open, { host: "app.localhost", cookie: adminCookie })).status, 404);
+
+  const enter = location(await call(open, { host, cookie: adminCookie }));
+  const enterPath = `${enter.pathname}${enter.search}`;
+  assert.equal((await call(enterPath, { host })).status, 404);
+  const first = await call(enterPath, { host: enter.host });
+  const second = await call(enterPath, { host: enter.host });
+  assert.equal(first.headers.getSetCookie().length, 1);
+  assert.deepEqual(second.headers.getSetCookie(), []);
+  assert.equal(location(second).pathname, "/shop");
+});
+
+test("the preview routes never redirect to another site", async () => {
+  const evil = encodeURIComponent("//evil.example/");
+  const opened = await call(`/_auth/preview/open?redirect=${evil}`, {
+    host: "agent.localhost",
+    cookie: adminCookie,
+  });
+  assert.equal(location(opened).searchParams.get("redirect"), "/");
+  const entered = await call(`/_auth/preview/enter?redirect=${evil}`, {
+    host: "preview.localhost",
+  });
+  assert.equal(location(entered).href, "http://preview.localhost/");
+});
+
+test("behind HTTPS the pass is Secure and bound to the preview host", async () => {
+  const { cookie } = await signIn("admin@example.com", "a-new-password", { proto: "https" });
+  const opened = await call("/_auth/preview/open", {
+    host: "agent.localhost",
+    proto: "https",
+    cookie,
+  });
+  const enter = location(opened);
+  assert.equal(enter.protocol, "https:");
+  const entered = await call(`${enter.pathname}${enter.search}`, {
+    host: enter.host,
+    proto: "https",
+  });
+  assert.match(entered.headers.getSetCookie().join(), /^__Host-obrador_preview_pass=.*Secure/);
+
+  const allowed = await call("/_auth/verify/preview", {
+    host: enter.host,
+    proto: "wss",
+    cookie: cookieHeader(entered),
+  });
+  assert.equal(allowed.status, 200);
 });
 
 test("when no admin is left, a restart restores the ADMIN_EMAIL account from the environment", async () => {

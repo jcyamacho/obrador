@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { createAuthGateway } from "./accounts/better-auth.ts";
 import { bootstrapAdmin } from "./accounts/bootstrap.ts";
 import { createMailer } from "./accounts/mail.ts";
+import { findSessionUser } from "./accounts/session-user.ts";
 import { setTemporaryPassword } from "./accounts/temporary-password.ts";
 import { createApp } from "./app.ts";
 import { openDatabase } from "./db/client.ts";
@@ -79,6 +80,8 @@ async function start(env: Env): Promise<void> {
   const app = createApp({
     hosts: env.hosts,
     agentHost: env.agentHost,
+    previewHost: env.previewHost,
+    secret: env.secret,
     auth,
     settings,
     pingDatabase: async () => {
@@ -86,6 +89,7 @@ async function start(env: Env): Promise<void> {
     },
     recoveryEnabled: mailer !== undefined,
     setTemporaryPassword: (userId) => setTemporaryPassword(credentialDeps, userId),
+    findSessionUser: (sessionId) => findSessionUser(db, sessionId),
   });
 
   // Throws when the address cannot be bound, which ends the start like any other failure.

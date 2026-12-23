@@ -29,6 +29,15 @@ export function hostnameOf(host: string): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The origin of another host of the installation. Every host is behind the same proxy, so the
+ * other host has the scheme and the port of the request.
+ */
+export function siblingOrigin(origin: RequestOrigin, hostname: string): string {
+  const port = HOST_HEADER_PATTERN.exec(origin.host)?.[2] ?? "";
+  return `${origin.proto}://${hostname}${port}`;
+}
+
 export function isConfiguredHost(host: string, hosts: readonly string[]): boolean {
   const hostname = hostnameOf(host);
   return hostname !== null && hosts.includes(hostname);

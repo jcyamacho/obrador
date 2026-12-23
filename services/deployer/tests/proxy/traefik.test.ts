@@ -76,12 +76,11 @@ test("the verify endpoint is only reachable from the machine itself", () => {
   assert.equal(routers.auth?.middlewares, undefined);
 });
 
-test("agent, panel and preview are behind the admin check and are not indexed", () => {
+test("agent and panel are behind the admin check, the preview behind its pass, and none is indexed", () => {
   const { routers, middlewares } = buildDynamicConfig(base).http;
 
-  for (const name of ["agent", "preview"]) {
-    assert.deepEqual(routers[name]?.middlewares, ["noindex", "admin-only"], name);
-  }
+  assert.deepEqual(routers.agent?.middlewares, ["noindex", "admin-only"]);
+  assert.deepEqual(routers.preview?.middlewares, ["noindex", "preview-pass"]);
   assert.deepEqual(routers.panel?.middlewares, ["noindex", "admin-only", "panel-proxy-token"]);
   assert.equal(routers.panel?.rule, "Host(`agent.example.com`) && PathPrefix(`/_obrador`)");
   assert.equal(routers.agent?.service, "t3code");
@@ -96,13 +95,17 @@ test("AGENT_GATE=pairing removes the admin check from the agent only", () => {
 
   assert.equal(routers.agent?.middlewares, undefined);
   assert.deepEqual(routers.panel?.middlewares, ["noindex", "admin-only", "panel-proxy-token"]);
-  assert.deepEqual(routers.preview?.middlewares, ["noindex", "admin-only"]);
+  assert.deepEqual(routers.preview?.middlewares, ["noindex", "preview-pass"]);
 });
 
 test("without PREVIEW_HOST there is no preview router or service", () => {
-  const { routers, services } = buildDynamicConfig({ ...base, previewHost: undefined }).http;
+  const { routers, services, middlewares } = buildDynamicConfig({
+    ...base,
+    previewHost: undefined,
+  }).http;
 
   assert.equal(routers.preview, undefined);
+  assert.equal(middlewares["preview-pass"], undefined);
   assert.equal(services.preview, undefined);
 });
 
@@ -129,11 +132,16 @@ test("forwardAuth trusts forwarded headers only when TLS ends at the platform", 
     address: "http://127.0.0.1:4100/_auth/verify?role=admin",
     authResponseHeaders: ["X-Auth-User-Id", "X-Auth-User-Email", "X-Auth-User-Role"],
   };
-  const off = buildDynamicConfig({ ...base, tlsMode: "off" }).http.middlewares["admin-only"];
-  const acme = buildDynamicConfig({ ...base, tlsMode: "acme" }).http.middlewares["admin-only"];
+  const preview = { address: "http://127.0.0.1:4100/_auth/verify/preview" };
+  const off = buildDynamicConfig({ ...base, tlsMode: "off" }).http.middlewares;
+  const acme = buildDynamicConfig({ ...base, tlsMode: "acme" }).http.middlewares;
 
-  assert.deepEqual(off, { forwardAuth: { ...forwardAuth, trustForwardHeader: true } });
-  assert.deepEqual(acme, { forwardAuth });
+  assert.deepEqual(off["admin-only"], {
+    forwardAuth: { ...forwardAuth, trustForwardHeader: true },
+  });
+  assert.deepEqual(acme["admin-only"], { forwardAuth });
+  assert.deepEqual(off["preview-pass"], { forwardAuth: { ...preview, trustForwardHeader: true } });
+  assert.deepEqual(acme["preview-pass"], { forwardAuth: preview });
 });
 
 test("Host rules never contain a port", () => {

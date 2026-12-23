@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { methodNotAllowed } from "hono/method-not-allowed";
-import { type AuthGateway, BASE_PATH } from "./accounts/better-auth.ts";
+import { type AuthGateway, BASE_PATH, type SessionUser } from "./accounts/better-auth.ts";
 import { moduleLogger } from "./logging.ts";
 import { type OriginEnv, trustedOrigin } from "./origin/middleware.ts";
 import { createPageRoutes } from "./pages/routes.tsx";
+import { createPreviewRoutes } from "./preview/routes.tsx";
 import { createSettingsRoutes, type SettingsStore } from "./settings.ts";
 import { createUserRoutes } from "./users.ts";
 import { createVerifyRoutes } from "./verify.tsx";
@@ -18,6 +19,10 @@ export const MAX_BODY_BYTES = 100 * 1024;
 export type AppDeps = {
   hosts: readonly string[];
   agentHost: string;
+  /** Undefined when the installation has no preview. */
+  previewHost: string | undefined;
+  /** Signs the pass that opens the preview. */
+  secret: string;
   auth: AuthGateway;
   settings: SettingsStore;
   /** Rejects when the database does not answer. */
@@ -25,6 +30,8 @@ export type AppDeps = {
   recoveryEnabled: boolean;
   /** Returns the new password, or null when the user does not exist. */
   setTemporaryPassword: (userId: string) => Promise<string | null>;
+  /** The user of an open session, or null once the session has ended. */
+  findSessionUser: (sessionId: string) => Promise<SessionUser | null>;
 };
 
 /** Every route of the auth server behind the rules that hold for all of them. */
@@ -84,13 +91,26 @@ export function createApp(deps: AppDeps): Hono<OriginEnv> {
     if (origin === null) {
       return c.json({ message: "Unknown host." }, 400);
     }
-    return deps.auth.handle(c.req.raw, origin.proto);
+    return deps.auth.handle(c.req.raw, origin);
   });
 
   const routes = new Hono<OriginEnv>();
   const { getSessionUser } = deps.auth;
 
   routes.route("/verify", createVerifyRoutes({ getSessionUser }));
+
+  if (deps.previewHost !== undefined) {
+    routes.route(
+      "/",
+      createPreviewRoutes({
+        agentHost: deps.agentHost,
+        previewHost: deps.previewHost,
+        secret: deps.secret,
+        getSession: deps.auth.getSession,
+        findSessionUser: deps.findSessionUser,
+      }),
+    );
+  }
 
   routes.route(
     "/settings",

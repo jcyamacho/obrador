@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import type { SessionUser } from "@/accounts/better-auth.ts";
+import type { RequestOrigin } from "@/origin/hosts.ts";
 import { createVerifyRoutes, decideVerify, type VerifyRoutesDeps } from "@/verify.tsx";
 import { mount } from "./mount.ts";
 
@@ -125,8 +126,8 @@ function deps(user: SessionUser | null) {
   const lookups: string[] = [];
   return {
     lookups,
-    getSessionUser: async (_headers: Headers, proto: string) => {
-      lookups.push(proto);
+    getSessionUser: async (_headers: Headers, origin: RequestOrigin) => {
+      lookups.push(origin.proto);
       return user;
     },
   };

@@ -18,7 +18,7 @@ export function requireAdmin(getSessionUser: SessionLookup) {
       return c.json({ message: "Cross-origin request rejected." }, 403);
     }
 
-    const user = await getSessionUser(headers, origin.proto);
+    const user = await getSessionUser(headers, origin);
     if (user === null) {
       return c.json({ message: "Sign in first." }, 401);
     }

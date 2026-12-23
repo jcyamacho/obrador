@@ -47,6 +47,8 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 **Agent and preview hosts** send `X-Robots-Tag: noindex`, and so does the panel. With `AGENT_GATE=pairing`, the agent host does not send it.
 
+**Preview access.** The preview host opens only with a preview pass, and the auth server gives the pass only after it finds an admin's session on the agent host. The pass is a signed, `HttpOnly` cookie of the preview host. It names the admin's session, and the auth server checks that session and the role on every request, so a sign-out, a block or a lost role closes the preview. The code that carries the admin from one host to the other works once and expires after a minute. The previewed code can read the pass. With it, someone can open the preview until the admin's session ends, but cannot reach the agent, the panel or the admin's account.
+
 **First admin.** The admin must change the initial password from `ADMIN_PASSWORD` at the first sign-in. Until then, the agent host redirects to the change-password page.
 
 **Temporary passwords.** When an admin resets a user's password, the auth server generates the new one, ends the user's sessions and marks the password as one to change. The auth server's admin check, the website's pages for signed-in users and the media service's uploads all refuse the user until then. The password goes only to the admin's browser, in one answer that is not logged or cached. As with every page of the website, code that the agent wrote runs in that browser.
@@ -76,9 +78,9 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 The agent can act as an admin who uses it. This version accepts that risk. The agent has three ways to do it:
 
-- The admin's session cookie reaches the app's server, the preview's dev server and the agent's interface. The agent writes or runs all three, so it can copy the cookie. A request that carries the cookie passes the admin check, also when it comes from inside the container.
+- The admin's session cookie reaches the app's server and the agent's interface. It also reaches the preview's dev server when `COOKIE_DOMAIN` is set, or when the admin signs in to the website in the preview. The agent writes or runs all three, so it can copy the cookie. The session in a copied cookie gives the agent the admin's access, also from inside the container.
 - The admin's password passes through the app's sign-in pages, which the agent writes. [ADR-0002](decisions/0002-give-the-website-its-own-sign-in-pages-over-the-auth-api.md) explains why the app has its own sign-in pages.
-- The agent's code runs in the admin's browser on the app and preview hosts, where the auth server accepts user administration with the admin's session.
+- The agent's code runs in the admin's browser on the app host, and on the preview host while the admin is signed in to the website there. On both, the auth server accepts user administration with the admin's session.
 
 As an admin, the agent can use the panel: change the deploy mode, approve its own release, change the app's variables and restore a backup. It can also manage users. So the panel and `approve` mode protect against an agent that makes mistakes. They do not protect against an agent that acts against the admin, for example because it follows instructions hidden in a web page.
 

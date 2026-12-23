@@ -66,7 +66,7 @@ Point the addresses of your website, the agent and the preview at the server, fo
 APP_HOST=example.com          # or app.example.com
 AGENT_HOST=agent.example.com
 PREVIEW_HOST=preview.example.com
-COOKIE_DOMAIN=example.com     # one sign-in for all three
+COOKIE_DOMAIN=example.com     # one sign-in for the website and the agent
 ```
 
 If a platform or proxy in front of Obrador handles HTTPS, you need nothing else. To let Obrador get HTTPS certificates itself, add `TLS_MODE=acme` and `ACME_EMAIL`, and map the server's ports 80 and 443 to the container's ports 8080 and 8443.
@@ -75,7 +75,7 @@ If a platform or proxy in front of Obrador handles HTTPS, you need nothing else.
 
 Sign in on the agent's address with the admin email and password, and choose your own password. You then see the panel, where a getting-started guide takes you through the remaining steps: choose whether changes publish at once or wait for your approval, open the agent, and check the model credential.
 
-While you are signed in as admin, every page of your website shows a small bar with three buttons: edit with the agent, see the same page in the preview, and open the panel. Only admins see the bar. If it covers something, drag it to another place, and your browser remembers it.
+While you are signed in as admin, every page of your website shows a small bar with three buttons: edit with the agent, see the same page in the preview, and open the panel. Only admins see the bar. The preview opens signed out, so you can look at a change as a visitor, and you can sign in there with any account. If it covers something, drag it to another place, and your browser remembers it.
 
 The agent accepts only browsers that are linked to it. The bar and the panel link your browser the first time that you open the agent from them.
 

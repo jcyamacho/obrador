@@ -49,6 +49,7 @@ const T3CODE_URL = "http://127.0.0.1:4300";
 const PREVIEW_URL = "http://127.0.0.1:5173";
 const MEDIA_URL = "http://127.0.0.1:4400";
 const ADMIN_ONLY = ["noindex", "admin-only"];
+const PREVIEW_ONLY = ["noindex", "preview-pass"];
 export const PROXY_TOKEN_HEADER = "X-Obrador-Proxy-Token";
 
 function hostRule(host: string): string {
@@ -111,7 +112,7 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
           preview: {
             rule: hostRule(state.previewHost as string),
             priority: 600,
-            middlewares: ADMIN_ONLY,
+            middlewares: PREVIEW_ONLY,
             service: "preview",
             ...tls,
           },
@@ -164,6 +165,16 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
         ...trustForwarded,
       },
     },
+    // An admin's pass opens the preview. It is not the website's session there, so the website
+    // can be seen signed out or as any user. No identity headers: the pass says nothing about who
+    // is signed in to the website.
+    ...(hasPreview
+      ? {
+          "preview-pass": {
+            forwardAuth: { address: `${AUTH_URL}/_auth/verify/preview`, ...trustForwarded },
+          },
+        }
+      : {}),
     noindex: { headers: { customResponseHeaders: { "X-Robots-Tag": "noindex" } } },
     "maintenance-path": { replacePath: { path: "/_maintenance" } },
     // Traefik replaces any value the client sent for this header.

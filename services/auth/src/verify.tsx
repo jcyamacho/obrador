@@ -60,8 +60,7 @@ export function createVerifyRoutes(deps: VerifyRoutesDeps): Hono<PageEnv & Origi
 
   app.get("/", pageMiddleware, async (c) => {
     const { origin } = c.var;
-    const user =
-      origin === null ? null : await deps.getSessionUser(c.req.raw.headers, origin.proto);
+    const user = origin === null ? null : await deps.getSessionUser(c.req.raw.headers, origin);
     const requiredRole = c.req.query("role") ?? null;
     const forwardedUri = c.req.header("x-forwarded-uri") ?? null;
 

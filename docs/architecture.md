@@ -44,13 +44,13 @@ All traffic enters through Traefik, which routes by host name. Obrador uses sepa
 | `APP_HOST` | `/` | Active release | Public. The app decides for each route. |
 | `AGENT_HOST` | `/` | T3 Code | Role `admin` |
 | `AGENT_HOST` | `/_obrador/*` | Deployer panel | Role `admin` |
-| `PREVIEW_HOST`, when set | `/` | Live preview | Role `admin` |
+| `PREVIEW_HOST`, when set | `/` | Live preview | A browser with an admin's preview pass |
 | `APP_HOST`, `PREVIEW_HOST` | `/_media/*` | Media service | Public. The media service checks each request itself. |
 | Any host | `/_auth/*` | Auth server | Public (sign-in, sign-up, session) |
 
 - Traefik tries routes in this order of priority: `/_auth/verify` (1000), `/_auth` (900), `/_media` (850), the panel (800), the agent (700), the preview (600) and the app (500). So the auth and media paths answer on the app host before the app sees the request.
 - The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`. Only the deployer writes it: when it starts and on every release change, always by replacing the whole file at once.
-- A `forwardAuth` middleware protects the agent host, the panel and the preview host. It asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
+- A `forwardAuth` middleware protects the agent host and the panel, and another one protects the preview host. Each asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
 - The media service serves image files and `GET /_media/api/limits` to anyone. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
 - The app route has a fallback. Traefik checks `/healthz` on the active release every 5 seconds. When no release is healthy, the deployer answers instead with a maintenance page that links to the panel.
 - `/_auth/verify`, the endpoint behind `forwardAuth`, refuses requests that come from outside the container.
@@ -63,7 +63,8 @@ The auth server is a separate service built on Better Auth. One auth server hand
 - There are two roles, `admin` and `user`. The auth server creates the first admin at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. That admin must change the password at the first sign-in.
 - The app uses only Better Auth's browser client. Its forms call `/_auth/api/*` on their own origin. Its server does not run Better Auth: it asks the auth server over `127.0.0.1` who the current user is.
 - The app keeps a `profiles` table with the auth user id, name and email, and updates it from the session. App tables reference `profiles`, so the app never reads the auth database.
-- When all hosts are under one parent domain and `COOKIE_DOMAIN` is set, one sign-in covers every host. Otherwise the admin signs in once on each host, with the same account.
+- When all hosts are under one parent domain and `COOKIE_DOMAIN` is set, one sign-in covers the app host and the agent host. Otherwise the admin signs in once on each of them, with the same account.
+- The preview host separates access from identity. A preview pass opens the host: the auth server gives it to a browser after it finds an admin's session on the agent host, and the pass ends with that session. The website in the preview has its own session cookie, which no other host shares. So an admin arrives there signed out, and can sign in as any user and sign out without losing access. The reasons are in [ADR-0004](decisions/0004-open-the-preview-with-a-pass-that-is-not-the-website-session.md).
 - T3 Code also has its own access control, which pairs each browser with the agent. The panel pairs a browser when an admin opens the agent through `/_obrador/agent`. That route sends the browser's cookies to T3 Code's session endpoint (`/api/auth/session`) to find out whether the browser is paired. If it is, the route redirects to the agent. If it is not, the route creates a one-time pairing link and redirects to that link. For another device, the panel shows a pairing link. The admin never needs a terminal.
 
 ## Publishing a release

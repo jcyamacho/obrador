@@ -134,6 +134,8 @@ export type Env = {
   hosts: string[];
   /** AGENT_HOST without port: the host of the agent and the deployer panel. */
   agentHost: string;
+  /** PREVIEW_HOST without port, when the installation has a preview. */
+  previewHost: string | undefined;
   cookieDomain: string | undefined;
   admin: { email: string; password: string };
   mail: { smtpUrl: string; from: string } | undefined;
@@ -189,6 +191,7 @@ export function parseEnv(source: EnvSource): Env {
     secret: value.AUTH_SECRET,
     hosts: [value.APP_HOST, value.AGENT_HOST, ...previewHosts],
     agentHost: value.AGENT_HOST,
+    previewHost: value.PREVIEW_HOST,
     cookieDomain: value.COOKIE_DOMAIN,
     admin: { email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },
     mail,

@@ -41,6 +41,10 @@ The user reviews every change in the preview and decides when it goes to product
   the services itself, as requests for the preview, so sign-in, pages that need a session and
   image uploads work there too. The user can also open the installation's preview host in
   their own browser.
+- The preview opens signed out at both addresses, and its session is separate from the live
+  site's. Check a change in each state it affects: signed out, signed in as a normal user and
+  signed in as an admin. Signing out in the preview does not close it. Sign in as a normal user
+  only with an account made for testing, because the accounts are the live site's.
 - `obrador status` says whether the preview is on. A `sleeping` preview is on: it starts when
   it is opened, and the first page then takes longer to load. A `stopped` preview was stopped
   by the administrator: start it with `obrador preview restart` when you need to show a

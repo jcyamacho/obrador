@@ -8,21 +8,25 @@ const forwarded = { "x-forwarded-host": "app.example.com", "x-forwarded-proto": 
 function app(overrides: Partial<AppDeps> = {}, user: SessionUser | null = null) {
   const apiCalls: string[] = [];
   const auth: AuthGateway = {
-    handle: async (request, proto) => {
-      apiCalls.push(`${proto} ${new URL(request.url).pathname}`);
+    handle: async (request, origin) => {
+      apiCalls.push(`${origin.proto} ${new URL(request.url).pathname}`);
       return Response.json({ handledBy: "better-auth" });
     },
+    getSession: async () => (user === null ? null : { id: "session-1", user }),
     getSessionUser: async () => user,
     providers: [],
   };
   const handle = createApp({
     hosts: ["app.example.com", "agent.example.com"],
     agentHost: "agent.example.com",
+    previewHost: undefined,
+    secret: "a-secret",
     auth,
     settings: { get: async () => ({ signupEnabled: true }), set: async () => {} },
     pingDatabase: async () => {},
     recoveryEnabled: false,
     setTemporaryPassword: async () => null,
+    findSessionUser: async () => null,
     ...overrides,
   });
   const get = (path: string, headers: Record<string, string> = forwarded, method = "GET") =>

@@ -12,7 +12,7 @@ Traefik sends every request for a path under `/_auth`, on any host, to the auth 
 
 ## Admin check: `GET /_auth/verify`
 
-Traefik's `forwardAuth` calls `GET /_auth/verify?role=admin` before it lets a request reach the agent's interface, the panel or the preview. It sends the `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-Uri` of the original request. Without `role`, any signed-in user passes.
+Traefik's `forwardAuth` calls `GET /_auth/verify?role=admin` before it lets a request reach the agent's interface or the panel. It sends the `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-Uri` of the original request. Without `role`, any signed-in user passes.
 
 | Answer | When | Effect |
 | --- | --- | --- |
@@ -23,9 +23,28 @@ Traefik's `forwardAuth` calls `GET /_auth/verify?role=admin` before it lets a re
 
 The auth server's own pages under `/_auth` exist for this check. The website has its own sign-in pages, as [ADR 0002](decisions/0002-give-the-website-its-own-sign-in-pages-over-the-auth-api.md) describes, so the website does not depend on the auth server's pages.
 
+## Preview check: `GET /_auth/verify/preview`
+
+Traefik's `forwardAuth` calls this address before it lets a request reach the preview, with the same three headers. It looks for the preview pass, not for a session, so the website in the preview can be used signed out or as any user. [ADR 0004](decisions/0004-open-the-preview-with-a-pass-that-is-not-the-website-session.md) gives the reasons.
+
+| Answer | When |
+| --- | --- |
+| `200` without identity headers | The pass is genuine, and the session behind it is open and belongs to an admin who no longer needs to change the initial password |
+| `302` to `/_auth/preview/open?redirect=<path>` on the agent host | Any other request for the preview host |
+| `403` with a page | The forwarded host is not the preview host |
+
+Two addresses give the pass to a browser:
+
+1. `GET /_auth/preview/open` on the agent host makes the same check as `/_auth/verify?role=admin`. For an admin, it answers `302` to `/_auth/preview/enter` on the preview host, with a code that works once and for one minute.
+2. `GET /_auth/preview/enter` on the preview host trades the code for the pass and answers `302` to the path. With a code that is not valid it gives no pass, so the preview check starts again.
+
+The agent host and the preview host must have the same scheme and port, because the auth server takes both from the request.
+
+The pass is the cookie `obrador_preview_pass`, with the prefix `__Host-` over HTTPS. It holds the id of the admin's session on the agent host, signed. It stops working when that session ends, and it opens nothing but the preview.
+
 ## Session lookup: `GET /_auth/api/get-session`
 
-The website's server and the media service ask who the current user is on every request that needs a session. They call the auth server directly, not through Traefik, and send three headers of the browser's request: `Cookie`, `X-Forwarded-Host` and `X-Forwarded-Proto`. The auth server uses the host and the scheme to find the cookie that it issued for that host.
+The website's server and the media service ask who the current user is on every request that needs a session. They call the auth server directly, not through Traefik, and send three headers of the browser's request: `Cookie`, `X-Forwarded-Host` and `X-Forwarded-Proto`. The auth server uses the host and the scheme to find the cookie that it issued for that host. The preview host has a session cookie of its own, with another name, which `COOKIE_DOMAIN` does not extend to the other hosts. So callers must send the whole `Cookie` header and must not look for a cookie by its name.
 
 - A request whose forwarded host is not a configured host gets `400`. The website's dev server, which can receive a request without a public host, sends the preview host with `http`.
 - The answer is `null` when there is no session. Otherwise it is a JSON object whose `user` has at least `id`, `email`, `name`, `role` and `mustChangePassword`.

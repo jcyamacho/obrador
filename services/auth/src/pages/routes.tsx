@@ -72,8 +72,7 @@ export function createPageRoutes(deps: PageRoutesDeps): Hono<PageRoutesEnv> {
   app.get("/change-password", pageMiddleware, async (c) => {
     const redirect = redirectOf(c);
     const { origin } = c.var;
-    const user =
-      origin === null ? null : await deps.getSessionUser(c.req.raw.headers, origin.proto);
+    const user = origin === null ? null : await deps.getSessionUser(c.req.raw.headers, origin);
 
     if (origin !== null && user === null) {
       const back = `/_auth/change-password?redirect=${encodeURIComponent(redirect)}`;
