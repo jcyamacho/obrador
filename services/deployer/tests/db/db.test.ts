@@ -5,38 +5,41 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "bun:test";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { backupDatabase, isRestorable, listBackups } from "@/db/backup.ts";
 import {
-  backupDatabase,
+  type BackupSource,
+  createDailyBackups,
   expiredDailyBackups,
-  isRestorable,
-  listBackups,
   runDailyBackups,
-} from "@/db/backup.ts";
+} from "@/db/daily-backups.ts";
 import {
   applyMigrations,
   JournalError,
   lastAppliedMillis,
   parseJournal,
   pendingMigrations,
-  pendingTags,
+  readJournal,
 } from "@/db/migrations.ts";
 import { readMediaUsage } from "@/db/media.ts";
-import { createProdDatabase } from "@/db/prod.ts";
-import { RestoreError, restoreDatabase } from "@/db/restore.ts";
+import { createProdDatabase, type ProdDatabase, type ReplacedData } from "@/db/prod.ts";
+import { RestoreError } from "@/db/restore.ts";
 import { ensureSecrets } from "@/db/secrets.ts";
 import {
   ensureDatabaseFile,
   openDatabase,
   passesIntegrityCheck,
+  removeDatabaseFiles,
   withDatabase,
 } from "@/db/sqlite.ts";
-import { createProcessRunner } from "@/process/runner.ts";
+import { type CommandSpec, createProcessRunner } from "@/process/runner.ts";
 import { fakeChildEnv, SHA_A, tempDir } from "../helpers.ts";
 
 // These tests use real SQLite files in a temporary directory.
@@ -75,6 +78,39 @@ function databasePath(name = "app.db"): string {
   mkdirSync(directory, { recursive: true });
   return join(directory, name);
 }
+
+// The real module over real processes. `afterRun` sees each command once it ended.
+function prodDatabase(
+  database: string,
+  backupsDir: string,
+  afterRun: (spec: CommandSpec) => unknown = () => undefined,
+): ProdDatabase {
+  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
+  return createProdDatabase({
+    database,
+    backupsDir,
+    runner: {
+      ...runner,
+      async run(spec) {
+        const result = await runner.run(spec);
+        await afterRun(spec);
+        return result;
+      },
+    },
+    childEnv: fakeChildEnv,
+  });
+}
+
+async function pendingTags(database: string, directory: string): Promise<string[]> {
+  const journal = await readJournal(directory);
+  const last = await lastAppliedMillis(database);
+  return pendingMigrations(journal, last).map((entry) => entry.tag);
+}
+
+const source = (file: string): BackupSource => ({
+  file,
+  backup: (target) => backupDatabase(file, target),
+});
 
 function values(database: string, sql: string): unknown[] {
   return withDatabase(database, (connection) =>
@@ -250,26 +286,15 @@ test("a journal tag that names a path is rejected before any file is read", asyn
 
 test("the pipeline's migrator runs as a separate process of user app", async () => {
   const database = databasePath();
-  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
   const calls: string[] = [];
-  const prod = createProdDatabase({
-    database,
-    runner: {
-      ...runner,
-      run: (spec) => {
-        calls.push(spec.user);
-        return runner.run(spec);
-      },
-    },
-    childEnv: fakeChildEnv,
-  });
+  const prod = prodDatabase(database, tempDir(), (spec) => calls.push(spec.user));
 
   await prod.ensure();
   const migrations = drizzleDir([INIT, ADD_COLUMN]);
   assert.deepEqual(await prod.pending(migrations), ["0000_init", "0001_add_done"]);
   const output = await prod.migrate(migrations);
 
-  assert.deepEqual(calls, ["app"]);
+  assert.deepEqual(calls, ["app", "app", "app"]);
   assert.match(output, /Migrations applied/);
   assert.deepEqual(await prod.pending(migrations), []);
   assert.deepEqual(values(database, "SELECT body FROM notes"), ["from migration"]);
@@ -277,8 +302,7 @@ test("the pipeline's migrator runs as a separate process of user app", async () 
 
 test("a failing migration process reports the SQLite error", async () => {
   const database = databasePath();
-  const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
-  const prod = createProdDatabase({ database, runner, childEnv: fakeChildEnv });
+  const prod = prodDatabase(database, tempDir());
   await prod.ensure();
   const broken: Migration = {
     tag: "0000_broken",
@@ -319,70 +343,86 @@ test("daily backups cover the databases that exist and never create a missing on
   const backupsDir = join(tempDir(), "backups");
   const options = {
     backupsDir,
-    databases: { app_prod: prod, auth: missingAuth, media_prod: databasePath("media.db") },
+    sources: {
+      app_prod: source(prod),
+      auth: source(missingAuth),
+      media_prod: source(databasePath("media.db")),
+    },
     now: new Date("2026-03-10T08:00:00Z"),
-    keepDays: 7,
+    keep: 7,
   };
 
   const first = await runDailyBackups(options);
   const second = await runDailyBackups(options);
 
-  assert.deepEqual(first, ["daily/app_prod-2026-03-10.db.gz"]);
-  assert.deepEqual(second, []);
+  assert.deepEqual(first.created, ["daily/app_prod-2026-03-10.db.gz"]);
+  assert.deepEqual(second, { created: [], failures: [] });
   assert.equal(existsSync(missingAuth), false);
 
   const auth = await databaseWithNotes(["auth row"]);
-  const third = await runDailyBackups({ ...options, databases: { ...options.databases, auth } });
-  assert.deepEqual(third, ["daily/auth-2026-03-10.db.gz"]);
+  const sources = { ...options.sources, auth: source(auth) };
+  const third = await runDailyBackups({ ...options, sources });
+  assert.deepEqual(third.created, ["daily/auth-2026-03-10.db.gz"]);
   const copy = await unpackedBackup(join(backupsDir, "daily", "auth-2026-03-10.db.gz"));
   assert.deepEqual(values(copy, "SELECT body FROM notes"), ["auth row"]);
 });
 
-test("daily backups past seven days are deleted; other backups stay", async () => {
+test("the newest seven daily backups of each database are kept; other backups stay", async () => {
   const prod = await databaseWithNotes(["row"]);
   const backupsDir = join(tempDir(), "backups");
   mkdirSync(join(backupsDir, "daily"), { recursive: true });
+  const days = ["03", "04", "05", "06", "07", "08", "09"];
   const old = [
-    "daily/app_prod-2026-03-03.db.gz",
+    ...days.map((day) => `daily/app_prod-2026-03-${day}.db.gz`),
     "daily/auth-2026-02-20.db.gz",
-    "daily/app_prod-2026-03-04.db.gz",
     `pre-${SHA_A}.db.gz`,
   ];
   for (const name of old) writeFileSync(join(backupsDir, name), "old");
+  const missing = source(databasePath("missing.db"));
 
   await runDailyBackups({
     backupsDir,
-    databases: {
-      app_prod: prod,
-      auth: databasePath("auth.db"),
-      media_prod: databasePath("media.db"),
-    },
+    sources: { app_prod: source(prod), auth: missing, media_prod: missing },
     now: new Date("2026-03-10T08:00:00Z"),
-    keepDays: 7,
+    keep: 7,
   });
 
   assert.deepEqual(readdirSync(join(backupsDir, "daily")).sort(), [
-    "app_prod-2026-03-04.db.gz",
-    "app_prod-2026-03-10.db.gz",
+    ...[...days.slice(1), "10"].map((day) => `app_prod-2026-03-${day}.db.gz`),
+    "auth-2026-02-20.db.gz",
   ]);
   assert.equal(existsSync(join(backupsDir, `pre-${SHA_A}.db.gz`)), true);
 });
 
-test("retention selects only daily backups older than the limit", () => {
-  const names = [
-    "daily/app_prod-2026-03-10.db.gz",
-    "daily/auth-2026-03-10.db.gz",
-    "daily/app_prod-2026-03-04.db.gz",
-    "daily/app_prod-2026-03-03.db.gz",
-    "daily/auth-2026-02-20.db.gz",
-    `pre-${SHA_A}.db.gz`,
-    "daily/notes.txt",
-  ];
+test("retention looks only at daily backups", () => {
+  const names = [`pre-${SHA_A}.db.gz`, "daily/notes.txt", "daily/auth-2026-03-01.db.gz"];
 
-  assert.deepEqual(expiredDailyBackups(names, "2026-03-10", 7), [
-    "daily/app_prod-2026-03-03.db.gz",
-    "daily/auth-2026-02-20.db.gz",
-  ]);
+  assert.deepEqual(expiredDailyBackups(names, 0), ["daily/auth-2026-03-01.db.gz"]);
+});
+
+test("a database that cannot be backed up is reported and does not stop the others", async () => {
+  const broken = databasePath("broken.db");
+  writeFileSync(broken, "this is not a database");
+  const auth = await databaseWithNotes(["account"]);
+  const backupsDir = join(tempDir(), "backups");
+  const sources = {
+    app_prod: source(broken),
+    auth: source(auth),
+    media_prod: source(databasePath("media.db")),
+  };
+  const now = () => new Date("2026-03-10T08:00:00Z");
+  const daily = createDailyBackups({ backupsDir, sources, now, keep: 7 });
+
+  await daily.run();
+  assert.deepEqual(readdirSync(join(backupsDir, "daily")), ["auth-2026-03-10.db.gz"]);
+  assert.deepEqual(
+    daily.failures().map((failure) => failure.database),
+    ["app_prod"],
+  );
+
+  sources.app_prod = source(auth);
+  await daily.run();
+  assert.deepEqual(daily.failures(), []);
 });
 
 test("the backup list holds known names only and marks what can be restored", async () => {
@@ -420,43 +460,27 @@ function leftovers(database: string): string[] {
   return names.filter((name) => !["app.db", "app.db-wal", "app.db-shm"].includes(name));
 }
 
-type RestoreSetup = { database: string; backup: string; events: string[] };
+type RestoreSetup = { database: string; backup: string; backupsDir: string; events: string[] };
 
 async function restoreSetup(): Promise<RestoreSetup> {
   const database = await databaseWithNotes(["before the backup"]);
-  const backup = join(tempDir(), "backups", `pre-${SHA_A}.db.gz`);
+  const backupsDir = join(tempDir(), "backups");
+  const backup = join(backupsDir, `pre-${SHA_A}.db.gz`);
   await backupDatabase(database, backup);
   withDatabase(database, (connection) =>
     connection.run("UPDATE notes SET body = 'written after the backup'"),
   );
-  return { database, backup, events: [] };
+  return { database, backup, backupsDir, events: [] };
 }
 
-function restore(setup: RestoreSetup, backup = setup.backup): Promise<void> {
-  return restoreDatabase({
+function restore(
+  setup: RestoreSetup,
+  backup = setup.backup,
+  now = "2026-03-10T08:00:00.123Z",
+): Promise<ReplacedData> {
+  return prodDatabase(setup.database, setup.backupsDir).restore({
     backup,
-    database: setup.database,
-    stopReleases: async () => {
-      const current = values(setup.database, "SELECT body FROM notes");
-      setup.events.push(`stop:${current.join()}`);
-    },
-    startRelease: async () => {
-      const current = values(setup.database, "SELECT body FROM notes");
-      setup.events.push(`start:${current.join()}`);
-    },
-  });
-}
-
-test("a restore replaces the data with the backup while the release is stopped", async () => {
-  const setup = await restoreSetup();
-  // A release that was killed can leave a write-ahead log behind.
-  writeFileSync(`${setup.database}-wal`, "stale log of the old database");
-  writeFileSync(`${setup.database}-shm`, "stale index");
-
-  // The stale files make the old database unreadable here, so only record the order.
-  await restoreDatabase({
-    backup: setup.backup,
-    database: setup.database,
+    now: new Date(now),
     stopReleases: async () => {
       setup.events.push("stop");
     },
@@ -465,17 +489,62 @@ test("a restore replaces the data with the backup while the release is stopped",
       setup.events.push(`start:${current.join()}`);
     },
   });
+}
+
+test("a restore replaces the data while the release is stopped and backs up what it replaces", async () => {
+  const setup = await restoreSetup();
+
+  const replaced = await restore(setup);
 
   assert.deepEqual(setup.events, ["stop", "start:before the backup"]);
-  assert.deepEqual(values(setup.database, "SELECT body FROM notes"), ["before the backup"]);
   assert.equal(statSync(setup.database).mode & 0o777, 0o660);
   assert.equal(await passesIntegrityCheck(setup.database), true);
   assert.deepEqual(leftovers(setup.database), []);
+
+  const name = "pre-restore-20260310T080000Z.db.gz";
+  assert.deepEqual(replaced, { kind: "backup", name });
+  assert.deepEqual(readdirSync(setup.backupsDir).sort(), [`pre-${SHA_A}.db.gz`, name]);
+  assert.equal(isRestorable(name), true);
+  const copy = await unpackedBackup(join(setup.backupsDir, name));
+  assert.deepEqual(values(copy, "SELECT body FROM notes"), ["written after the backup"]);
+});
+
+test("only the three newest backups taken before a restore are kept", async () => {
+  const setup = await restoreSetup();
+
+  for (const day of [10, 11, 12, 13])
+    await restore(setup, setup.backup, `2026-03-${day}T08:00:00Z`);
+
+  assert.deepEqual(
+    readdirSync(setup.backupsDir).filter((name) => name.startsWith("pre-restore-")),
+    ["11", "12", "13"].map((day) => `pre-restore-202603${day}T080000Z.db.gz`),
+  );
+});
+
+test("a damaged database can be replaced, and its data is kept with its newest writes", async () => {
+  const setup = await restoreSetup();
+  const live = openDatabase(setup.database);
+  live.run("PRAGMA wal_checkpoint(TRUNCATE)");
+  live.run("UPDATE notes SET body = 'only in the log'");
+  const log = readFileSync(`${setup.database}-wal`);
+  live.close(true);
+  await removeDatabaseFiles(setup.database);
+  writeFileSync(setup.database, "this is not a database");
+  // A release that was killed can leave a write-ahead log behind.
+  writeFileSync(`${setup.database}-wal`, log);
+
+  const replaced = await restore(setup);
+
+  const path = `${setup.database}.replaced`;
+  assert.deepEqual(replaced, { kind: "file", path });
+  // SQLite can move the writes from the log to the main file when it closes the database.
+  const kept = [path, `${path}-wal`].filter((file) => existsSync(file));
+  assert.ok(kept.some((file) => readFileSync(file).includes("only in the log")));
+  assert.deepEqual(values(setup.database, "SELECT body FROM notes"), ["before the backup"]);
 });
 
 test("a backup that cannot be unpacked or fails the integrity check leaves the data untouched", async () => {
   const setup = await restoreSetup();
-  const directory = join(setup.backup, "..");
   const good = gunzipSync(readFileSync(setup.backup));
   const damaged = Buffer.from(good);
   damaged.fill(0xff, 100, 4096);
@@ -488,7 +557,7 @@ test("a backup that cannot be unpacked or fails the integrity check leaves the d
   };
 
   for (const [name, content] of Object.entries(corrupt)) {
-    const file = join(directory, `${name}.db.gz`);
+    const file = join(setup.backupsDir, `${name}.db.gz`);
     writeFileSync(file, content);
 
     await assert.rejects(restore(setup, file), RestoreError, name);
@@ -497,25 +566,60 @@ test("a backup that cannot be unpacked or fails the integrity check leaves the d
   assert.deepEqual(setup.events, []);
   assert.deepEqual(values(setup.database, "SELECT body FROM notes"), ["written after the backup"]);
   assert.deepEqual(leftovers(setup.database), []);
+  assert.deepEqual(
+    readdirSync(setup.backupsDir).filter((name) => !name.endsWith(".db.gz")),
+    [],
+  );
 });
 
 test("the release is started again even when replacing the file fails", async () => {
   const setup = await restoreSetup();
 
   await assert.rejects(
-    restoreDatabase({
+    prodDatabase(setup.database, setup.backupsDir).restore({
       backup: setup.backup,
-      database: setup.database,
+      now: new Date(),
       stopReleases: async () => {
-        setup.events.push("stop");
         throw new Error("could not stop");
       },
       startRelease: async () => {
         setup.events.push("start");
       },
     }),
+    /could not stop/,
   );
+
+  assert.deepEqual(setup.events, ["start"]);
   assert.deepEqual(values(setup.database, "SELECT body FROM notes"), ["written after the backup"]);
+});
+
+test("the production database is opened only by processes of user app", async () => {
+  const database = await databaseWithNotes(["row"]);
+  const users: string[] = [];
+  const prod = prodDatabase(database, tempDir(), (spec) => users.push(spec.user));
+
+  await prod.ensure();
+  await prod.pending(drizzleDir([INIT]));
+  await prod.backup(join(tempDir(), "daily", "copy.db.gz"));
+
+  assert.deepEqual(users, ["app", "app", "app"]);
+});
+
+test("a copy that the app replaced with a link does not reach the backup", async () => {
+  const database = await databaseWithNotes(["row"]);
+  const secret = join(tempDir(), "auth.db");
+  writeFileSync(secret, "accounts");
+  const target = join(tempDir(), "copy.db.gz");
+  const prod = prodDatabase(database, tempDir(), async (spec) => {
+    const copy = spec.args.at(-1) as string;
+    await rm(copy, { force: true });
+    symlinkSync(secret, copy);
+  });
+
+  await assert.rejects(prod.backup(target));
+
+  assert.equal(existsSync(target), false);
+  assert.equal(readFileSync(secret, "utf8"), "accounts");
 });
 
 test("the auth secret is generated once and kept across boots", async () => {
@@ -550,28 +654,25 @@ test("the daily backup includes the production media database when it exists", a
   const options = {
     backupsDir,
     now: new Date("2026-03-10T08:00:00Z"),
-    keepDays: 7,
+    keep: 7,
   };
   const missing = databasePath("missing.db");
 
   const without = await runDailyBackups({
     ...options,
-    databases: { app_prod: prod, auth: missing, media_prod: missing },
+    sources: { app_prod: source(prod), auth: source(missing), media_prod: source(missing) },
   });
   const withMedia = await runDailyBackups({
     ...options,
-    databases: { app_prod: prod, auth: missing, media_prod: media },
+    sources: { app_prod: source(prod), auth: source(missing), media_prod: source(media) },
   });
 
-  assert.deepEqual(without, ["daily/app_prod-2026-03-10.db.gz"]);
+  assert.deepEqual(without.created, ["daily/app_prod-2026-03-10.db.gz"]);
   assert.equal(existsSync(missing), false);
-  assert.deepEqual(withMedia, ["daily/media_prod-2026-03-10.db.gz"]);
+  assert.deepEqual(withMedia.created, ["daily/media_prod-2026-03-10.db.gz"]);
   const copy = await unpackedBackup(join(backupsDir, "daily", "media_prod-2026-03-10.db.gz"));
   assert.deepEqual(values(copy, "SELECT bytes FROM images"), [100]);
   assert.equal(isRestorable("daily/media_prod-2026-03-10.db.gz"), false);
-  assert.deepEqual(expiredDailyBackups(["daily/media_prod-2026-03-01.db.gz"], "2026-03-10", 7), [
-    "daily/media_prod-2026-03-01.db.gz",
-  ]);
 });
 
 test("media usage counts the images that are not deleted", () => {

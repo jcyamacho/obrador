@@ -33,7 +33,8 @@ package. The root `package.json` holds only the scripts below and takes no depen
 - No check covers `appliance/`, or what a service needs when it runs in the image: its start
   command, its user, its environment, and the files it reads from disk. Verify such a change by
   building and starting the image with `docker compose up --build`. If you cannot, report the
-  change as unverified.
+  change as unverified. `appliance/smoke-test.sh <image>` starts a built image and waits until
+  its services are healthy and the website answers. CI runs it before it publishes the image.
 
 ## Toolchain
 

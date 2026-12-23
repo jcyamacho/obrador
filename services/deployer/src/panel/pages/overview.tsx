@@ -1,10 +1,12 @@
 import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
+import type { BackupFailure } from "@/db/daily-backups.ts";
 import type { MediaUsage } from "@/db/media.ts";
 import type { Status } from "@/deployer.ts";
 import { type Place, StateBadge, Time, type Visual } from "@/panel/layout.tsx";
 import type { ReleaseRecord } from "@/state.ts";
 import type { PairingResult } from "@/t3/pairing.ts";
+import { BackupFailures } from "./backup-failures.tsx";
 import { MemoryFrame } from "./memory.tsx";
 import { OpenLink } from "./open-link.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
@@ -76,6 +78,7 @@ function MediaUsageLine({ usage }: { usage: MediaUsage | null }): JSX.Element | 
 export type ReleasesView = {
   start?: Child;
   media?: MediaUsage | null;
+  backupFailures?: readonly BackupFailure[];
   // True when the installation can tell the memory of its parts apart.
   memoryByPart?: boolean;
   places?: readonly Place[];
@@ -130,6 +133,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
     <>
       <h1>On your website</h1>
       {hero}
+      <BackupFailures failures={view.backupFailures ?? []} />
       {status.running === null ? null : <RunningOperation holder={status.running} />}
       {status.pending.length === 0 ? null : (
         <section class="card pending-card">

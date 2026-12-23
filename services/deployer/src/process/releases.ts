@@ -12,6 +12,7 @@ export interface ReleaseProcesses {
   ports(): Map<string, number>;
   // Exits since the release was started. A deploy uses it to fail before the health timeout.
   restarts(id: string): number;
+  // Resolves when no release has a process left, also those that were already ending.
   stopAll(): Promise<void>;
 }
 
@@ -27,6 +28,8 @@ type Running = { port: number; supervisor: Supervisor; stopTimer: NodeJS.Timeout
 
 export function createReleaseProcesses(options: ReleaseProcessOptions): ReleaseProcesses {
   const running = new Map<string, Running>();
+  // Releases that are ending. They leave `running` at once, but still have the database open.
+  const ending = new Map<string, Promise<void>>();
 
   function supervise(id: string, port: number): Supervisor {
     const log = options.logFor(id);
@@ -57,10 +60,13 @@ export function createReleaseProcesses(options: ReleaseProcessOptions): ReleaseP
 
   async function stop(id: string): Promise<void> {
     const entry = running.get(id);
-    if (entry === undefined) return;
+    if (entry === undefined) return ending.get(id);
     if (entry.stopTimer !== null) clearTimeout(entry.stopTimer);
     running.delete(id);
-    await entry.supervisor.stop();
+
+    const end = entry.supervisor.stop().finally(() => ending.delete(id));
+    ending.set(id, end);
+    await end;
   }
 
   async function start(id: string, port: number): Promise<void> {
@@ -87,7 +93,7 @@ export function createReleaseProcesses(options: ReleaseProcessOptions): ReleaseP
     restarts: (id) => running.get(id)?.supervisor.status().restarts ?? 0,
     async stopAll() {
       const ids = [...running.keys()];
-      await Promise.all(ids.map(stop));
+      await Promise.all([...ids.map(stop), ...ending.values()]);
     },
   };
 }

@@ -51,6 +51,7 @@ function newInstallation(): Installation {
   const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
   harness.deps.database = createProdDatabase({
     database: paths.prodDb,
+    backupsDir: paths.backups,
     runner,
     childEnv: fakeChildEnv,
   });

@@ -146,3 +146,10 @@ test("a log that cannot be written loses its output and does not throw", () => {
 
   assert.doesNotThrow(() => log.write("line\n"));
 });
+
+test("each line of a secret of several lines is redacted, also when it is printed alone", () => {
+  const key = "-----BEGIN KEY-----\r\nMIIEvQIBADANBg\r\n-----END KEY-----\n";
+
+  assert.equal(redact("  2 | MIIEvQIBADANBg", [key]), "  2 | [redacted]");
+  assert.equal(redact("an unrelated line", [key]), "an unrelated line");
+});

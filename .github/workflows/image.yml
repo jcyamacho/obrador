@@ -4,7 +4,8 @@ name: Image
 # - every push to main as `latest` and `sha-<commit>`;
 # - every version tag `vX.Y.Z` as `X.Y.Z`, `X.Y` and `X`.
 # Pull requests build the image without publishing it.
-# The image is built only after the checks of every package pass.
+# The image is built only after the checks of every package pass, and published only after the
+# amd64 image started and served the website. The arm64 image is built but never started here.
 
 on:
   push:
@@ -64,7 +65,21 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
 
-      - uses: docker/build-push-action@v7
+      - name: Build the image to test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: appliance/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: obrador:smoke-test
+          cache-from: type=gha
+
+      - name: Start the image
+        run: appliance/smoke-test.sh obrador:smoke-test
+
+      - name: Build and publish every platform
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: appliance/Dockerfile

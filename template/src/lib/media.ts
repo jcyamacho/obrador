@@ -166,14 +166,14 @@ export async function uploadImage(file: File): Promise<UploadResult> {
 /**
  * Asks the media service to delete an image the user owns. Call it after the app stopped
  * using the id, so that images nobody shows do not fill the user's storage. Returns whether
- * the service accepted it.
+ * the image is gone, which is also true when it was deleted before.
  */
 export async function deleteImage(id: string): Promise<boolean> {
   try {
     const url = `/_media/api/images/${encodeURIComponent(id)}`;
     const response = await fetch(url, { method: "DELETE" });
 
-    return response.ok;
+    return response.ok || response.status === 404;
   } catch {
     return false;
   }

@@ -11,6 +11,7 @@ import type { ChildEnv } from "@/process/child-env.ts";
 import type { PartsMemory } from "@/process/memory.ts";
 import type { ReleaseProcesses } from "@/process/releases.ts";
 import type { CommandResult, CommandSpec, ProcessRunner, RunSpec } from "@/process/runner.ts";
+import type { BackupFailure } from "@/db/daily-backups.ts";
 import type { MediaUsage } from "@/db/media.ts";
 import type { Onboarding } from "@/onboarding.ts";
 import { createMemoryStateStore, EMPTY_STATE, type State, type StateStore } from "@/state.ts";
@@ -258,6 +259,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         writeFileSync(file, "backup");
         backups.push(file);
       },
+      restore: async () => null,
     },
     releases,
     proxy: {
@@ -327,6 +329,7 @@ export type FakeOperationData = {
   userVariables?: AppEnv;
   onboarding?: Onboarding;
   mediaUsage?: MediaUsage | null;
+  backupFailures?: BackupFailure[];
   memory?: PartsMemory | null;
 };
 
@@ -378,6 +381,7 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     stopAgent: (actor) => done("stopAgent", [actor]),
     startAgent: (actor) => done("startAgent", [actor]),
     backups: async () => [],
+    backupFailures: () => data.backupFailures ?? [],
     restoreBackup: (name, actor) => done("restoreBackup", [name, actor]),
     setDeployMode: (mode, actor) => done("setDeployMode", [mode, actor]),
     onboarding: async () => data.onboarding ?? { visible: false, steps: [] },

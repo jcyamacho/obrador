@@ -4,7 +4,15 @@ import type { Status } from "@/deployer.ts";
 import type { Onboarding } from "@/onboarding.ts";
 import type { PanelSettings } from "@/panel/context.ts";
 import { createPanelHandler } from "@/panel/handler.ts";
-import { emptyStatus, fakeOperations, PROD_SECRET, SHA_A, SHA_B, SHA_C } from "../helpers.ts";
+import {
+  emptyStatus,
+  type FakeOperations,
+  fakeOperations,
+  PROD_SECRET,
+  SHA_A,
+  SHA_B,
+  SHA_C,
+} from "../helpers.ts";
 
 const TOKEN = "token-that-only-traefik-knows";
 
@@ -821,7 +829,7 @@ test("in auto mode the chip's menu carries the control to require approval, on e
 
     assert.match(block, /action="\/_obrador\/deploy-mode"/, path);
     assert.match(block, /name="mode" value="approve"/, path);
-    assert.match(block, /<summary class="mode-chip">.*Publishing automatically<\/summary>/, path);
+    assert.match(block, /<summary class="mode-chip">.*Publishing automatically.*<\/summary>/, path);
   }
 });
 
@@ -1222,4 +1230,38 @@ test("a running deploy can be cancelled from the overview; a restore cannot", as
   const response = await handler(request("/_obrador/cancel", { method: "POST" }));
   assert.equal(response.headers.get("location"), "/_obrador/");
   assert.deepEqual(operations.calls, [{ name: "cancelRunning", args: ["admin@example.com"] }]);
+});
+
+test("a daily backup that failed shows on the overview and on the backups page", async () => {
+  const pages = async (operations: FakeOperations) => {
+    const handler = createPanelHandler(operations, settings);
+    const overview = await (await handler(request("/_obrador/"))).text();
+    const backups = await (await handler(request("/_obrador/backups"))).text();
+    return [overview, backups];
+  };
+
+  const failure = { database: "auth" as const, message: "disk <full>" };
+  for (const page of await pages(fakeOperations({ backupFailures: [failure] }))) {
+    assert.match(page, /No backup of the sign-in accounts: disk &lt;full&gt;/);
+  }
+  for (const page of await pages(fakeOperations())) assert.doesNotMatch(page, /No backup of/);
+});
+
+test("the button of the compact menu opens the page links and tells how many approvals wait", async () => {
+  const page = async (pending: Status["pending"]) => {
+    const operations = fakeOperations({ status: { ...emptyStatus(), pending } });
+    const response = await createPanelHandler(operations, settings)(request("/_obrador/backups"));
+    return response.text();
+  };
+  const button = (html: string) => /<button[^>]*class="menu-button"[^>]*>/.exec(html)?.[0] ?? "";
+
+  const quiet = await page([]);
+  const target = /popovertarget="([^"]+)"/.exec(button(quiet))?.[1];
+  assert.ok(target !== undefined && quiet.includes(`<div id="${target}"`));
+  assert.match(quiet, /<div id="[^"]+"[^>]* popover="auto">/);
+  assert.match(button(quiet), /aria-label="Menu"/);
+
+  const requestedAt = "2026-06-01T12:00:00.000Z";
+  const waiting = await page([{ release: SHA_A, requestedAt, requestedBy: "agent" }]);
+  assert.match(button(waiting), /aria-label="Menu, 1 awaiting approval"/);
 });

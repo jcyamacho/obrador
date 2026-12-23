@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { imageIdSchema, imageSrcSet, imageUrl, uploadImage, uploadProblem } from "@/lib/media.ts";
+import {
+  deleteImage,
+  imageIdSchema,
+  imageSrcSet,
+  imageUrl,
+  uploadImage,
+  uploadProblem,
+} from "@/lib/media.ts";
 
 const id = "Zx3k9_Qw-7LmN2pR8sT1uV";
 
@@ -99,5 +106,25 @@ describe("uploadImage", () => {
     const result = await uploadImage(new File(["x"], "photo.png"));
 
     expect(result.ok ? null : result.problem.kind).toBe("unreadable");
+  });
+});
+
+describe("deleteImage", () => {
+  const realFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it.each([
+    [204, true],
+    [404, true],
+    [403, false],
+    [500, false],
+  ])("on status %i answers that the image is gone: %p", async (status, gone) => {
+    const answer = async () => new Response(null, { status });
+    globalThis.fetch = answer as unknown as typeof fetch;
+
+    expect(await deleteImage("image-0000000000000")).toBe(gone);
   });
 });

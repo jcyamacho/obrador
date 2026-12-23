@@ -59,6 +59,7 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
       const body = releasesPage(status, {
         start,
         media,
+        backupFailures: operations.backupFailures(),
         memoryByPart,
         places,
         pairing,
@@ -110,7 +111,8 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
 
     async backups(c: PanelContext): Promise<Response> {
       const list = await operations.backups();
-      return send(c, { current: "backups", title: "Backups" }, backupsPage(list));
+      const failures = operations.backupFailures();
+      return send(c, { current: "backups", title: "Backups" }, backupsPage(list, failures));
     },
 
     // A page with only a message, for a request that the panel does not serve.

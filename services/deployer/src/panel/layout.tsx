@@ -5,6 +5,8 @@ import type { DeployMode } from "@/state.ts";
 import BASE from "./base.css" with { type: "text" };
 import { Favicon } from "./favicon.tsx";
 import STYLES from "./layout.css" with { type: "text" };
+import NAVIGATION_STYLES from "./navigation.css" with { type: "text" };
+import { Navigation, type PanelPage } from "./navigation.tsx";
 
 export type Visual = "active" | "healthy" | "failed" | "pending" | "stopped";
 
@@ -16,7 +18,7 @@ export type Place = { name: string; host: string; href: string };
 export type Shell = {
   title: string;
   deployMode: DeployMode;
-  current: "releases" | "approvals" | "logs" | "variables" | "backups";
+  current: PanelPage;
   warnings: readonly string[];
   pendingCount: number;
   notice?: Notice | undefined;
@@ -147,7 +149,8 @@ function DeployModeChip({ mode }: { mode: DeployMode }): JSX.Element {
         <details class="mode-menu">
           <summary class="mode-chip">
             <WarningIcon />
-            Publishing automatically
+            <span class="mode-long">Publishing automatically</span>
+            <span class="mode-short">Automatic</span>
           </summary>
           <div class="mode-panel">
             <p class="mode-title">The agent publishes without your review</p>
@@ -167,7 +170,8 @@ function DeployModeChip({ mode }: { mode: DeployMode }): JSX.Element {
       <details class="mode-menu">
         <summary class="mode-chip">
           <ShieldIcon />
-          Publishing after your approval
+          <span class="mode-long">Publishing after your approval</span>
+          <span class="mode-short">By approval</span>
         </summary>
         <div class="mode-panel">
           <p class="mode-title">Each change waits for your approval</p>
@@ -186,14 +190,6 @@ function DeployModeChip({ mode }: { mode: DeployMode }): JSX.Element {
     </section>
   );
 }
-
-const NAVIGATION: Array<[Shell["current"], string, string]> = [
-  ["releases", "/_obrador/", "Overview"],
-  ["approvals", "/_obrador/approvals", "Approvals"],
-  ["logs", "/_obrador/logs", "Logs"],
-  ["variables", "/_obrador/env", "Variables"],
-  ["backups", "/_obrador/backups", "Backups"],
-];
 
 // The result of an action floats over the page, so the content below keeps its place. A success
 // fades away by itself; an error stays until the admin leaves the page.
@@ -214,15 +210,6 @@ function Toast({ notice }: { notice: Notice }): JSX.Element {
 
 // The frame around every page of the panel: the bar, the warnings and the notice.
 export function Page({ shell, children }: { shell: Shell; children: Child }): JSX.Element {
-  const links = NAVIGATION.map(([key, href, label]) => {
-    const count = key === "approvals" && shell.pendingCount > 0;
-    return (
-      <a href={href} aria-current={key === shell.current ? "page" : undefined}>
-        {label}
-        {count ? <span class="count">{shell.pendingCount}</span> : null}
-      </a>
-    );
-  });
   const warnings = shell.warnings.map((warning) => (
     <p class="warning" role="alert">
       <WarningIcon />
@@ -245,14 +232,13 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
         <style>
           {raw(BASE)}
           {raw(STYLES)}
+          {raw(NAVIGATION_STYLES)}
         </style>
       </head>
       <body>
         <header class="bar">
           <span class="brand">Obrador</span>
-          <nav class="tabs-main" aria-label="Panel">
-            {links}
-          </nav>
+          <Navigation current={shell.current} pendingCount={shell.pendingCount} />
           <DeployModeChip mode={shell.deployMode} />
         </header>
         <main>

@@ -8,9 +8,13 @@ export function fileUrl(path: string): string {
   return `file:${path}`;
 }
 
+export function writeAheadLog(database: string): string {
+  return `${database}-wal`;
+}
+
 // The files SQLite keeps next to a database in WAL mode.
 export function sidecarFiles(database: string): string[] {
-  return [`${database}-wal`, `${database}-shm`];
+  return [writeAheadLog(database), `${database}-shm`];
 }
 
 // Several processes share each database file, so every connection waits on locks, uses the
@@ -59,13 +63,19 @@ export async function passesIntegrityCheck(path: string): Promise<boolean> {
   }
 }
 
-// The production directory is setgid, so a new file gets its group. Setting the group again
-// from the directory keeps this correct on a directory without the bit.
-export async function shareWithDirectoryGroup(path: string): Promise<void> {
-  const directory = await stat(dirname(path));
+// `VACUUM INTO` writes a consistent copy while other connections keep using the database.
+export function snapshotDatabase(database: string, target: string): void {
+  withDatabase(database, (connection) => connection.query("VACUUM INTO ?").run(target));
+}
+
+// Gives a file the group and mode of a database in `directoryPath`. The production directory is
+// setgid, so a file created there has its group already.
+export async function shareWithGroupOf(directoryPath: string, path: string): Promise<void> {
+  const directory = await stat(directoryPath);
   const file = await stat(path);
   if (file.gid !== directory.gid) await chown(path, -1, directory.gid);
-  await chmod(path, 0o660);
+  // Only the owner of a file can set its mode, and this also runs as another user.
+  if ((file.mode & 0o777) !== 0o660) await chmod(path, 0o660);
 }
 
 // Creates the production database before a release can. The empty file gets its group and mode
@@ -73,7 +83,7 @@ export async function shareWithDirectoryGroup(path: string): Promise<void> {
 export async function ensureDatabaseFile(path: string): Promise<void> {
   const handle = await open(path, "a", 0o660);
   await handle.close();
-  await shareWithDirectoryGroup(path);
+  await shareWithGroupOf(dirname(path), path);
   withDatabase(path, () => undefined);
 }
 

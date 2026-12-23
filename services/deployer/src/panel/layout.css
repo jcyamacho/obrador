@@ -41,42 +41,6 @@ a:hover {
   font-weight: 600;
   font-size: 15px;
 }
-.tabs-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-}
-.tabs-main a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.tabs-main a:hover {
-  color: var(--text);
-}
-.tabs-main a[aria-current="page"] {
-  background: var(--subtle);
-  color: var(--text);
-  font-weight: 500;
-}
-.count {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius);
-  background: var(--warn);
-  color: var(--surface);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-}
 
 main {
   max-width: 1040px;
@@ -914,16 +878,16 @@ pre.diff .file {
   background: var(--subtle);
   overflow-wrap: anywhere;
 }
-/* Below this width the brand, the tabs and the mode chip no longer fit on one row: the chip
-   moves up beside the brand and the tabs take a row of their own. */
-@media (max-width: 880px) {
-  .mode {
-    order: 1;
+/* A phone has no room for the full text of the mode chip beside the brand. */
+.mode-short {
+  display: none;
+}
+@media (max-width: 480px) {
+  .mode-long {
+    display: none;
   }
-  .tabs-main {
-    order: 2;
-    width: 100%;
-    overflow-x: auto;
+  .mode-short {
+    display: inline;
   }
 }
 @media (max-width: 720px) {
@@ -935,9 +899,6 @@ pre.diff .file {
   }
   .bar {
     padding: 0 16px;
-  }
-  .tabs-main a {
-    padding: 10px;
   }
   main {
     padding: 20px 16px 48px;

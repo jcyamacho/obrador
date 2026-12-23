@@ -82,7 +82,7 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 | `obrador db reset-dev` | Deletes the development database, applies the migrations and runs the seed |
 | `obrador env list` | Lists the names of the app variables, with values only for development |
 
-The CLI exits with a non-zero code on failure and prints what to do next. In `approve` mode, `obrador deploy` records a request and returns. The pipeline runs when an admin approves the request in the panel.
+The CLI exits with a non-zero code on failure and prints what to do next. In `approve` mode, `obrador deploy` records a request and returns. The pipeline runs when an admin approves the request in the panel. When a release goes live, the requests made before its own are removed.
 
 There is no CLI command to restore a database, to read production values, or to start and stop releases.
 

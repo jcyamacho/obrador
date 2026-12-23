@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "bun:test";
 import type { AppEnv, Variables } from "@/app-env.ts";
 import { createDeployer, type PanelOperations } from "@/deployer.ts";
@@ -85,7 +86,11 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
     saveUserVariables: async (env) => {
       saved.push(env);
     },
-    restoreProdDatabase: async () => undefined,
+    restoreProdDatabase: async () => ({
+      kind: "backup",
+      name: "pre-restore-20260601T120000Z.db.gz",
+    }),
+    backupFailures: () => [],
     readMemory: async (previewGroup) => ({
       website: 0,
       agent: 0,
@@ -205,6 +210,63 @@ test("approving a pending request deploys that commit and clears the request", a
   const state = await harness.state.read();
   assert.equal(activeRelease(state)?.id, SHA_A);
   assert.deepEqual(state.pending, []);
+});
+
+test("a release that goes live drops the requests made before its own and keeps the newer ones", async () => {
+  const older = "1".repeat(40);
+  const newer = "2".repeat(40);
+  const request = (release: string, day: string) => ({
+    release,
+    requestedAt: `2026-05-${day}T00:00:00.000Z`,
+    requestedBy: "agent",
+  });
+  const pending = [request(older, "01"), request(SHA_A, "02"), request(newer, "03")];
+  const releasesPending = async (harness: Harness) => {
+    const state = await harness.state.read();
+    return state.pending.map((entry) => entry.release);
+  };
+
+  const approved = setup("approve", { initial: { ...seedState(), pending } });
+  const started = await approved.deployer.approve(SHA_A, "admin@example.com");
+  assert.ok(started.ok);
+  await started.finished;
+  assert.deepEqual(await releasesPending(approved.harness), [newer]);
+
+  const automatic = setup("auto", { initial: { ...seedState(), pending } });
+  await automatic.deployer.deploy("agent", () => undefined);
+  assert.deepEqual(await releasesPending(automatic.harness), []);
+
+  const failed = setup("approve", { initial: { ...seedState(), pending }, healthy: false });
+  const failing = await failed.deployer.approve(SHA_A, "admin@example.com");
+  assert.ok(failing.ok);
+  await failing.finished;
+  assert.deepEqual(await releasesPending(failed.harness), [older, newer]);
+});
+
+test("the website cannot be restarted while another operation runs", async () => {
+  const hold = gate();
+  const { deployer } = setup("auto", { gate: hold.wait });
+  const running = deployer.deploy("agent", () => undefined);
+
+  const refused = await deployer.restartRelease("admin@example.com");
+  hold.open();
+  await running;
+
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /A deploy started by agent/);
+  assert.equal((await deployer.restartRelease("admin@example.com")).ok, true);
+  assert.equal((await deployer.status()).running, null);
+});
+
+test("a restore says where the data that it replaced is", async () => {
+  const { deployer, harness } = setup("auto");
+  const name = `pre-${SHA_A}.db.gz`;
+  writeFileSync(join(harness.paths.backups, name), "backup");
+
+  const result = await deployer.restoreBackup(name, "admin@example.com");
+
+  assert.equal(result.ok, true);
+  assert.match(result.message, /replaced is in pre-restore-20260601T120000Z\.db\.gz/);
 });
 
 test("a commit that is not pending cannot be approved", async () => {

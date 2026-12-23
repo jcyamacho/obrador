@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import { pageTitle } from "@/lib/site";
 import { getAuthSettings } from "@/server/auth-settings";
 
@@ -41,7 +42,7 @@ function ForgotPasswordPage() {
 
 function RecoveryForm() {
   const [requested, setRequested] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -49,18 +50,20 @@ function RecoveryForm() {
     const email = String(new FormData(event.currentTarget).get("email"));
 
     setPending(true);
-    setFailed(false);
-    const result = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+    setError(null);
+    const problem = await problemOf(async () => {
+      const result = await authClient.requestPasswordReset({
+        email,
+        redirectTo: "/reset-password",
+      });
+
+      // The auth server answers the same way for a known and an unknown address. An error here
+      // means the request itself failed, so it says nothing about the address either.
+      return result.error ? "The request could not be sent. Try again." : null;
+    });
     setPending(false);
-
-    // The auth server answers the same way for a known and an unknown address. An error here
-    // means the request itself failed, so it says nothing about the address either.
-    if (result.error) {
-      setFailed(true);
-      return;
-    }
-
-    setRequested(true);
+    setError(problem);
+    setRequested(problem === null);
   }
 
   if (requested) {
@@ -83,10 +86,10 @@ function RecoveryForm() {
   return (
     <AuthCard title="Forgot password" description="We send a link to choose a new one.">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        {failed && (
+        {error && (
           <Alert variant="destructive">
             <TriangleAlert />
-            <AlertDescription>The request could not be sent. Try again.</AlertDescription>
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
         <Field>

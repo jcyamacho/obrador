@@ -1,0 +1,91 @@
+.panel-menu a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.panel-menu a:hover {
+  color: var(--text);
+}
+.panel-menu a[aria-current="page"] {
+  background: var(--subtle);
+  color: var(--text);
+}
+.count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius);
+  background: var(--warn);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.panel-menu:popover-open {
+  inset: 60px auto auto 12px;
+  width: min(260px, calc(100vw - 24px));
+  max-height: calc(100dvh - 72px);
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+.panel-menu:popover-open a {
+  min-height: 44px;
+  font-size: 15px;
+}
+.panel-menu:popover-open .count {
+  margin-left: auto;
+}
+
+/* The links are a popover at every width. Here they stay in the bar, as if they were not one. A
+   menu that is open when the window grows keeps its shape until it closes. */
+@media (width > 880px) {
+  .menu-button {
+    display: none;
+  }
+  .panel-menu:not(:popover-open) {
+    position: static;
+    display: flex;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+}
+
+@media (width <= 880px) {
+  .bar {
+    column-gap: 4px;
+  }
+  .navigation {
+    order: -1;
+  }
+  /* The icon, not the edge of the button, lines up with the content of the page. */
+  .menu-button {
+    min-width: 40px;
+    height: 40px;
+    margin-left: -12px;
+    padding: 0 11px;
+    border-color: transparent;
+    background: none;
+  }
+  .menu-button .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .menu-button:has(+ :popover-open) {
+    background: var(--subtle);
+  }
+}

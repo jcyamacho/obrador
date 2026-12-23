@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { db } from "@/db";
-import { deleteProfile } from "@/db/profiles";
+import { deleteProfile, readAvatar } from "@/db/profiles";
 import { env } from "@/env";
 import { hasRole } from "@/lib/session";
 import { getSession, requireRole } from "@/server/auth";
@@ -53,14 +53,22 @@ export const getAdminLinks = createServerFn({ method: "GET" }).handler(
 
 const deletedUserSchema = z.object({ userId: z.string().min(1) });
 
+/** The id of the photo of a user whose account is being deleted, or null. Only for admins. */
+export const readUserPhoto = createServerFn({ method: "GET" })
+  .validator(deletedUserSchema)
+  .handler(async ({ data }): Promise<string | null> => {
+    await requireRole("admin");
+    return readAvatar(db, data.userId);
+  });
+
 /**
- * Deletes what the app stores about a user whose account is being deleted, and returns the id of
- * the user's photo, or null. The account itself belongs to the auth server. Unlike the functions
- * for a user's own data, this one takes a user id, so it is only for admins.
+ * Deletes what the app stores about a user whose account is being deleted. The account itself
+ * belongs to the auth server. Unlike the functions for a user's own data, this one takes a user
+ * id, so it is only for admins.
  */
 export const deleteUserData = createServerFn({ method: "POST" })
   .validator(deletedUserSchema)
-  .handler(async ({ data }): Promise<string | null> => {
+  .handler(async ({ data }): Promise<void> => {
     const { user } = await requireRole("admin");
 
     if (data.userId === user.id) {
@@ -68,7 +76,7 @@ export const deleteUserData = createServerFn({ method: "POST" })
     }
 
     try {
-      return await deleteProfile(db, data.userId);
+      await deleteProfile(db, data.userId);
     } catch (error) {
       // The admin's page only says that the deletion failed. The cause, such as a table that still
       // references the profile, is for whoever reads the app's log.

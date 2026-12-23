@@ -76,12 +76,6 @@ export async function lastAppliedMillis(database: string): Promise<number | null
   });
 }
 
-export async function pendingTags(database: string, drizzleDir: string): Promise<string[]> {
-  const journal = await readJournal(drizzleDir);
-  const last = await lastAppliedMillis(database);
-  return pendingMigrations(journal, last).map((entry) => entry.tag);
-}
-
 // Number of rows that break a foreign key, as `PRAGMA foreign_key_check` reports them.
 export type MigrationResult = { foreignKeyViolations: number };
 

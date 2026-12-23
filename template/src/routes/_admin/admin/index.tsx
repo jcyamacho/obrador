@@ -42,7 +42,7 @@ import { deleteImage } from "@/lib/media";
 import { pageTitle } from "@/lib/site";
 import { deleteUser } from "@/lib/user-deletion";
 import { userListPage, userListSearchSchema } from "@/lib/user-list";
-import { deleteUserData } from "@/server/admin";
+import { deleteUserData, readUserPhoto } from "@/server/admin";
 import { getAuthSettings } from "@/server/auth-settings";
 
 export const Route = createFileRoute("/_admin/admin/")({
@@ -78,6 +78,7 @@ function AdminPage() {
   // The dialog keeps its content while it animates out, so whether it is open is separate.
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const readPhoto = useServerFn(readUserPhoto);
   const removeData = useServerFn(deleteUserData);
 
   function search(next: string) {
@@ -123,8 +124,9 @@ function AdminPage() {
     const deleted = await apply(() =>
       deleteUser({
         block: () => blockUser(user.id),
-        deleteData: () => removeData({ data: { userId: user.id } }),
+        readPhoto: () => readPhoto({ data: { userId: user.id } }),
         deleteImage,
+        deleteData: () => removeData({ data: { userId: user.id } }),
         deleteAccount: () => deleteAccount(user.id),
       }),
     );

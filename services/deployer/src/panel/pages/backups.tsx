@@ -1,6 +1,8 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { BackupInfo } from "@/db/backup.ts";
+import type { BackupFailure } from "@/db/daily-backups.ts";
 import { Time } from "@/panel/layout.tsx";
+import { BackupFailures } from "./backup-failures.tsx";
 
 function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -35,13 +37,18 @@ function BackupRow({ backup }: { backup: BackupInfo }): JSX.Element {
   );
 }
 
-export function backupsPage(backups: readonly BackupInfo[]): JSX.Element {
+export function backupsPage(
+  backups: readonly BackupInfo[],
+  failures: readonly BackupFailure[],
+): JSX.Element {
   return (
     <>
       <h1>Backups</h1>
+      <BackupFailures failures={failures} />
       <p class="lead">
-        A restore replaces the production database with the backup. Data written after the backup is
-        lost. The release restarts.
+        A restore replaces the production database with the backup, so the website goes back to the
+        data of that moment. The data it replaces becomes a backup in this list, and the release
+        restarts.
       </p>
       <p class="lead">
         Backups hold the image records, not the image files. A deleted image can be recovered for 30

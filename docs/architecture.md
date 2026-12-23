@@ -112,7 +112,7 @@ There are five SQLite databases, one file each, in separate directories. File ow
 | Database | File | Who can open it |
 | --- | --- | --- |
 | Auth | `/data/db/auth/auth.db` | `obrador`: the auth server, and the deployer for backups |
-| Production | `/data/db/prod/app.db` | `app` and `obrador`: the active release and the migrations as `app`, and the deployer for backups and restores |
+| Production | `/data/db/prod/app.db` | `app`: the active release, the migrations, and the processes that the deployer starts to read or copy the database. The deployer itself, as `obrador`, only replaces the file in a restore |
 | Development | `/data/db/dev/app.db` | `agent`: the agent and the live preview |
 | Media index, website | `/data/media/prod/media.db` | `obrador`: the media service, and the deployer for backups and usage figures |
 | Media index, preview | `/data/media/dev/media.db` | `obrador`: the media service |
@@ -135,7 +135,7 @@ The volume must be a local disk, because SQLite's locking is not reliable on a n
 ├── media/                uploaded images and their index: prod, dev
 ├── secrets/              the generated auth secret
 ├── env/                  rendered environment files for production and development
-├── backups/              pre-migration copies, and daily copies of the production, auth and media index databases, kept 7 days
+├── backups/              pre-migration copies, and the newest 7 daily copies of the production, auth and media index databases, and the data that a restore replaced
 ├── acme/                 certificates, when TLS_MODE=acme
 └── logs/                 deploy, release and preview logs
 ```

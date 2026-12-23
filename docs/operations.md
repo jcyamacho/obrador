@@ -54,6 +54,8 @@ The bar at the top of every page of the panel shows the current deploy mode as a
 
 A change of mode applies to the next deploy request, without a restart. Switching to `auto` publishes nothing by itself: requests that were already waiting still need an approval or a rejection.
 
+When a release goes live, the requests made before its own disappear from the Approvals page, because approving one of them would take the website back to older code. To go back to an older version, use a rollback.
+
 `DEPLOY_MODE` only sets the mode of a new installation. After the first change in the panel, the stored choice applies, even when the variable has a different value. The agent has no command to change the mode.
 
 ## App variables
@@ -69,15 +71,20 @@ Keys that the app needs, such as third-party API keys, are managed on the Variab
 | Backup | When | Where | Kept |
 | --- | --- | --- | --- |
 | Before a migration | Before each deploy that has pending migrations | `/data/backups/pre-<release>.db.gz` | As long as its release is kept (`RELEASES_KEEP`) |
-| Daily | Once a day: the production app database, the auth database and the production image index (`media.db`) | `/data/backups/daily/app_prod-<date>.db.gz`, `/data/backups/daily/auth-<date>.db.gz`, `/data/backups/daily/media_prod-<date>.db.gz` | 7 days |
+| Daily | Once a day: the production app database, the auth database and the production image index (`media.db`) | `/data/backups/daily/app_prod-<date>.db.gz`, `/data/backups/daily/auth-<date>.db.gz`, `/data/backups/daily/media_prod-<date>.db.gz` | The newest 7 of each database |
+| Before a restore | When you restore a backup: the production app database as it was | `/data/backups/pre-restore-<time>.db.gz` | The newest 3 |
 
 A backup is a gzip-compressed copy of the SQLite file. It is taken with `VACUUM INTO`, so it is consistent while the app is running. Backups are stored on the same volume as the databases. To survive the loss of the volume, copy `/data/backups` elsewhere or use your platform's volume backups.
 
+If a daily backup fails, the others still run and the deployer tries again every hour. Until it succeeds, the Overview and Backups pages of the panel show which database has no backup and why.
+
 ### Restoring production
 
-Use the Backups page. The deployer unpacks the backup and checks its integrity. It then stops the active release, replaces the production database file and starts the release again. If a backup fails the check, the current data stays unchanged.
+Use the Backups page. The deployer unpacks the backup and checks its integrity. It then stops every process of the app, backs up the current data, replaces the production database file and starts the release again. If a backup fails the check, the current data stays unchanged.
 
-A restore loses everything written after the backup was taken. It changes data, not code: if the current release needs a newer schema than the backup has, also roll back to the matching release.
+After a restore, the website no longer has what was written after the backup was taken. That data is in the `pre-restore` backup, which you can restore in the same way. If the current data cannot be backed up, for example because the file is damaged, the deployer keeps the file next to the database as `/data/db/prod/app.db.replaced`. The next restore that cannot back up the data overwrites that file.
+
+A restore changes data, not code: if the current release needs a newer schema than the backup has, also roll back to the matching release.
 
 The agent has no command to restore a backup.
 

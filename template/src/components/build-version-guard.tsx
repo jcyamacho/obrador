@@ -10,7 +10,7 @@ import { buildId, decideVersionAction, type VersionTrigger } from "@/lib/build-v
 
 const reloadedForKey = "obrador:reloaded-for-build";
 
-// The newer build seen while the tab was idle. The next navigation loads its page as a document.
+// The newer build that this tab has not loaded yet. The next navigation loads its page as a document.
 let newerBuildSeen: string | null = null;
 
 let noticeVisible = false;
@@ -95,6 +95,7 @@ function react(trigger: VersionTrigger, serverId: string | null, href = window.l
   } else if (action === "reload" && serverId) {
     reloadOnce(serverId, href);
   } else if (action === "notify") {
+    newerBuildSeen = serverId;
     showNotice();
   }
 }

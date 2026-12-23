@@ -168,6 +168,12 @@ export function withoutPending(state: State, release: string): State {
   return { ...state, pending: state.pending.filter((entry) => entry.release !== release) };
 }
 
+// A release that went live replaces the requests made before its own: approving one of them would
+// take the website back to older code.
+export function withoutPendingUntil(state: State, requestedAt: string): State {
+  return { ...state, pending: state.pending.filter((entry) => entry.requestedAt > requestedAt) };
+}
+
 export function withoutReleases(state: State, ids: readonly string[]): State {
   return { ...state, releases: state.releases.filter((release) => !ids.includes(release.id)) };
 }
@@ -280,7 +286,7 @@ export function createFileStateStore(file: string): StateStore {
 }
 
 export type LockHolder = {
-  operation: "deploy" | "rollback" | "restore" | "stop of the agent";
+  operation: "deploy" | "rollback" | "restore" | "restart of the website" | "stop of the agent";
   by: string;
   since: string;
 };

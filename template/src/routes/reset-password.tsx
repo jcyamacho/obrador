@@ -8,6 +8,7 @@ import { PasswordField } from "@/components/password-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import {
   isExpiredTokenError,
   type PasswordFieldErrors,
@@ -71,20 +72,27 @@ function ResetForm({ token, onExpired }: { token: string; onExpired: () => void 
     setFieldErrors({});
     setError(null);
     setPending(true);
-    const result = await authClient.resetPassword({ newPassword: parsed.data.newPassword, token });
+    const { newPassword } = parsed.data;
+    const problem = await problemOf(async () => {
+      const result = await authClient.resetPassword({ newPassword, token });
 
-    if (isExpiredTokenError(result.error)) {
-      onExpired();
-      return;
-    }
+      if (isExpiredTokenError(result.error)) {
+        onExpired();
+        return null;
+      }
 
-    if (result.error) {
-      setError(result.error.message ?? "The password was not changed. Try again.");
+      if (result.error) {
+        return result.error.message ?? "The password was not changed. Try again.";
+      }
+
+      await navigate({ to: "/login", search: { passwordReset: true } });
+      return null;
+    });
+
+    if (problem !== null) {
+      setError(problem);
       setPending(false);
-      return;
     }
-
-    await navigate({ to: "/login", search: { passwordReset: true } });
   }
 
   return (

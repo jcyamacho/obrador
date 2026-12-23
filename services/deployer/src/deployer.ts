@@ -11,7 +11,9 @@ import {
   withVariable,
 } from "./app-env.ts";
 import { type BackupInfo, isRestorable, listBackups } from "./db/backup.ts";
+import type { BackupFailure } from "./db/daily-backups.ts";
 import { type MediaUsage, readMediaUsage } from "./db/media.ts";
+import type { ReplacedData } from "./db/prod.ts";
 import { sidecarFiles } from "./db/sqlite.ts";
 import { writeFileAtomic } from "./files.ts";
 import type { Diff } from "./git/mirror.ts";
@@ -108,6 +110,8 @@ export interface PanelOperations extends SocketOperations {
   stopAgent(actor: string): Promise<Result>;
   startAgent(actor: string): Promise<Result>;
   backups(): Promise<BackupInfo[]>;
+  // The databases that the last daily backup could not copy.
+  backupFailures(): BackupFailure[];
   restoreBackup(name: string, actor: string): Promise<Result>;
   pairingLink(baseUrl: string): Promise<PairingResult>;
   // Finds the address that opens the agent in the browser that sent `cookies`. A browser that is
@@ -138,7 +142,8 @@ export type DeployerDeps = {
   // Stores the user variables and rewrites both rendered env files.
   saveUserVariables(env: AppEnv): Promise<void>;
   // Replaces the production database with the given backup file.
-  restoreProdDatabase(backup: string): Promise<void>;
+  restoreProdDatabase(backup: string): Promise<ReplacedData>;
+  backupFailures(): BackupFailure[];
   createPairingLink(baseUrl: string): Promise<PairingResult>;
   readBrowserLink(cookies: string | undefined): Promise<BrowserLink>;
   // `previewGroup` is the process group of the preview's dev server, or null when it is not
@@ -146,6 +151,12 @@ export type DeployerDeps = {
   readMemory(previewGroup: number | null): Promise<PartsMemory | null>;
   modelCredentialConfigured: boolean;
 };
+
+function describeReplaced(replaced: ReplacedData): string {
+  if (replaced === null) return "";
+  if (replaced.kind === "backup") return ` The data it replaced is in ${replaced.name}.`;
+  return ` The data it replaced could not be backed up. Its files are kept in ${replaced.path}.`;
+}
 
 export function createDeployer(deps: DeployerDeps): PanelOperations {
   const { pipeline } = deps;
@@ -295,7 +306,8 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
       log.info("Deploy of {release} approved by {actor}", { release, actor });
       const caller = `${pending.requestedBy}, approved by ${actor}`;
-      const request = { caller, sha: release, signal: held.signal };
+      const { requestedAt } = pending;
+      const request = { caller, sha: release, requestedAt, signal: held.signal };
       const finished = runDeploy(pipeline, request, () => undefined).finally(held.release);
       return { ok: true, finished };
     },
@@ -438,8 +450,16 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       const active = activeRelease(current);
       if (active === undefined) return { ok: false, message: "No release is active." };
 
+      // A restore replaces the database while no release runs.
+      const unlock = acquire("restart of the website", actor);
+      if (unlock === null) return { ok: false, message: busyMessage() };
+
       log.info("Release {release} restarted by {actor}", { release: active.id, actor });
-      await pipeline.releases.restart(active.id);
+      try {
+        await pipeline.releases.restart(active.id);
+      } finally {
+        unlock();
+      }
       return { ok: true, message: "The active release is restarting with the current variables." };
     },
 
@@ -516,6 +536,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     },
 
     backups: () => listBackups(paths.backups),
+    backupFailures: deps.backupFailures,
     mediaUsage: async () => readMediaUsage(paths.mediaProdDb),
     memory: () => deps.readMemory(deps.preview.status().pid),
 
@@ -533,8 +554,9 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
       log.warn("Restore of {name} into production started by {actor}", { name, actor });
       try {
-        await deps.restoreProdDatabase(file);
-        return { ok: true, message: `The production database now holds the data of ${name}.` };
+        const replaced = await deps.restoreProdDatabase(file);
+        const restored = `The production database now holds the data of ${name}.`;
+        return { ok: true, message: `${restored}${describeReplaced(replaced)}` };
       } catch (error) {
         const message = errorMessage(error);
         log.error("Restore of {name} failed: {message}", { name, message });

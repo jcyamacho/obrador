@@ -11,6 +11,14 @@ function Icon({ children }: { children: Child }): JSX.Element {
   );
 }
 
+export function MenuIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </Icon>
+  );
+}
+
 export function OpenIcon(): JSX.Element {
   return (
     <Icon>

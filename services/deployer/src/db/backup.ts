@@ -1,22 +1,43 @@
-import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { isReleaseId } from "@/release-id.ts";
-import { withDatabase } from "./sqlite.ts";
+import { snapshotDatabase } from "./sqlite.ts";
 
-export type BackedUpDatabase = "app_prod" | "auth" | "media_prod";
+export const BACKED_UP_DATABASES = ["app_prod", "auth", "media_prod"] as const;
+export type BackedUpDatabase = (typeof BACKED_UP_DATABASES)[number];
 
 export type BackupName =
   | { kind: "pre-migration"; release: string }
+  | { kind: "pre-restore"; time: string }
   | { kind: "daily"; database: BackedUpDatabase; date: string };
 
 const PRE_MIGRATION = /^pre-([0-9a-z]+)\.db\.gz$/;
+const PRE_RESTORE = /^pre-restore-([0-9]{8}T[0-9]{6}Z)\.db\.gz$/;
 const DAILY = /^daily\/(app_prod|auth|media_prod)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.db\.gz$/;
 
 export function preMigrationBackupName(release: string): string {
   return `pre-${release}.db.gz`;
+}
+
+// The data that a restore replaced.
+export function preRestoreBackupName(now: Date): string {
+  const time = now
+    .toISOString()
+    .replace(/\.[0-9]+/, "")
+    .replaceAll(/[-:]/g, "");
+  return `pre-restore-${time}.db.gz`;
+}
+
+const PRE_RESTORE_KEEP = 3;
+
+// The backups taken before a restore, past the newest ones.
+export function expiredPreRestoreBackups(names: readonly string[]): string[] {
+  const oldestFirst = names.filter((name) => PRE_RESTORE.test(name)).sort();
+  return oldestFirst.slice(0, -PRE_RESTORE_KEEP);
 }
 
 export function dailyBackupName(database: BackedUpDatabase, date: string): string {
@@ -27,6 +48,9 @@ export function dailyBackupName(database: BackedUpDatabase, date: string): strin
 export function parseBackupName(name: string): BackupName | null {
   const pre = PRE_MIGRATION.exec(name);
   if (pre !== null && isReleaseId(pre[1])) return { kind: "pre-migration", release: pre[1] };
+
+  const preRestore = PRE_RESTORE.exec(name);
+  if (preRestore !== null) return { kind: "pre-restore", time: preRestore[1] as string };
 
   const daily = DAILY.exec(name);
   if (daily !== null) {
@@ -39,51 +63,44 @@ export function parseBackupName(name: string): BackupName | null {
 // Only backups of the production app database can be restored from the panel.
 export function isRestorable(name: string): boolean {
   const parsed = parseBackupName(name);
-  return parsed !== null && (parsed.kind === "pre-migration" || parsed.database === "app_prod");
+  return parsed !== null && (parsed.kind !== "daily" || parsed.database === "app_prod");
 }
 
 export function utcDate(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-// Daily backup names older than `keepDays` days, counting today as day one.
-export function expiredDailyBackups(
-  names: readonly string[],
-  today: string,
-  keepDays: number,
-): string[] {
-  const cutoff = new Date(`${today}T00:00:00Z`);
-  cutoff.setUTCDate(cutoff.getUTCDate() - (keepDays - 1));
-  const oldest = utcDate(cutoff);
+// The backup only gets its final name once the compressed copy is complete.
+export async function compressTo(target: string, copy: Readable): Promise<void> {
+  const partial = `${target}.partial`;
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
 
-  return names.filter((name) => {
-    const parsed = parseBackupName(name);
-    return parsed?.kind === "daily" && parsed.date < oldest;
-  });
+  try {
+    await pipeline(copy, createGzip(), createWriteStream(partial, { mode: 0o600 }));
+    await rename(partial, target);
+  } finally {
+    await rm(partial, { force: true });
+  }
 }
 
-// `VACUUM INTO` writes a consistent copy while other connections keep using the database. The
-// backup only gets its final name once the compressed copy is complete.
+// For a database in a directory that only the deployer's user can write. The production app
+// database is not one of them: see `createProdDatabase`.
 export async function backupDatabase(database: string, target: string): Promise<void> {
   const snapshot = `${target}.snapshot`;
-  const partial = `${target}.partial`;
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
   await rm(snapshot, { force: true });
 
   try {
-    withDatabase(database, (connection) => connection.query("VACUUM INTO ?").run(snapshot));
-    const compressed = createWriteStream(partial, { mode: 0o600 });
-    await pipeline(createReadStream(snapshot), createGzip(), compressed);
-    await rename(partial, target);
+    snapshotDatabase(database, snapshot);
+    await compressTo(target, createReadStream(snapshot));
   } finally {
     await rm(snapshot, { force: true });
-    await rm(partial, { force: true });
   }
 }
 
 export type BackupInfo = { name: string; bytes: number; modifiedAt: string; restorable: boolean };
 
-async function namesIn(directory: string, prefix: string): Promise<string[]> {
+export async function namesIn(directory: string, prefix: string): Promise<string[]> {
   try {
     const entries = await readdir(directory, { withFileTypes: true });
     return entries.filter((entry) => entry.isFile()).map((entry) => `${prefix}${entry.name}`);
@@ -110,33 +127,4 @@ export async function listBackups(backupsDir: string): Promise<BackupInfo[]> {
     }),
   );
   return infos.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
-}
-
-export type DailyBackupOptions = {
-  backupsDir: string;
-  databases: Record<BackedUpDatabase, string>;
-  now: Date;
-  keepDays: number;
-};
-
-// Takes today's backups when they are missing and deletes the ones past retention. A database
-// that does not exist yet is skipped, never created. Returns the names it created.
-export async function runDailyBackups(options: DailyBackupOptions): Promise<string[]> {
-  const today = utcDate(options.now);
-  const existing = await namesIn(join(options.backupsDir, "daily"), "daily/");
-  const created: string[] = [];
-
-  for (const database of ["app_prod", "auth", "media_prod"] as const) {
-    const name = dailyBackupName(database, today);
-    const source = options.databases[database];
-    if (existing.includes(name) || !existsSync(source)) continue;
-
-    await backupDatabase(source, join(options.backupsDir, name));
-    created.push(name);
-  }
-
-  for (const name of expiredDailyBackups(existing, today, options.keepDays)) {
-    await rm(join(options.backupsDir, name), { force: true });
-  }
-  return created;
 }

@@ -41,10 +41,19 @@ describe("decideVersionAction", () => {
     expect(decideVersionAction({ ...behind, trigger: "server-fn-error" })).toBe("reload");
   });
 
-  it("only notifies after a failed server function call when a form has unsaved input", () => {
-    const situation = { ...behind, trigger: "server-fn-error" as const, hasUnsavedInput: true };
+  it.each(["chunk-error", "server-fn-error"] as const)(
+    "only notifies on %s when a form has unsaved input",
+    (trigger) => {
+      const situation = { ...behind, trigger, hasUnsavedInput: true };
 
-    expect(decideVersionAction(situation)).toBe("notify");
+      expect(decideVersionAction(situation)).toBe("notify");
+    },
+  );
+
+  it("loads the next page when the user leaves a form with unsaved input", () => {
+    const situation = { ...behind, trigger: "navigation" as const, hasUnsavedInput: true };
+
+    expect(decideVersionAction(situation)).toBe("reload");
   });
 
   it.each(["visible", "navigation", "chunk-error", "server-fn-error"] as const)(

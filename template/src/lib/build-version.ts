@@ -59,7 +59,9 @@ export function decideVersionAction(situation: VersionSituation): VersionAction 
     return "reload-on-navigation";
   }
 
-  if (trigger === "server-fn-error" && hasUnsavedInput) {
+  // A page file also loads when the pointer is over a link, so this is not yet a decision to
+  // leave the form. A navigation is one, and it loses the input with or without a reload.
+  if (trigger !== "navigation" && hasUnsavedInput) {
     return "notify";
   }
 

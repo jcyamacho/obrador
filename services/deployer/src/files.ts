@@ -53,12 +53,14 @@ export class UntrustedFileError extends Error {
   }
 }
 
-// Opens a file that the agent produced. A symlink or a hard link could point at a file that only
+// Opens a file that the agent or the app produced. A symlink or a hard link could point at a file that only
 // the deployer can read, so both are refused.
 export async function openUntrustedFile(path: string, maxBytes: number): Promise<FileHandle> {
   let handle: FileHandle;
   try {
-    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    // Without O_NONBLOCK, opening a named pipe would wait for a writer forever.
+    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+    handle = await open(path, flags);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     throw new UntrustedFileError(`Cannot open ${path} (${code ?? "unknown error"}).`);

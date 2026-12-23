@@ -92,7 +92,7 @@ You manage the website in the panel:
 - **Approvals**: when publishing needs your approval, the agent's changes wait here with a list of what they change.
 - **Logs**: the build log of each publish and the output of each version.
 - **Variables**: keys your website needs, such as a payments key, with one value for the live website and one for the preview. The agent never sees the live values. A new live value takes effect at the next publish, or when you restart the live version from this page.
-- **Backups**: restore the website's data from before a change or from any of the last seven days. A restore loses what was written after the backup. The sign-in accounts can only be restored by hand, as [Operations](docs/operations.md#restoring-the-auth-database) explains, and a deleted image cannot be restored.
+- **Backups**: restore the website's data from before a change or from one of the last seven daily backups. The data that a restore replaces becomes a backup too. The sign-in accounts can only be restored by hand, as [Operations](docs/operations.md#restoring-the-auth-database) explains, and a deleted image cannot be restored.
 
 The Overview page has the buttons that open the website, the agent and the preview.
 

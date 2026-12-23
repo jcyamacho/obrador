@@ -8,9 +8,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import { pageTitle } from "@/lib/site";
-import { destinationAfterSignIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
@@ -63,23 +64,28 @@ function SignupForm({ requested }: { requested: string | undefined }) {
 
     setPending(true);
     setError(null);
-    const result = await authClient.signUp.email({ name, email, password });
+    const problem = await problemOf(async () => {
+      const result = await authClient.signUp.email({ name, email, password });
 
-    if (result.error) {
-      setError(result.error.message ?? "Sign-up failed. Try again.");
+      if (result.error) {
+        return result.error.message ?? "Sign-up failed. Try again.";
+      }
+
+      // Without a token the account exists but has no session yet: the auth server waits for the
+      // email address to be verified.
+      if (!result.data.token) {
+        setAwaitingVerification(true);
+        return null;
+      }
+
+      await openPageAfterSignIn(requested);
+      return null;
+    });
+
+    if (problem !== null) {
+      setError(problem);
       setPending(false);
-      return;
     }
-
-    // Without a token the account exists but has no session yet: the auth server waits for the
-    // email address to be verified.
-    if (!result.data.token) {
-      setAwaitingVerification(true);
-      return;
-    }
-
-    const destination = await destinationAfterSignIn(requested);
-    window.location.assign(destination);
   }
 
   if (awaitingVerification) {

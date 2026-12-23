@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import { hasRole, type Session } from "@/lib/session";
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -83,9 +84,12 @@ function SignOutButton() {
 
   async function signOut() {
     setPending(true);
-    const result = await authClient.signOut();
+    const problem = await problemOf(async () => {
+      const result = await authClient.signOut();
+      return result.error ? "The sign-out failed." : null;
+    });
 
-    if (result.error) {
+    if (problem !== null) {
       setPending(false);
       return;
     }

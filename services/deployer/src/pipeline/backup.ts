@@ -16,6 +16,6 @@ export async function backupBeforeMigration(run: Run): Promise<string[]> {
 
   const name = preMigrationBackupName(run.id);
   note(run, "backup", `Pending migrations: ${pending.join(", ")}. Backing up to ${name}.`);
-  await deps.database.backup(join(deps.paths.backups, name));
+  await deps.database.backup(join(deps.paths.backups, name), run.signal);
   return pending;
 }

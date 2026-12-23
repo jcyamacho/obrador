@@ -6,9 +6,9 @@ import { createSocketHandler } from "./api/router.ts";
 import { createFileAppEnvSource, readAppEnv, writeAppEnv } from "./app-env.ts";
 import { boot } from "./boot.ts";
 import { type Config, loadConfigOrExit } from "./config.ts";
-import { runDailyBackups } from "./db/backup.ts";
-import { createProdDatabase } from "./db/prod.ts";
-import { restoreDatabase } from "./db/restore.ts";
+import { backupDatabase } from "./db/backup.ts";
+import { type BackupSource, createDailyBackups } from "./db/daily-backups.ts";
+import { createProdDatabase, type ReplacedData } from "./db/prod.ts";
 import { ensureDirectories } from "./db/sqlite.ts";
 import { createDeployer } from "./deployer.ts";
 import { renderEnvFiles, resolveEnvFileGroups } from "./env-files.ts";
@@ -32,7 +32,7 @@ import { readBrowserLink } from "./t3/session.ts";
 
 const log = moduleLogger("main");
 const HOUR_MS = 60 * 60 * 1000;
-const DAILY_BACKUP_DAYS = 7;
+const DAILY_BACKUPS_KEEP = 7;
 const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 // What both servers pass to `Bun.serve`. No request of the deployer carries more than a short
@@ -154,6 +154,12 @@ async function main(): Promise<void> {
         : { url: config.gitRemoteUrl, token: config.gitRemoteToken },
   });
 
+  const database = createProdDatabase({
+    database: paths.prodDb,
+    backupsDir: paths.backups,
+    runner,
+    childEnv,
+  });
   const pipeline: PipelineDeps = {
     paths,
     releasesKeep: config.releasesKeep,
@@ -161,7 +167,7 @@ async function main(): Promise<void> {
     pushEnabled: config.gitRemoteUrl !== undefined,
     runner,
     childEnv,
-    database: createProdDatabase({ database: paths.prodDb, runner, childEnv }),
+    database,
     releases,
     proxy,
     state,
@@ -175,19 +181,37 @@ async function main(): Promise<void> {
     openDeployLog: (id) => createRotatingLog(join(paths.deployLogs, `${id}.log`)),
   };
 
-  async function restoreProdDatabase(backup: string): Promise<void> {
+  async function restoreProdDatabase(backup: string): Promise<ReplacedData> {
     const current = await state.read();
     const active = activeRelease(current);
-    await restoreDatabase({
+    return database.restore({
       backup,
-      database: paths.prodDb,
-      // A previous release may still be draining; it has the database open too.
-      stopReleases: () => releases.stopAll(),
+      now: new Date(),
+      stopReleases: async () => {
+        await releases.stopAll();
+        // Also what a release started by itself and left running.
+        await runner.stopAllOf("app");
+      },
       startRelease: async () => {
         if (active?.port != null) await releases.start(active.id, active.port);
       },
     });
   }
+
+  const ownDatabase = (file: string): BackupSource => ({
+    file,
+    backup: (target) => backupDatabase(file, target),
+  });
+  const dailyBackups = createDailyBackups({
+    backupsDir: paths.backups,
+    sources: {
+      app_prod: { file: paths.prodDb, backup: (target) => database.backup(target) },
+      auth: ownDatabase(paths.authDb),
+      media_prod: ownDatabase(paths.mediaProdDb),
+    },
+    now: () => new Date(),
+    keep: DAILY_BACKUPS_KEEP,
+  });
 
   const deployer = createDeployer({
     pipeline,
@@ -204,6 +228,7 @@ async function main(): Promise<void> {
       await renderEnvFiles(config, user, envGroups);
     },
     restoreProdDatabase,
+    backupFailures: dailyBackups.failures,
     modelCredentialConfigured: config.modelCredentialConfigured,
     // Without user switching every process belongs to one user, so the parts cannot be told apart.
     readMemory: async (previewGroup) =>
@@ -242,21 +267,7 @@ async function main(): Promise<void> {
     port: config.deployerPort,
   });
 
-  async function dailyBackups(): Promise<void> {
-    try {
-      const created = await runDailyBackups({
-        backupsDir: paths.backups,
-        databases: { app_prod: paths.prodDb, auth: paths.authDb, media_prod: paths.mediaProdDb },
-        now: new Date(),
-        keepDays: DAILY_BACKUP_DAYS,
-      });
-      if (created.length > 0)
-        log.info("Daily backups written: {names}", { names: created.join(", ") });
-    } catch (error) {
-      log.error("Daily backup failed: {message}", { message: errorMessage(error) });
-    }
-  }
-  const backupTimer = setInterval(() => void dailyBackups(), HOUR_MS);
+  const backupTimer = setInterval(() => void dailyBackups.run(), HOUR_MS);
 
   let stopping = false;
   async function shutdown(signal: string): Promise<void> {
@@ -274,7 +285,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
   await boot({ pipeline, seedRelease: paths.seedRelease, lockFile: paths.lockFile, preview });
-  await dailyBackups();
+  await dailyBackups.run();
 }
 
 main().catch((error) => {

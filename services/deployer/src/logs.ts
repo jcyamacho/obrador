@@ -100,11 +100,18 @@ export function createLineSplitter(onLine: (line: string) => void): LineSplitter
 
 const MIN_SECRET_LENGTH = 6;
 
+// The output is redacted line by line, so a secret of several lines, such as a private key, never
+// matches as a whole.
+function secretParts(secret: string): string[] {
+  return [secret, ...secret.split("\n").map((line) => line.trim())];
+}
+
 // Exact-match redaction. It stops accidental leaks (an error that echoes a value); code that
 // encodes a value before printing it is not stopped.
 export function redact(text: string, secrets: readonly string[]): string {
   const ordered = secrets
-    .filter((secret) => secret.length >= MIN_SECRET_LENGTH)
+    .flatMap(secretParts)
+    .filter((part) => part.length >= MIN_SECRET_LENGTH)
     .sort((a, b) => b.length - a.length);
 
   let result = text;

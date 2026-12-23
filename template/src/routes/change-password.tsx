@@ -6,8 +6,10 @@ import { AuthCard } from "@/components/auth-card";
 import { PasswordField } from "@/components/password-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { destinationAfterSignIn, requireSignedIn } from "@/server/auth";
+import { requireSignedIn } from "@/server/auth";
+import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
 import { pageTitle } from "@/lib/site";
 
@@ -46,21 +48,25 @@ function ChangePasswordPage() {
     setError(null);
     setPending(true);
     const { currentPassword, newPassword } = parsed.data;
-    const result = await authClient.changePassword({
-      currentPassword,
-      newPassword,
-      revokeOtherSessions: true,
+    const problem = await problemOf(async () => {
+      const result = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+
+      if (result.error) {
+        return result.error.message ?? "The password was not changed. Try again.";
+      }
+
+      await openPageAfterSignIn(search.redirect);
+      return null;
     });
 
-    if (result.error) {
-      setError(result.error.message ?? "The password was not changed. Try again.");
+    if (problem !== null) {
+      setError(problem);
       setPending(false);
-      return;
     }
-
-    // A full page load, so the server sees the session as it is after the change.
-    const destination = await destinationAfterSignIn(search.redirect);
-    window.location.assign(destination);
   }
 
   return (

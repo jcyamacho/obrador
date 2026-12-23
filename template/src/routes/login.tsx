@@ -7,9 +7,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { problemOf } from "@/lib/form-request";
 import { pageTitle } from "@/lib/site";
-import { destinationAfterSignIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({
@@ -39,17 +40,21 @@ function LoginPage() {
 
     setPending(true);
     setError(null);
-    const result = await authClient.signIn.email({ email, password });
+    const problem = await problemOf(async () => {
+      const result = await authClient.signIn.email({ email, password });
 
-    if (result.error) {
-      setError(result.error.message ?? "Sign-in failed. Try again.");
+      if (result.error) {
+        return result.error.message ?? "Sign-in failed. Try again.";
+      }
+
+      await openPageAfterSignIn(search.redirect);
+      return null;
+    });
+
+    if (problem !== null) {
+      setError(problem);
       setPending(false);
-      return;
     }
-
-    // A full page load, so the server renders the destination with the new session cookie.
-    const destination = await destinationAfterSignIn(search.redirect);
-    window.location.assign(destination);
   }
 
   return (

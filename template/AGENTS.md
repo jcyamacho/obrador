@@ -206,7 +206,9 @@ for images that are part of the design.
 - A user who still has an initial password, or a temporary one from an admin, is sent to `/change-password` by every other
   signed-in page. That page lies outside `_authed/` for this reason. Keep that redirect.
 - In the browser, sign-in, sign-up, sign-out and user administration go through the client
-  exported by `src/lib/auth-client.ts`.
+  exported by `src/lib/auth-client.ts`. That client throws when the server cannot be reached, so
+  a form makes its call inside `problemOf` from `src/lib/form-request.ts`, which turns the
+  failure into a message and lets the user send the form again.
 - On the server, `src/server/auth.ts` exports `getSession()`, `requireSession()` and
   `requireRole(role)`. They work in `beforeLoad`, loaders and server functions.
 - Every server function that reads or writes user data must call `requireSession()` or
@@ -231,8 +233,10 @@ for images that are part of the design.
   an owner. Without `onDelete`, a user who has rows in that table cannot be deleted. When it is
   not clear whether the content must stay, ask the user.
 - Deleting a user also deletes the photo, but not the other images the user uploaded, because
-  a page can still show them. When a table stores image ids that belong to one user, return them
-  from `deleteUserData` in `src/server/admin.ts` too and delete them in `src/lib/user-deletion.ts`.
+  a page can still show them. The photo goes first, because the `profiles` row holds the only
+  record of its id. When another table stores image ids that belong to one user, return them from
+  `readUserPhoto` in `src/server/admin.ts` too, and delete those images in
+  `src/lib/user-deletion.ts` before the data.
 - The admin page keeps its search and its page number in the URL, and the auth server does the
   searching and the paging. Do not load all users to filter them in the browser.
 - The admin page blocks a user, deletes a user and resets a password through

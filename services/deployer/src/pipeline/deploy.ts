@@ -9,6 +9,7 @@ import {
   withFailed,
   withLastDeploy,
   withoutPending,
+  withoutPendingUntil,
 } from "@/state.ts";
 import { backupBeforeMigration } from "./backup.ts";
 import { archiveBuild, buildApp, removeBuild } from "./build.ts";
@@ -40,6 +41,8 @@ export type DeployRequest = {
   caller: string;
   // Set when an admin approved this commit; otherwise the current commit of main is deployed.
   sha?: string;
+  // When the approved commit was requested. The deploy itself is the request otherwise.
+  requestedAt?: string;
   signal?: AbortSignal;
 };
 
@@ -237,7 +240,12 @@ export async function runDeploy(
   await afterSwitch(run, previous?.id);
   const finishedAt = deps.clock.now().toISOString();
   await deps.state.update((state) =>
-    withLastDeploy(state, { release: id, status: "succeeded", startedAt, finishedAt }),
+    withLastDeploy(withoutPendingUntil(state, request.requestedAt ?? startedAt), {
+      release: id,
+      status: "succeeded",
+      startedAt,
+      finishedAt,
+    }),
   );
   log.write(`=== release ${id} is live ===\n`);
   emit({ type: "done", release: id, pending: false, message: `Release ${id} is live.` });
