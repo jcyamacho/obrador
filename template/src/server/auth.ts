@@ -101,6 +101,18 @@ export async function destinationAfterSignIn(requested: string | undefined): Pro
   return safeRedirectPath(requested, fallback);
 }
 
+/**
+ * For the pages with a sign-in or sign-up form: sends someone who is already signed in to where
+ * those forms would send them.
+ */
+export async function redirectSignedIn(requested: string | undefined): Promise<void> {
+  const session = await getSession();
+
+  if (session) {
+    throw redirect({ href: safeRedirectPath(requested, landingPath(session.user)) });
+  }
+}
+
 /** Like `requireSession`, and sends a signed-in user without `role` to `/forbidden`. */
 export async function requireRole(role: Role, returnTo?: string): Promise<Session> {
   const session = await requireSession(returnTo);

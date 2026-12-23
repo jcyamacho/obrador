@@ -13,12 +13,14 @@ import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
 import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
+import { redirectSignedIn } from "@/server/auth";
 import { getAuthSettings } from "@/server/auth-settings";
 
 const searchSchema = z.object({ redirect: searchParam(z.string()) });
 
 export const Route = createFileRoute("/signup")({
   validateSearch: searchSchema,
+  beforeLoad: ({ search }) => redirectSignedIn(search.redirect),
   loader: () => getAuthSettings(),
   head: () => ({ meta: [{ title: pageTitle("Create an account") }] }),
   component: SignupPage,
