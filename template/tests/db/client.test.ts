@@ -76,9 +76,7 @@ describe("applyMigrations", () => {
     ],
   };
 
-  it("keeps the rows that reference a table when a migration rebuilds it", () => {
-    const folder = join(directory, "rebuild");
-    const tags = Object.keys(migrations);
+  function writeMigrations(folder: string, tags: string[]) {
     const entries = tags.map((tag, idx) => ({
       idx,
       version: "6",
@@ -91,6 +89,27 @@ describe("applyMigrations", () => {
     for (const [tag, statements] of Object.entries(migrations)) {
       writeFileSync(join(folder, `${tag}.sql`), statements.join(";\n--> statement-breakpoint\n"));
     }
+  }
+
+  it("answers with the migrations that it applied, and with none when nothing was pending", () => {
+    const folder = join(directory, "pending");
+    const library = openDatabase(`file:${join(directory, "pending.db")}`);
+
+    writeMigrations(folder, ["0000_base"]);
+    const first = applyMigrations(library, folder);
+    writeMigrations(folder, ["0000_base", "0001_rebuild_authors"]);
+    const second = applyMigrations(library, folder);
+    const third = applyMigrations(library, folder);
+    library.$client.close();
+
+    expect(first).toEqual(["0000_base"]);
+    expect(second).toEqual(["0001_rebuild_authors"]);
+    expect(third).toEqual([]);
+  });
+
+  it("keeps the rows that reference a table when a migration rebuilds it", () => {
+    const folder = join(directory, "rebuild");
+    writeMigrations(folder, Object.keys(migrations));
     const library = openDatabase(`file:${join(directory, "library.db")}`);
 
     applyMigrations(library, folder);

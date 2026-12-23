@@ -13,7 +13,11 @@ if (!databaseUrl) {
 
 const db = openDatabase(databaseUrl);
 
-applyMigrations(db, "./drizzle");
+const applied = applyMigrations(db, "./drizzle");
 db.$client.close();
 
-console.log("Migrations are up to date.");
+console.log(
+  applied.length === 0
+    ? "No pending migrations. The database is up to date."
+    : `Applied: ${applied.join(", ")}. The database is up to date.`,
+);
