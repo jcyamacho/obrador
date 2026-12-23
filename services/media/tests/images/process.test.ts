@@ -46,11 +46,14 @@ test("SVG and TIFF decoders are blocked even when bytes reach libvips", async ()
 });
 
 test("an animation over the pixel limit across its frames is refused", async () => {
-  // Four frames of 4000x3000: each fits, all together are 48 megapixels.
-  // Distinct colors, because the encoder merges identical frames.
+  // Eleven frames on a canvas of 2000x2000: each fits, all together are 44 megapixels. The frames
+  // are tiny and only the header declares the canvas, because encoding frames of that size takes
+  // seconds. Distinct colors, because the encoder merges identical frames.
   const frames = await Promise.all(
-    ["#000", "#f00", "#0f0", "#00f"].map((background) =>
-      sharp({ create: { width: 4000, height: 3000, channels: 3, background } })
+    Array.from({ length: 11 }, (_, index) =>
+      sharp({
+        create: { width: 20, height: 20, channels: 3, background: { r: index * 20, g: 0, b: 0 } },
+      })
         .png()
         .toBuffer(),
     ),
@@ -58,7 +61,11 @@ test("an animation over the pixel limit across its frames is refused", async () 
   const gif = await sharp(frames, { join: { animated: true } })
     .gif()
     .toBuffer();
-  assert.equal((await sharp(gif, { animated: true }).metadata()).pages, 4);
+  gif.writeUInt16LE(2000, 6);
+  gif.writeUInt16LE(2000, 8);
+
+  const { pages, pageHeight, width } = await sharp(gif, { animated: true }).metadata();
+  assert.deepEqual({ pages, pageHeight, width }, { pages: 11, pageHeight: 2000, width: 2000 });
   const refusal = await processImage(gif, "gif").catch((error: unknown) => error);
   assert.ok(refusal instanceof ImageRefusal);
   assert.equal(refusal.reason, "too_many_pixels");
