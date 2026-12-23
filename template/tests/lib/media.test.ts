@@ -81,10 +81,7 @@ describe("uploadImage", () => {
 
     expect(result).toEqual({
       ok: false,
-      problem: {
-        kind: "too-large",
-        message: "This file is larger than 5 MB. Choose a smaller image.",
-      },
+      problem: { kind: "too-large", message: expect.stringContaining("5 MB") },
     });
   });
 

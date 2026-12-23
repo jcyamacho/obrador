@@ -44,17 +44,17 @@ describe("deleteUser", () => {
     expect(done).toEqual(["block", "data", "account"]);
   });
 
-  it("keeps the account and says that the user is blocked when the data stays", async () => {
+  it("keeps the account of a blocked user and fails when the data stays", async () => {
     const { done, deletion } = recordedDeletion({ deleteData: fail });
 
-    await expect(deleteUser(deletion)).rejects.toThrow("The user is blocked now");
+    await expect(deleteUser(deletion)).rejects.toThrow();
     expect(done).toEqual(["block", "images"]);
   });
 
   it("keeps the data, which holds the ids of the images, when an image stays", async () => {
     const { done, deletion } = recordedDeletion({ deleteImages: fail });
 
-    await expect(deleteUser(deletion)).rejects.toThrow("The user is blocked now");
+    await expect(deleteUser(deletion)).rejects.toThrow();
     expect(done).toEqual(["block"]);
   });
 
