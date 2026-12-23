@@ -35,7 +35,8 @@ The one exception is the step that stops using a column before it is dropped: it
 `src/db/schema.ts` without generating, as "Removing or renaming over several deploys" describes.
 
 Never edit, rename or delete a file in `drizzle/`, including `drizzle/meta/`. To correct a
-migration that was committed, add a new one.
+migration that was committed, add a new one. The only exception is a migration that failed in a
+deploy, which the next section describes.
 
 If a migration you just generated is wrong and not committed yet, discard it with git instead
 of editing it, then fix the schema and generate again:
@@ -44,9 +45,30 @@ of editing it, then fix the schema and generate again:
 git restore drizzle && git clean -fd drizzle
 ```
 
+This discards every migration that is not committed, and git cannot bring them back. Run
+`git status drizzle` first. If one of them is a data migration that you still need, copy its SQL to
+a place outside `drizzle/`, and create it again afterwards.
+
 If that migration was already applied to the development database, or the database ends up in
 a state you cannot explain, run `obrador db reset-dev`. It deletes the file, applies all
 migrations and loads the seed.
+
+### When a migration fails in a deploy
+
+Read `obrador logs --deploy` to see which step failed.
+
+If the migration step failed, production applied none of the pending migrations: they run in one
+transaction. A new migration cannot correct the one that failed, because the failed one runs first
+and fails again. Take it out instead:
+
+1. Revert the commit of the failed migration, and the commits of all the migrations after it.
+2. Run `obrador db reset-dev`.
+3. Correct the cause. If rows of the live site caused the failure, such as duplicates under a new
+   unique index, write a data migration that fixes those rows first.
+4. Make the schema changes again, and generate their migrations as in the steps above.
+
+If a later step failed, production has applied the migrations. Leave them as they are, and correct
+them with a new one.
 
 ## What SQLite's `ALTER TABLE` can do
 
@@ -57,14 +79,23 @@ the new one.
 | Change | Generated SQL | Limits |
 | --- | --- | --- |
 | New table, new index | `CREATE TABLE`, `CREATE INDEX` | None. |
-| New nullable column | `ALTER TABLE … ADD` | None. |
+| New nullable column | `ALTER TABLE … ADD` | A default, if it has one, must be a constant. |
 | New `NOT NULL` column with a constant default | `ALTER TABLE … ADD` | The default must be a constant (`0`, `''`, `false`). An expression default, such as the timestamp default of this schema, fails on a table with rows. |
 | New `NOT NULL` column without a default | `ALTER TABLE … ADD` | Fails on a table with rows. Give it a default or make it nullable. |
 | Drop a column | `ALTER TABLE … DROP COLUMN` | Remove the column's indexes from the schema in the same change. drizzle-kit drops them, and a `.unique()` index, before the column. A column with a foreign key is dropped by a table rebuild instead. |
 | Change a column's type, default or nullability; add a foreign key to an existing column; change a foreign key or the primary key | Table rebuild | See below. |
 
+Add a column with a foreign key in two migrations: generate the column without `.references()`
+first, then add `.references()` and generate again. Both can go in one deploy. In a single migration,
+drizzle-kit leaves out `ON DELETE`. The database then refuses to delete a row that others
+reference, whatever `onDelete` says in the schema, and no later `bun run db:generate` corrects it.
+
 ### Table rebuilds
 
+- Never add a column in the same migration as a change that rebuilds its table. The rebuild reads
+  the new column from the old table, where it does not exist. SQLite reports no error and stores
+  the column's name as its value in every row. Generate the rebuild first, then add the column and
+  generate again. Both migrations can go in one deploy.
 - Dropping the old table deletes every row that references it with `ON DELETE CASCADE`,
   unless foreign keys are off for the run. The `PRAGMA foreign_keys=OFF` line that drizzle-kit
   writes into the file does not do that: SQLite ignores it inside the transaction a migration
@@ -120,15 +151,28 @@ To drop a column:
 
 To rename a column, or to change its type through a new column:
 
-1. Add the new column, nullable or with a constant default. If the old column is `NOT NULL`
-   without a default, make it nullable in the same change. Write both columns, read the new
-   one and fall back to the old one when the new one is empty, and copy existing rows in a
-   data migration.
-2. Remove the old column from `src/db/schema.ts` and from the code, as in step 2 above. In this
-   step you can add a data migration with `--custom` that copies the rows the previous release
-   wrote during the last deploy: it leaves the snapshot as it was. Run no other
-   `bun run db:generate`.
-3. Run `bun run db:generate` to write the drop, as in step 3 above.
+1. Generate up to three migrations, in this order:
+   - If the old column is `NOT NULL` without a default, make it nullable.
+   - Add the new column. Make it nullable, so that an empty value means that the row still has to
+     be copied.
+   - Copy the existing rows in a data migration.
+
+   In the code, write both columns. Read the new one, and fall back to the old one when the new one
+   is empty.
+2. Remove the old column from `src/db/schema.ts` and from the code, as in step 2 above. Copy the rows
+   again in a data migration with `--custom`, which leaves the snapshot as it was. This copy is
+   required: during the last deploy, the previous release still wrote only the old column, and the
+   next step deletes it. Copy every row where the two columns differ, not only those where the new one
+   is empty, because the previous release can also have changed a row that was already copied:
+
+   ```sql
+   UPDATE projects SET title = name WHERE title IS NOT name;
+   ```
+
+   When the type changes, use the converted old value in both places. After `bun run db:migrate`,
+   check in the development database that no row differs. Run no other `bun run db:generate`.
+3. Run `bun run db:generate` to write the drop, as in step 3 above. If the new column must be
+   `NOT NULL`, change that in this step or later.
 
 A table that no code uses can stay in `src/db/schema.ts`, because Drizzle only names it in the
 queries that use it. To drop a table, remove the code that uses it in one deploy, then remove
@@ -165,8 +209,12 @@ SQLite stores integers, reals, text and blobs. Use these forms:
 - In a table that belongs to a user, name the column that references `profiles.id`
   `owner_id`, or a name as clear.
 - Use `snake_case` names in the database and `camelCase` property names in the schema.
-- Say what happens on delete (`onDelete: "cascade"` or
-  `"restrict"`) for every reference.
+- Say what happens on delete for every reference: `onDelete: "cascade"` deletes the row,
+  `"set null"` on a nullable column keeps it without the reference, and `"restrict"` refuses the
+  deletion. Do not use `"restrict"` for `profiles.id`: an admin could not delete a user who has rows
+  in the table.
 - Add an index for every column you filter or join on. SQLite does not index a foreign key
   column by itself.
-- Add example rows for a new table to `src/db/seed.ts`, written so the script can run twice.
+- Add example rows for a new table to `src/db/seed.ts`, written so the script can run twice. Then run
+  `bun run db:seed`, because `bun run db:migrate` does not load them, and the next migration of an
+  empty table is not really tested.

@@ -1,6 +1,6 @@
 ---
 name: tanstack-start
-description: Current TanStack Start APIs as used in this app. Read before adding or changing a route, a server function, a server route (API endpoint), a loader, or route protection, because older tutorials and model memory describe APIs that no longer exist in the pinned version.
+description: Current TanStack Start APIs as used in this app. Read before adding or changing a page or route, a link to a page or to a section of one, search parameters, a loader, a server function, a form that calls one, a server route (API endpoint), or route protection, because older tutorials and model memory describe APIs that no longer exist in the pinned version.
 ---
 
 # TanStack Start in this app
@@ -27,11 +27,17 @@ A server function runs only on the server. The browser gets a stub that calls it
 the same import works in loaders, `beforeLoad`, components and other server functions.
 
 ```ts
-import { createServerFn } from "@tanstack/react-start";
+// src/lib/projects.ts
 import { z } from "zod";
-import { requireSession } from "@/server/auth";
 
-const renameSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
+export const renameSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
+```
+
+```ts
+// src/server/projects.ts
+import { createServerFn } from "@tanstack/react-start";
+import { renameSchema } from "@/lib/projects";
+import { requireSession } from "@/server/auth";
 
 export const renameProject = createServerFn({ method: "POST" })
   .validator(renameSchema)
@@ -88,8 +94,10 @@ async function handleRename(input: RenameInput) {
   `bun run check` regenerate `src/routeTree.gen.ts` from these files.
 - A directory or file that starts with `_` is a layout without a URL segment:
   `src/routes/_authed/projects/index.tsx` is served at `/projects`.
-- Validate search parameters with a Zod schema: `validateSearch: z.object({ page: z.number().optional() })`,
-  then read them with `Route.useSearch()`.
+- Validate search parameters with a Zod schema, and wrap each one in `searchParam` from
+  `src/lib/search.ts`: `validateSearch: z.object({ page: searchParam(z.number()) })`. Then read them
+  with `Route.useSearch()`. Without `searchParam`, a wrong value in the URL makes the whole page
+  answer `500`.
 - Use `<Link to="/projects">` and `useNavigate()` for routes of this app. Use a plain `<a href>`
   for addresses outside the router, such as links to the agent or the panel.
 - Link to a section of a page with `<Link to="/" hash="prices">`, which scrolls to the element with
@@ -119,6 +127,9 @@ export const Route = createFileRoute("/_authed")({
 Child routes read it with `Route.useRouteContext()`. To protect a new group of routes by
 another rule, add a layout route with its own `beforeLoad` and `throw redirect({ to: "..." })`
 when the rule fails. `redirect` comes from `@tanstack/react-router`.
+
+The guard only decides what the browser shows. Check the same rule inside every server function
+that serves these routes, because anyone can call a server function directly.
 
 ## Server routes (HTTP endpoints)
 

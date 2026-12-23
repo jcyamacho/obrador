@@ -3,6 +3,8 @@
 # starts at the template this website was made from, and lists what changed since the last review.
 # It changes neither `main` nor the working tree. Run it from the root of the website's repository.
 # Usage: take-template.sh [<template directory>]
+# Exits with code 3 when the repository did not start from the template. A shell uses code 2 itself,
+# for example when it cannot open a script.
 set -eu
 
 template="${1:-/opt/obrador/template}"
@@ -22,7 +24,7 @@ if ! git show-ref --verify --quiet "refs/heads/$branch"; then
   subject=$(git show --no-patch --format=%s "$first")
   if [ "$subject" != "chore: start from the Obrador seed app" ]; then
     echo "The first commit of main is not the Obrador template, so there is nothing to compare with." >&2
-    exit 2
+    exit 3
   fi
   git branch "$branch" "$first"
 fi
@@ -43,16 +45,18 @@ if [ "$tree" != "$(git rev-parse "$branch^{tree}")" ]; then
   git update-ref "refs/heads/$branch" "$commit"
 fi
 
-if git merge-base --is-ancestor "$branch" main; then
+reviewed=$(git merge-base main "$branch")
+files=$(git -c core.quotePath=false diff --no-renames --name-status "$reviewed" "$branch")
+
+# The list is also empty when an image brings back the template of the last review.
+if [ -z "$files" ]; then
   echo "Every change of the template was already reviewed."
   exit 0
 fi
 
-reviewed=$(git merge-base main "$branch")
-
 # Prints the mode and the id of a file in a commit, or nothing when the commit does not have it.
 version_of() {
-  git ls-tree "$1" -- "$2"
+  git ls-tree --full-tree "$1" -- "$2"
 }
 
 # Prints the group of a file that the template changed.
@@ -79,7 +83,6 @@ group_of() {
   fi
 }
 
-files=$(git -c core.quotePath=false diff --no-renames --name-status "$reviewed" "$branch")
 groups=$(
   printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r status path; do
     printf '%s\t%s  %s\n' "$(group_of "$path")" "$status" "$path"

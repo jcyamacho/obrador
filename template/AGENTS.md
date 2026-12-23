@@ -83,7 +83,7 @@ which template changes were already reviewed.
 | `bun run db:generate --name <what_changed>` | Writes a SQL migration from the schema. Needs no database. |
 | `bun run db:migrate` | Applies pending migrations to the development database, and creates its file if missing. |
 | `bun run db:seed` | Loads the example data in `src/db/seed.ts` into the development database. |
-| `bun --bun shadcn add <name>` | Adds a shadcn/ui component. |
+| `bun --bun shadcn add <name>` | Adds a shadcn/ui component. Run it as the `shadcn-components` skill describes, or it can write nothing without an error. |
 | `bun run build` | Production build. The deploy runs it for you. |
 | `bun run dev` | Dev server. The appliance already runs one as the preview, so do not start another. |
 

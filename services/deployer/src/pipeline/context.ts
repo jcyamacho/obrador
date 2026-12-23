@@ -128,7 +128,7 @@ const HINTS: Record<StepName, string> = {
   backup:
     "The pre-migration backup failed, so nothing was migrated. Read 'obrador logs --deploy' and try again.",
   migrate:
-    "The migration failed and the previous release keeps serving. Fix the migration with 'bun run db:generate' and deploy again. An admin can restore the pre-migration backup from the panel if the database changed.",
+    "The migration failed and the previous release keeps serving. A new migration cannot fix it, because the failed one runs first. Revert its commit and the commits of the migrations after it, run 'obrador db reset-dev', correct the cause, generate the migrations again with 'bun run db:generate' and deploy. An admin can restore the pre-migration backup from the panel if the database changed.",
   start: "The release could not be started. Read 'obrador logs --deploy'.",
   health:
     "The new release did not answer GET /healthz with 200 in time and was stopped; the previous release keeps serving. Read 'obrador logs --release <sha>' for its output.",

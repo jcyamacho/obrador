@@ -20,20 +20,33 @@ ahead of the installed image, and its code can need services that this installat
 ## 1. See what changed in the template
 
 Start on `main` with everything committed. If the working tree has changes that you did not make,
-ask the user what to do with them. Run `obrador status`: if the preview is stopped, start it with
-`obrador preview restart`, because you need it to check the result.
+ask the user what to do with them.
+
+Run `obrador status`, because you need the preview to check the result:
+
+- If the preview is stopped, start it with `obrador preview restart`.
+- If the preview is off, this installation has none. Tell the user that nobody can see the changes
+  before they are published. Leave out the checks below that need the preview, and name them under
+  "Not checked" in step 5.
+
+Run every command of this skill from the root of the website's repository:
 
 ```sh
 sh /opt/obrador/template/.agents/skills/update-from-template/scripts/take-template.sh
 ```
+
+If the image does not have that file, run the website's own copy instead:
+`sh .agents/skills/update-from-template/scripts/take-template.sh`.
 
 The script commits the installed template to the branch `obrador-template`, and lists the files
 that changed in the template since the last review. The first time, it lists the changes since the
 website was made. It does not touch `main` or the working tree, and you can run it again. Never
 work on that branch yourself.
 
-- If it says that every change was reviewed, tell the user and stop.
-- If it exits with code 2, the repository did not start from the template. Follow "When there is
+- If it says that every change was reviewed, tell the user. Then read the record of the last review
+  with the command below. If it names improvements under "Later" that the website still lacks, offer
+  them, and add those that the user chooses as step 5 describes for them. Otherwise, stop.
+- If it exits with code 3, the repository did not start from the template. Follow "When there is
   no common start" below.
 - If it fails in any other way, show its message to the user and stop.
 
@@ -145,8 +158,9 @@ and run it with `bun`.
 Add one improvement at a time, with its tests, as a change that belongs to this website. Check it and
 commit it before you start the next one, so that each can be undone alone:
 
-- Take a file whole when it is in the script's second group. Do the same with any other file when
-  its direct diff, `git diff main obrador-template -- <path>`, has only the change that you want:
+- Take a file whole only when its direct diff, `git diff main obrador-template -- <path>`, has
+  nothing but the change that you want. Check this also for the files in the script's second group,
+  because one file can hold parts of several improvements:
 
   ```sh
   git restore --source=obrador-template -- <path>
@@ -176,6 +190,8 @@ commit it before you start the next one, so that each can be undone alone:
   website's own rules, and add no rule for something that the website does not have. Change the
   names of files, components and colors to those of the website.
 
+For a security fix, try the attack that it closes before you change the code, to see that it works.
+
 Check each improvement:
 
 1. Run `bun run db:migrate` if there is a new migration, then `bun fmt` and `bun run check`, one
@@ -186,7 +202,7 @@ Check each improvement:
 3. Look at the changed pages in the preview, in the states that you agreed with the user, and at the
    website's most important pages. The admin dock shows in the preview only on an address with
    `?dock`, signed in as an admin.
-4. For a security fix, try the attack that it closes, before and after the fix.
+4. For a security fix, try the same attack again. It must fail now.
 5. Commit to `main`, with one commit for each improvement.
 
 When `vite.config.ts`, `vite` or `nitro` changed, also request a page as the appliance's proxy does.
@@ -224,9 +240,16 @@ leave it out.
 In the next review, look in the code for each improvement under "Later" before you offer it again:
 it can have been added since. Copy it into the next record only if it is still open.
 
-When the user asks for one of them after the review, add it as step 4 describes. Then write the
-record again, with the improvement under "Added" and without it under "Later". Only this commit is
-new, so it needs no merge:
+When the user asks for one of them after the review, add it as step 4 describes, with one
+difference. The template counts as reviewed now, so `git diff main...obrador-template` shows nothing.
+Read what the template changed since the website was made instead:
+
+```sh
+git diff $(git rev-list --max-parents=0 main) obrador-template -- <path>
+```
+
+Then write the record again, with the improvement under "Added" and without it under "Later". Only
+this commit is new, so it needs no merge:
 
 ```sh
 git commit --allow-empty -m "chore: record the review of the Obrador template" -m "Added: <...>"
@@ -234,17 +257,22 @@ git commit --allow-empty -m "chore: record the review of the Obrador template" -
 
 Copy every other line of the last record into it, because the next review reads only the newest one.
 
-Tell the user what you added, what you left out, what nobody has checked, and that it is ready to
-review in the preview. As with every change, publish only when the user asks. After a deploy, check
+Tell the user what you added, what you left out and what nobody has checked. If the installation has a
+preview, say that the changes are ready to review there. As with every change, publish only when the user asks. After a deploy, check
 the live website at its public address.
 
 ## When there is no common start
 
-If the script exits with code 2, git cannot tell what changed in the template. Compare the two
+If the script exits with code 3, git cannot tell what changed in the template. Compare the two
 directly, and follow steps 2 to 4 with the files in `/opt/obrador/template`. Leave out step 5:
 
 ```sh
-git diff --no-index --stat src /opt/obrador/template/src
+for name in $(ls -A /opt/obrador/template); do
+  case "$name" in bun.lock | drizzle | node_modules) continue ;; esac
+  git diff --no-index --stat "$name" "/opt/obrador/template/$name"
+done
 ```
+
+When git says that it could not access a path, the website does not have that file or folder.
 
 Tell the user that the next update will need the same comparison.

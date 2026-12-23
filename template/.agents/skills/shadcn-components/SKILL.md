@@ -1,6 +1,6 @@
 ---
 name: shadcn-components
-description: How to find, add and use UI components in this app, which uses the Base UI variant of shadcn/ui and Tailwind CSS v4. Read before creating any component, including a custom one, before adding a shadcn/ui component, before composing UI from the components in src/components/ui, and when a component prop such as asChild does not compile.
+description: How to find, add and use UI components in this app, which uses the Base UI variant of shadcn/ui and Tailwind CSS v4. Read before creating any component, including a custom one, before adding a shadcn/ui component, before composing UI from the components in src/components/ui, before changing colors, design tokens or dark mode, and when a component prop such as asChild does not compile.
 ---
 
 # shadcn/ui components
@@ -27,21 +27,28 @@ differs only in its style is not a reason to write a new one: pass `className` i
 ## Adding a component
 
 ```sh
-bun --bun shadcn add dialog
+yes n | bun --bun shadcn add dialog
 bun fmt
+git status --short
 ```
 
+- Keep `yes n |` in front. The CLI also adds the components that the new one needs, and asks before it
+  overwrites one that exists. Without an answer it stops, writes nothing and still exits with code 0.
+- Never answer yes to that question, and never pass `--overwrite`. Some files in
+  `src/components/ui/` carry changes of this project, which the registry's version would remove.
+- Check in the output of `git status` that the new component is there and that no component that
+  already existed has changed.
 - Always use the CLI. It reads `components.json` and writes the variant that matches this
   project. Code copied from documentation or from memory is usually the Radix variant and does
   not compile here.
 - The CLI version is pinned in `package.json`, so use `bun --bun shadcn`, not `bunx shadcn@latest`.
-- The CLI downloads each component from the shadcn registry. If `add` fails, for example because
-  the registry cannot be reached, do not run another CLI version, even when its error message
+- The CLI downloads each component from the shadcn registry. If `search` or `add` fails, for example
+  because the registry cannot be reached, do not run another CLI version, even when its error message
   suggests one, and do not write the component yourself. Tell the user the command and its
   error, and continue only with work that does not need the component.
 - Run `bun fmt` afterwards: the CLI can touch `src/styles/app.css`, which the format check covers.
-- Commit the new files in `src/components/ui/` and any change to `package.json`,
-  `bun.lock` and `src/styles/app.css`.
+- Commit every file that the command added or changed, as `git status` shows them. Besides the
+  component, that can be a hook in `src/hooks/`, `package.json`, `bun.lock` or `src/styles/app.css`.
 - To see how a component is used, run `bun --bun shadcn docs <name>`.
 
 Do not restyle the generated files in `src/components/ui/` for one screen: pass `className` from the place where you use the component, or
@@ -60,7 +67,8 @@ Most examples online are written for Radix. The differences that matter:
   ```
 
 - A `Button` rendered as something that is not a `<button>` also needs `nativeButton={false}`.
-  For a link that looks like a button, the simplest form is the link with the button classes:
+- Do not use `Button` for a link, because screen readers would announce the link as a button. For a
+  link that looks like a button, give the link the button classes:
 
   ```tsx
   <Link to="/projects" className={buttonVariants({ variant: "outline" })}>Projects</Link>
@@ -77,8 +85,10 @@ Most examples online are written for Radix. The differences that matter:
   `onOpenChangeComplete`, which runs after the animation.
 
 When unsure about a prop, read the generated file in `src/components/ui/` and the Base UI page
-for the component in `node_modules/@base-ui/react/docs/react/components/<name>.md`. These pages
-match the installed version and need no network. `bun run check` catches a wrong prop.
+for the component in `node_modules/@base-ui/react/docs/react/components/<name>.md`. Here `<name>` is
+the last part of the `@base-ui/react/...` import in the generated file, such as `menu` for
+`dropdown-menu`. The pages are long: search for `## API reference` to find the props. They match the
+installed version and need no network. `bun run check` catches a wrong prop.
 
 ## Styling
 

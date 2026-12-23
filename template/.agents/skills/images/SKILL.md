@@ -1,6 +1,6 @@
 ---
 name: images
-description: How to add images that users upload (photos, avatars, product pictures, logos) to any feature of this app. Read before adding an image field to a table, an upload control to a form, or an image to a page, and when an upload fails with a size, type or storage error.
+description: How to add images that users upload (photos, avatars, product pictures, logos) to any feature of this app, including a shared image library for admins. Read before adding an image field to a table, an upload control to a form, or an uploaded image to a page, and when an upload fails with a size, type or storage error. Do not use for images that are part of the website's own design.
 ---
 
 # Images
@@ -29,7 +29,8 @@ image and shows the image through a helper.
   refused.
 - It re-encodes every image, which removes location and camera data.
 - It makes three sizes: `sm` (up to 320 px wide), `md` (up to 800 px) and `lg` (up to 1600 px),
-  all WebP, never enlarged. `original` is the re-encoded upload.
+  all WebP, never enlarged. `original` is the re-encoded upload. The three sizes of an animated
+  GIF show only its first frame, and `original` keeps the animation.
 - It serves images publicly and with a long cache lifetime. A new upload gets a new id, so a
   changed image needs no cache handling.
 - The live site and the preview have separate image stores. An id from one does not exist in
@@ -43,13 +44,22 @@ image and shows the image through a helper.
 | Pixel count | 40 megapixels, or 16 for AVIF | "This image is damaged or too large in pixels to open." |
 | Type | JPEG, PNG, WebP, GIF, AVIF | "This file is not a JPEG, PNG, WebP, GIF or AVIF image." |
 | Storage per user | 200 MB (2 GB for an admin) by default | "Your image storage is full." |
-| Service busy or disk almost full | The service sets it | "The upload did not go through. Try again." |
+| Images processed at the same time | The service sets it | "The upload did not go through. Try again." |
+| Free space on the disk | The service sets it | "The upload did not go through. Try again." |
 | Session | Signed in, with the initial password already changed | "You are signed out." or "You cannot upload images right now." |
 
 The installation sets the file size and storage limits, so never write a size in the app. For
 a hint such as "up to 20 MB", get the file limit from `fetchMaxFileBytes()` in
 `src/lib/media.ts` and format it with `formatMegabytes`. `uploadImage` checks the file limit
 before it sends a file, and names the limit when it refuses one.
+
+When uploads keep failing, read `error` in the body of the service's response. `busy` passes by
+itself, so trying again helps. `disk_full` does not pass: tell the user that the administrator must
+free space on the server. Only the administrator can change the file size and storage limits.
+
+When a user's storage is full, `GET /_media/api/images` from the browser lists the images that this
+user uploaded. Some can be in use nowhere, for example after a save that failed. Check in the app's
+database that no row uses an image before you offer to delete it.
 
 The texts come from `uploadImage` and `uploadProblem` in the same file. Use them, or texts that
 are as clear.
@@ -107,6 +117,14 @@ are as clear.
    `readStored` is a server function that returns the id the row holds now. It checks who can
    read the row, like any other.
 
+   Use `saveImageChange` only when the image id changes. In a form that saves a whole row:
+
+   - **The image stays the same.** Save the form without `saveImageChange`. It compares only image
+     ids, so it would report a failed save as saved, and the user would lose the other changes.
+   - **The row is new.** Upload the image when the user submits the form, then create the row with
+     its id, without `saveImageChange`. No image was replaced, so there is none to delete. Do not
+     delete the new image when the call fails, for the reason above.
+
    Offer the file picker with `accept={acceptedImageTypes}`. Show three states that differ at a
    glance: working, saved, and a problem.
 
@@ -130,7 +148,7 @@ are as clear.
    export const saveCover = createServerFn({ method: "POST" })
      .validator(z.object({ productId: z.string(), imageId: imageIdSchema.nullable() }))
      .handler(async ({ data }) => {
-       const { user } = await requireRole("admin");
+       await requireRole("admin");
        const product = await findProduct(db, data.productId);
 
        if (!product) {
@@ -178,10 +196,15 @@ are as clear.
 
 5. **Clean up.** After every change, including a removal with `nextImageId: null`, call
    `deleteImage(unusedImageId)` in the browser when `saveImageChange` names an image, as in
-   step 2. The service accepts it only from the owner or an admin. It stops counting the image
-   against the owner's storage at once and removes its files after 30 days. With a shared image
-   library (below), do not delete `unusedImageId`: another row may use that image, so it leaves
-   only when an admin deletes it from the library.
+   step 2. The service accepts it only from the owner or an admin. It stops serving the image
+   and counting it against the owner's storage at once, and removes its files at most 30 days later.
+   A deleted image cannot be restored. When `deleteImage` returns `false`, the image can still
+   exist. With a shared image library (below), do not delete `unusedImageId`: another row may use
+   that image, so it leaves only when an admin deletes it from the library.
+
+6. **Check it in the preview.** Upload an image, replace it and remove it. Try a file of a type that
+   the service refuses. Confirm that the address of the replaced image answers `404`, and that a
+   user who is not an admin cannot save the id of an image that another user uploaded.
 
 ## A shared image library for admins
 
@@ -192,15 +215,21 @@ admin can reuse any product photo, build a library page under `_admin/`:
   The answer is `{ images, nextCursor }`, newest first; pass `cursor=<nextCursor>` for the next
   page and `limit` (1 to 100, default 50) for the page size. Each image has `id`,
   `ownerId`, `type`, `width`, `height`, `bytes`, `created` and `urls`.
+- That list holds the uploads of every user, including their account photos. Leave out each image
+  whose id is stored in a column that belongs to one user, such as `profiles.avatarImageId`: it is
+  deleted when that user changes it, and a page that reused it would show a broken image.
 - Picking an image stores its id through a server function that requires the admin role and
   accepts any non-null owner from `getUsableImageOwner`.
-- Deleting from the library calls `deleteImage(id)`. Before that, check in the app's database
-  that no row uses the id, or tell the admin which rows lose their image.
+- Before you delete an image from the library, look in the app's database for the rows that use its
+  id. If there are any, tell the admin which ones lose their image. When the admin confirms, first
+  set the column to null in those rows, through a server function that requires the admin role. Then
+  call `deleteImage(id)`, and say that the image was deleted only when it returns `true`.
 - Storage still counts per uploader: each image counts against the quota of the admin who
   uploaded it.
 
 ## Working example
 
-The photo on the account page does all five steps for one image per user: the column
+The photo on the account page shows steps 1, 2, 3 and 5 for one image per user: the column
 `profiles.avatarImageId`, the editor in `src/components/account/avatar-editor.tsx`, and
-`updateAvatar` in `src/server/account.ts`.
+`updateAvatar` in `src/server/account.ts`. Do not copy how it shows the photo: `Avatar` draws it as a
+decorative background over the initials, without `alt` or `srcset`. Use `Picture` for other images.
