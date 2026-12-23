@@ -18,6 +18,25 @@ export T3CODE_HOME=/data/agent/.t3 T3CODE_NO_BROWSER=1
 export T3CODE_SERVER_BROWSER_SANDBOX=0
 cd /data/workspace
 
+# T3 Code can update Claude Code only when it is a native installation in the agent's home, which
+# is on the volume, so the image cannot ship it. Without a Claude credential, the admin
+# chooses a provider in T3 Code and installs it there.
+claude="$HOME/.local/bin/claude"
+if [ ! -x "$claude" ] && { [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; }; then
+  echo "obrador: installing Claude Code. The agent starts when the installation ends."
+  s6-setuidgid agent timeout 15m sh -c 'curl -fsSL https://claude.ai/install.sh | bash' || true
+
+  # Stopping the agent in the panel also ends the installer. s6 runs this script again, and it
+  # then waits at the top.
+  if [ -e /data/state/agent-stopped ]; then
+    exit 0
+  fi
+
+  if [ ! -x "$claude" ]; then
+    echo "obrador: could not install Claude Code. Install it from the provider settings of T3 Code, or restart the container to try again." >&2
+  fi
+fi
+
 # `t3 serve` never creates a project from its working directory, so the
 # workspace is registered once, before the server starts.
 registered=/data/agent/.obrador-workspace-registered

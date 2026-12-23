@@ -36,7 +36,6 @@ ARG TARGETARCH
 ARG S6_OVERLAY_VERSION=3.2.3.2
 ARG TRAEFIK_VERSION=3.8.3
 ARG T3CODE_VERSION=0.1.17
-ARG CLAUDE_CODE_VERSION=2.1.357
 
 RUN set -eux; \
   apt-get update; \
@@ -96,22 +95,6 @@ RUN set -eux; \
   t3 --version; \
   \
   rm -rf /tmp/*
-
-# Claude Code ships a native binary in a per-platform package. Installing that
-# package directly needs neither Node.js nor the wrapper's postinstall script.
-RUN set -eux; \
-  case "${TARGETARCH}" in \
-    amd64) claude_arch=x64 ;; \
-    arm64) claude_arch=arm64 ;; \
-    *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-  esac; \
-  mkdir /opt/claude-code; \
-  cd /opt/claude-code; \
-  echo '{ "name": "claude-code", "private": true }' >package.json; \
-  bun add --exact "@anthropic-ai/claude-code-linux-${claude_arch}@${CLAUDE_CODE_VERSION}"; \
-  ln -s "/opt/claude-code/node_modules/@anthropic-ai/claude-code-linux-${claude_arch}/claude" /usr/local/bin/claude; \
-  claude --version; \
-  rm -rf /root/.bun/install/cache
 
 # There is no Node.js in the image. Tools with a `node` shebang run under Bun.
 RUN ln -sf /usr/local/bin/bun /usr/local/bin/node

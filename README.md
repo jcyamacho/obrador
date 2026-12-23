@@ -20,7 +20,12 @@ The agent cannot change the parts that let you recover from its mistakes: the si
 
 ## Run it
 
-You need Docker. The agent also needs a model credential: a [Claude API key](https://platform.claude.com), or a Claude subscription token from `claude setup-token`. You can set it when you start the container, as below, or leave it out and sign in to Claude from the agent's interface later. The agent's work is billed to that key or counts against that subscription.
+You need Docker. The agent also needs access to a model, and you can give it in two ways:
+
+- **With Claude, when you start the container**, as below. Set a [Claude API key](https://platform.claude.com), or a Claude subscription token from `claude setup-token`. Claude Code is then installed for you.
+- **With the provider that you choose, later.** Leave the credential out. Then install a provider, such as Claude Code or Codex, from the agent's interface and sign in to it.
+
+The agent's work is billed to that key or account, or counts against that subscription.
 
 ```sh
 docker run -d --name obrador -p 80:8080 -v obrador-data:/data --shm-size=1g \
@@ -116,7 +121,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `PREVIEW_HOST` | No preview | Address of the live preview |
 | `PREVIEW_IDLE_MINUTES` | `15` | Minutes without use after which the preview stops until it is opened again. `0` keeps it running. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | First admin; the password must be changed at the first sign-in |
-| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Sign in from the agent | The agent's model credential |
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Choose a provider in the agent | Claude credential for the agent. With it, Claude Code is installed at the first start. |
 | `COOKIE_DOMAIN` | One sign-in per address | Parent domain for a single sign-in across addresses |
 | `DEPLOY_MODE` | `auto` | Starting publishing mode: `auto` or `approve`. You can change it later in the panel. |
 | `SMTP_URL`, `MAIL_FROM` | No email | Email verification and password recovery for your users |
@@ -152,7 +157,7 @@ One container with one volume. Inside it, separate Unix users keep the agent awa
 | Proxy | Traefik |
 | Sign-in | Better Auth, as its own service |
 | Images | The Obrador media service, with sharp for resizing |
-| Agent | T3 Code with Claude Code |
+| Agent | T3 Code, with Claude Code or another provider that it supports |
 | Publishing | The Obrador deployer, its `obrador` CLI and the panel |
 | Starting website | TanStack Start, Tailwind CSS v4, shadcn/ui |
 | Data | SQLite with Drizzle: separate files for the live website, the preview and sign-in |

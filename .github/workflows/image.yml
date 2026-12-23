@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The image installs per-architecture binaries (s6, Traefik, T3 Code, Claude Code),
+      # The image installs per-architecture binaries (s6, Traefik, T3 Code),
       # so arm64 is built under emulation on the amd64 runner.
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4

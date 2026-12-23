@@ -33,6 +33,8 @@ The live preview runs only while it is used. The deployer listens on the preview
 
 An admin can stop the agent to free its memory. The deployer then creates the file `/data/state/agent-stopped` and ends every process of user `agent`. The T3 Code service of s6-overlay waits while that file exists, so T3 Code does not start again, also after the container restarts. Meanwhile, Traefik sends the agent host to the deployer, which answers with a page that links to the panel. When the admin starts the agent, the deployer removes the file and T3 Code starts.
 
+T3 Code works through a provider, such as Claude Code or Codex. The image contains no provider: they live in the agent's home, which is on the volume, because T3 Code can update Claude Code only there. When the appliance has a Claude credential and Claude Code is missing, the T3 Code service runs Anthropic's installer as `agent` before it starts T3 Code. Without that credential, the admin chooses a provider and installs it from T3 Code.
+
 Before any service starts, an init script runs as root on every container start. It checks the required variables and creates the directories with their owners. It then runs the deployer's init step as `obrador`, which generates the auth secret and writes the environment files. On a new installation, it also creates the workspace from the seed app as `agent`.
 
 ## Routing
@@ -122,7 +124,7 @@ The volume must be a local disk, because SQLite's locking is not reliable on a n
 ```text
 /data
 ├── workspace/            git repository of the app; the agent writes here
-├── agent/                home of the agent: T3 Code state and logins
+├── agent/                home of the agent: its providers, T3 Code state and logins
 ├── builds/<sha>/         temporary build directories
 ├── releases/<id>/        .output, drizzle/ and release.json
 ├── current -> releases/<id>

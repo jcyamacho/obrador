@@ -145,8 +145,8 @@ function StepBody({ step, context }: { step: Step; context: OnboardingContext })
       return (
         <>
           <p>
-            No credential was set for the appliance. Open the agent and sign in to Claude from its
-            interface, then confirm here.
+            No credential was set for the appliance. Open the agent, install the provider that you
+            want to use, such as Claude Code or Codex, and sign in to it. Then confirm here.
           </p>
           <PostForm action="/_obrador/start/credential">
             <button>I have signed in</button>

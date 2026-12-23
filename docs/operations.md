@@ -122,7 +122,7 @@ When a log file reaches its size limit, it is rotated.
 
 ## Updating the appliance
 
-GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation, so that updates happen only when you choose. A new image updates Traefik, the auth server, the deployer, the media service, T3 Code and Claude Code. It does not change `/data`.
+GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` follows the main branch, and a version tag `vX.Y.Z` also publishes `X.Y.Z`, `X.Y` and `X`. Pin a version tag on a production installation, so that updates happen only when you choose. A new image updates Traefik, the auth server, the deployer, the media service and T3 Code. It does not change `/data`, so it does not update [the agent's provider](#the-agents-provider), such as Claude Code.
 
 - The auth server and the media service apply the migrations of their own databases when they start.
 - The seed app is copied only into a new installation. Later improvements to it do not reach existing installations, whose code has already changed.
@@ -155,6 +155,18 @@ The agent holds memory while nobody uses it. The home page of the panel has a co
 - The agent stays stopped until you start it in the panel, also after the container restarts. After a start, T3 Code takes a few seconds to answer.
 - The panel refuses to stop the agent while a deploy, a rollback or a restore runs, because builds run as the agent's Unix user.
 
+## The agent's provider
+
+T3 Code works through a provider, such as Claude Code or Codex. The image contains no provider. Providers are installed in the agent's home, `/data/agent`, so they stay when you update the image.
+
+- With `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, the appliance installs the latest version of Claude Code when the agent starts and Claude Code is missing. The agent does not answer until the installation ends. The website and the panel do not wait for it.
+- Without them, nothing is installed. Choose a provider in T3 Code, install it and sign in to it.
+- To update Claude Code, use the update button in the provider settings of T3 Code.
+
+Older images contained Claude Code. After you update an installation from one of them, Claude Code is installed at the next start if one of the two variables is set. Otherwise, install it once from T3 Code. Your sign-in stays in the agent's home.
+
+The installation of Claude Code needs outbound access to `claude.ai` and `downloads.claude.ai`, and about 512 MB of free memory.
+
 ## The agent's built-in browser
 
 T3 Code runs its browser inside the appliance and streams it to the web interface. The agent opens the preview there at `http://localhost:5173`. That address skips the proxy, but the preview's dev server forwards `/_auth` and `/_media` itself, so sign-in, pages that need a session and image uploads work there.
@@ -173,5 +185,6 @@ This web mode has these known limits:
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
 | Sign-in fails for everyone behind a platform proxy | The auth server's rate limit may be counting all clients as one address. |
+| A Claude credential is set, but T3 Code does not find Claude Code | The installation at the agent's start failed. The container log says so. Install it from the provider settings of T3 Code, or restart the container to try again. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |
 | Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time, so keep write transactions short. |
