@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { displayNameSchema } from "@/lib/account";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
 import { problemOf } from "@/lib/form-request";
@@ -61,14 +62,19 @@ function SignupForm({ requested }: { requested: string | undefined }) {
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const name = String(form.get("name"));
+    const name = displayNameSchema.safeParse(form.get("name"));
     const email = String(form.get("email"));
     const password = String(form.get("password"));
+
+    if (!name.success) {
+      setError(name.error.issues[0]?.message ?? "Enter your name.");
+      return;
+    }
 
     setPending(true);
     setError(null);
     const problem = await problemOf(async () => {
-      const result = await authClient.signUp.email({ name, email, password });
+      const result = await authClient.signUp.email({ name: name.data, email, password });
 
       if (result.error) {
         return result.error.message ?? "Sign-up failed. Try again.";
