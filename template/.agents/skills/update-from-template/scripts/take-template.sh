@@ -94,6 +94,8 @@ print_group() {
 
 if [ -n "$revision" ]; then
   echo "Commits of the installed template: https://github.com/jcyamacho/obrador/commits/$revision/template"
+  reviewed_revision=$(git show --no-patch --format='%(trailers:key=Obrador-Commit,valueonly)' "$reviewed")
+  [ -z "$reviewed_revision" ] || echo "The last review ended at commit $reviewed_revision."
   echo
 fi
 

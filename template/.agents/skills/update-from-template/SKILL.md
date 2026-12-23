@@ -24,7 +24,7 @@ ask the user what to do with them. Run `obrador status`: if the preview is stopp
 `obrador preview restart`, because you need it to check the result.
 
 ```sh
-sh /opt/obrador/template/.agents/skills/update-from-template/take-template.sh
+sh /opt/obrador/template/.agents/skills/update-from-template/scripts/take-template.sh
 ```
 
 The script commits the installed template to the branch `obrador-template`, and lists the files
@@ -35,6 +35,7 @@ work on that branch yourself.
 - If it says that every change was reviewed, tell the user and stop.
 - If it exits with code 2, the repository did not start from the template. Follow "When there is
   no common start" below.
+- If it fails in any other way, show its message to the user and stop.
 
 Otherwise, it puts each file in one of three groups:
 
@@ -62,17 +63,29 @@ Read also the record of the last review, which names what the user left for late
 git log -1 --format=%B --grep="^chore: record the review of the Obrador template" main
 ```
 
-The diff does not say why a change was made. Look for the reason in the comments and the tests. If
-they do not explain it, read the commit messages at https://github.com/jcyamacho/obrador. The script
-prints the address of the commits that belong to the installed image, when it knows them.
+Then read the commit messages of the template, before you group the changes. They say what a website
+gains, why, and what must be added together. One commit can bring several improvements, and one file
+can hold parts of several.
+
+The script prints the address of the commits that belong to the installed image, when it knows it:
+
+- If it also names the commit where the last review ended, read from the newest commit back to that
+  one.
+- If it does not, read only the commits of the files that still differ. Add the path of a file to
+  the address to list them.
+- If it prints no address, or you cannot open it, look for the reasons in the comments and the
+  tests.
+
+To see the files and the lines of one commit, add `.patch` to its address.
 
 If the website has rules for its design, such as a `DESIGN.md` or a section of its `AGENTS.md`, read
 them before you compare. They decide which changes in appearance and motion fit.
 
 ## 2. Compare with the website
 
-Group the changes into improvements, such as "sign-in forms recover when the connection fails". For
-each improvement, look for it in the website's code as it is today, and decide:
+Group the changes into improvements, such as "sign-in forms recover when the connection fails".
+Start from the commit messages, and join the changes that correct or complete one another. For each
+improvement, look for it in the website's code as it is today, and decide:
 
 - **Already there.** The website does the same, perhaps with other names, other files or another
   design. An agent can have added it by hand before the first review, so also read the commits
@@ -165,9 +178,10 @@ commit it before you start the next one, so that each can be undone alone:
 
 Check each improvement:
 
-1. Run `bun run db:migrate` if there is a new migration, then `bun fmt`, `bun run check` and
-   `bun run build`. Run them one after another: the tests also build the website, and two builds
-   at the same time can fail.
+1. Run `bun run db:migrate` if there is a new migration, then `bun fmt` and `bun run check`, one
+   after another. The check also builds the website, in `tests/build-id.test.ts`. If the website
+   does not have that test, run `bun run build` after the check. Never run two builds at the same
+   time, because they can fail.
 2. If dependencies or `vite.config.ts` changed, run `obrador preview restart`.
 3. Look at the changed pages in the preview, in the states that you agreed with the user, and at the
    website's most important pages. The admin dock shows in the preview only on an address with
@@ -183,23 +197,14 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: preview.example.com' \
   -H 'X-Forwarded-For: 203.0.113.7' http://localhost:5173/
 ```
 
-To see how a page behaves without a connection, run this in the page. Replacing
-`window.fetch` is not enough, because it does not affect the auth client:
-
-```js
-document.head.insertAdjacentHTML(
-  "beforeend",
-  `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">`,
-);
-```
-
-Reload the page to connect it again.
+If an improvement changes what a page shows without a connection, or when a photo cannot be loaded,
+read [how to cause those failures](references/causing-failures.md) before you check it.
 
 ## 5. Record the review
 
 Do this last, when the chosen changes are committed and checked, and also when the user chose
-nothing. If a part could not be checked, such as a page that needs an outside service,
-name it under "Not checked":
+nothing. First check everything that can be tried in the preview. Under "Not checked", name whatever
+nobody has tried yet, and why, such as a page that needs an outside service:
 
 ```sh
 git merge -s ours obrador-template \
@@ -209,7 +214,7 @@ git merge -s ours obrador-template \
   -m "Better in the website: <those the website solves in a better way>" \
   -m "Declined: <those the user does not want, and why>" \
   -m "Later: <those the user wants to decide another time>" \
-  -m "Not checked: <what nobody has tried yet>"
+  -m "Not checked: <what nobody has tried yet, and why>"
 ```
 
 This merge changes no file. It tells git that the template was reviewed up to here, so the next
@@ -231,8 +236,7 @@ Copy every other line of the last record into it, because the next review reads 
 
 Tell the user what you added, what you left out, what nobody has checked, and that it is ready to
 review in the preview. As with every change, publish only when the user asks. After a deploy, check
-the live website at its public address. A request sent directly to the port of the release carries no
-public host, so a page that needs a session answers `500` there although the website works.
+the live website at its public address.
 
 ## When there is no common start
 
