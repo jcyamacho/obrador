@@ -38,7 +38,7 @@ function Home() {
     <div className="min-h-svh">
       <SiteHeader session={session} />
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-12 sm:px-6 sm:py-16">
+      <main className="mx-auto flex max-w-page flex-col gap-12 px-4 py-12 sm:px-6 sm:py-16">
         <section className="flex flex-col gap-4">
           <h1 className="text-4xl font-semibold tracking-tight text-balance">
             Your website is up.

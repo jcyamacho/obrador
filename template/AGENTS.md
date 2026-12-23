@@ -148,7 +148,10 @@ script, call the type checker and the formatter as `bun check --no-script` and
   own only when none of them fits, and build it from the components in `src/components/ui/`.
   The `shadcn-components` skill has the details.
 - `src/styles/app.css`: the Tailwind theme. There is no `tailwind.config`. `src/styles/motion.css`
-  holds the animation between pages.
+  holds the animation between pages. Beside the colors, the theme sets the font of the text
+  (`--font-sans`), the font of the titles (`--font-heading`), and the width of the pages and the
+  header (`--container-page`, as the class `max-w-page`). Change them there. A title that is not an
+  `h1`, `h2` or `h3` needs the class `font-heading`.
 - `tests/`: the tests, written with `bun:test`. The folder mirrors `src/`:
   `tests/<path>/<name>.test.ts` tests `src/<path>/<name>.ts`. Tests of `scripts/` go in
   `tests/scripts/`. No test file lives in `src/` or `scripts/`. Import the code under test

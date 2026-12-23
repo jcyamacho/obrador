@@ -172,7 +172,7 @@ function AdminPage() {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2">
             Users
-            <Badge variant="secondary" role="status" className="tabular-nums">
+            <Badge variant="secondary" role="status" className="font-sans tabular-nums">
               {userList.total}
               <span className="sr-only">{userList.total === 1 ? " user" : " users"}</span>
             </Badge>
@@ -258,12 +258,12 @@ function SignupCard({ enabled, disabled, onChange }: SignupCardProps) {
         <CardTitle className="flex items-center gap-2">
           Sign-up
           {enabled ? (
-            <Badge className="bg-success text-background">
+            <Badge className="bg-success font-sans text-background">
               <LockOpen />
               Open
             </Badge>
           ) : (
-            <Badge variant="outline">
+            <Badge variant="outline" className="font-sans">
               <Lock />
               Closed
             </Badge>

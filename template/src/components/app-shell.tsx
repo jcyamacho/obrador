@@ -12,7 +12,7 @@ export function AppShell({ session, children }: AppShellProps) {
   return (
     <div className="min-h-svh">
       <SiteHeader session={session} />
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-page px-4 py-10 sm:px-6">{children}</main>
     </div>
   );
 }
