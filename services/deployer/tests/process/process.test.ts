@@ -178,6 +178,15 @@ function isAlive(pid: number): boolean {
   }
 }
 
+// On Linux, a killed process whose parent is gone still counts as existing until the system
+// collects it.
+async function endsSoon(pid: number): Promise<boolean> {
+  for (let waited = 0; isAlive(pid) && waited < 2000; waited += 10) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return !isAlive(pid);
+}
+
 test("stopping a process also stops the processes it started", async () => {
   const runner = createProcessRunner({ userSwitch: "none", path: process.env.PATH ?? "" });
   let output = "";
@@ -198,12 +207,9 @@ test("stopping a process also stops the processes it started", async () => {
 
   await handle.stop("TERM");
   const exit = await handle.exited;
-  for (let waited = 0; isAlive(grandchild) && waited < 2000; waited += 10) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
 
   assert.equal(exit.signal, "SIGTERM");
-  assert.equal(isAlive(grandchild), false);
+  assert.equal(await endsSoon(grandchild), true);
 });
 
 test("input is piped to a command and its output is read back", async () => {
@@ -241,8 +247,7 @@ test("a command over its time limit is killed with its children, even if they ig
   await assert.rejects(run, /was stopped because it ran for more than/);
   const child = Number(output.trim());
   assert.ok(child > 1);
-  // Signal 0 only asks whether the process exists.
-  assert.throws(() => process.kill(child, 0), /ESRCH/);
+  assert.equal(await endsSoon(child), true);
 }, 15_000);
 
 test("an aborted signal stops the command and gives its reason", async () => {

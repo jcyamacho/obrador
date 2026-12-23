@@ -516,7 +516,9 @@ test("only the three newest backups taken before a restore are kept", async () =
     await restore(setup, setup.backup, `2026-03-${day}T08:00:00Z`);
 
   assert.deepEqual(
-    readdirSync(setup.backupsDir).filter((name) => name.startsWith("pre-restore-")),
+    readdirSync(setup.backupsDir)
+      .filter((name) => name.startsWith("pre-restore-"))
+      .sort(),
     ["11", "12", "13"].map((day) => `pre-restore-202603${day}T080000Z.db.gz`),
   );
 });
