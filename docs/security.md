@@ -72,6 +72,7 @@ From outside, every address of the preview host needs the pass, including the au
 ## Known limits
 
 - The auth server limits sign-in attempts for each client address, which it finds by skipping the trusted proxies in `X-Forwarded-For`. By default it trusts private addresses. Behind a proxy with a public address, or for clients with private addresses, several clients share one limit until `TRUSTED_PROXIES` names the proxies. See [operations.md](operations.md#proxies-in-front-of-the-appliance).
+- The limit is 3 sign-in attempts in 10 seconds for the accounts of the website, and 30 for the accounts of the preview, so that somebody can test with several of them. The preview's accounts open nothing outside the preview.
 - The sign-up switch covers email sign-up and the first sign-in with a social account. It does not affect users that an admin creates.
 - There is no filter on the agent's outbound network traffic.
 - The media service, not the app, handles uploaded images. It decides the type from the file's bytes, accepts only raster images (JPEG, PNG, WebP, GIF and AVIF), and re-encodes every upload, which drops metadata such as location. It serves files with `nosniff` and a sandboxing content security policy, so an upload cannot run script on the website's origin. The backups contain the media index of the website but not the image files.

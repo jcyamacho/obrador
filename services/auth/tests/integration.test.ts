@@ -762,3 +762,16 @@ test("clients behind the same platform proxy have separate sign-in limits", asyn
   assert.equal(await attempt("192.0.2.99, 203.0.113.10, 10.0.0.7"), 429);
   assert.equal(await attempt("203.0.113.20, 10.0.0.7"), 401);
 });
+
+test("in the preview, somebody can sign in with several accounts in a row", async () => {
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const { response } = await signIn("nobody@example.com", "wrong-password", {
+      host: "preview.localhost",
+      forwardedFor: "203.0.113.30, 10.0.0.7",
+    });
+    statuses.push(response.status);
+  }
+
+  assert.deepEqual(new Set(statuses), new Set([401]));
+});

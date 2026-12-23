@@ -127,6 +127,19 @@ function cookieOptions(scope: AccountScope, cookieDomain: string | undefined) {
   return { crossSubDomainCookies: { enabled: true, domain: cookieDomain } };
 }
 
+/** How often one client address can call an endpoint, where Better Auth's own limit does not fit. */
+function rateLimitRules(scope: AccountScope) {
+  // The app server and Traefik's forwardAuth look sessions up on every request,
+  // from 127.0.0.1 and without a client address.
+  const everyScope = { "/get-session": false } as const;
+
+  // Whoever tests the website signs in with one account after another. These accounts open nothing
+  // outside the preview, so guessing a password gains little.
+  return scope === "preview"
+    ? { ...everyScope, "/sign-in/email": { window: 10, max: 30 } }
+    : everyScope;
+}
+
 /**
  * One Better Auth instance per scheme. Better Auth fixes the cookie names, the `Secure` flag and
  * the `__Secure-` name prefix when it starts, but this server answers plain HTTP on `*.localhost`
@@ -175,9 +188,7 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
     },
     rateLimit: {
       enabled: true,
-      // The app server and Traefik's forwardAuth look sessions up on every request,
-      // from 127.0.0.1 and without a client address.
-      customRules: { "/get-session": false },
+      customRules: rateLimitRules(deps.scope),
     },
     emailAndPassword: {
       enabled: true,
