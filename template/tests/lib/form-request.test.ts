@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { texts } from "@/i18n/texts.ts";
 import { problemOf } from "@/lib/form-request.ts";
 
 describe("problemOf", () => {
@@ -15,6 +16,6 @@ describe("problemOf", () => {
     });
     logged.mockRestore();
 
-    expect(problem).toContain("did not answer");
+    expect(problem).toBe(texts().authError.noAnswer);
   });
 });
