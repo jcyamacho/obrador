@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage } from "@/lib/auth-error";
 import type { Role } from "@/lib/session";
 import { type UserListSearch, userPageSize } from "@/lib/user-list";
 
@@ -34,7 +35,7 @@ export async function listUsers({ email, page = 1 }: UserListSearch): Promise<Ad
   });
 
   if (error) {
-    throw new Error(error.message ?? "The auth server could not list the users.");
+    throw new Error(authErrorMessage(error, "The auth server could not list the users."));
   }
 
   const users = data.users.map((user) => ({
@@ -52,7 +53,7 @@ export async function setUserRole(userId: string, role: Role): Promise<void> {
   const { error } = await authClient.admin.setRole({ userId, role });
 
   if (error) {
-    throw new Error(error.message ?? "The auth server could not change the role.");
+    throw new Error(authErrorMessage(error, "The auth server could not change the role."));
   }
 }
 
@@ -61,7 +62,7 @@ export async function blockUser(userId: string): Promise<void> {
   const { error } = await authClient.admin.banUser({ userId });
 
   if (error) {
-    throw new Error(error.message ?? "The auth server could not block the user.");
+    throw new Error(authErrorMessage(error, "The auth server could not block the user."));
   }
 }
 
@@ -69,7 +70,7 @@ export async function unblockUser(userId: string): Promise<void> {
   const { error } = await authClient.admin.unbanUser({ userId });
 
   if (error) {
-    throw new Error(error.message ?? "The auth server could not unblock the user.");
+    throw new Error(authErrorMessage(error, "The auth server could not unblock the user."));
   }
 }
 
@@ -78,16 +79,8 @@ export async function deleteAccount(userId: string): Promise<void> {
   const { error } = await authClient.admin.removeUser({ userId });
 
   if (error) {
-    throw new Error(error.message ?? "The auth server could not delete the account.");
+    throw new Error(authErrorMessage(error, "The auth server could not delete the account."));
   }
-}
-
-const refusalSchema = z.object({ message: z.string().min(1) });
-
-/** The reason that the auth server gives for a refusal, or `fallback` when it gives none. */
-async function refusalReason(response: Response, fallback: string): Promise<string> {
-  const body = refusalSchema.safeParse(await response.json().catch(() => null));
-  return body.success ? body.data.message : fallback;
 }
 
 const temporaryPasswordSchema = z.object({ temporaryPassword: z.string().min(1) });
@@ -102,8 +95,11 @@ export async function resetPassword(userId: string): Promise<string> {
   const response = await fetch(url, { method: "POST" });
 
   if (!response.ok) {
-    const fallback = `The auth server answered ${response.status} to the password reset.`;
-    throw new Error(await refusalReason(response, fallback));
+    const { status } = response;
+    // This route answers without a code. A 404 means that the user no longer exists.
+    const code = status === 404 ? "USER_NOT_FOUND" : undefined;
+    const fallback = `The auth server answered ${status} to the password reset.`;
+    throw new Error(authErrorMessage({ code, status }, fallback));
   }
 
   const body = temporaryPasswordSchema.parse(await response.json());
@@ -119,6 +115,6 @@ export async function setSignupEnabled(signupEnabled: boolean): Promise<void> {
 
   if (!response.ok) {
     const fallback = `The auth server answered ${response.status} to the settings change.`;
-    throw new Error(await refusalReason(response, fallback));
+    throw new Error(authErrorMessage(response, fallback));
   }
 }

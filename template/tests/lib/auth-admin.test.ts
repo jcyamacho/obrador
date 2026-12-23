@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { resetPassword } from "@/lib/auth-admin.ts";
+import { authErrorMessage } from "@/lib/auth-error.ts";
 
 const fetchSpy = spyOn(globalThis, "fetch");
 
@@ -11,16 +12,17 @@ afterAll(() => {
   fetchSpy.mockRestore();
 });
 
-test("a refused password reset gives the auth server's reason", async () => {
+test("a password reset of a user who no longer exists says so", async () => {
   fetchSpy.mockResolvedValue(
     Response.json({ message: "This user does not exist." }, { status: 404 }),
   );
 
-  await expect(resetPassword("user-1")).rejects.toThrow("This user does not exist.");
+  const unknownUser = authErrorMessage({ code: "USER_NOT_FOUND" }, "fallback");
+  await expect(resetPassword("user-1")).rejects.toThrow(unknownUser);
 });
 
-test("a refused password reset without a reason gives the status", async () => {
+test("a password reset that fails for an unknown reason gives the status", async () => {
   fetchSpy.mockResolvedValue(new Response("Bad gateway", { status: 502 }));
 
-  await expect(resetPassword("user-1")).rejects.toThrow("The auth server answered 502");
+  await expect(resetPassword("user-1")).rejects.toThrow("502");
 });

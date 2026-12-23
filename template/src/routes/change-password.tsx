@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { requireSignedIn } from "@/server/auth";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage } from "@/lib/auth-error";
 import { problemOf } from "@/lib/form-request";
 import { changePasswordSchema, type PasswordFieldErrors } from "@/lib/password";
 import { searchParam } from "@/lib/search";
@@ -57,7 +58,7 @@ function ChangePasswordPage() {
       });
 
       if (result.error) {
-        return result.error.message ?? "The password was not changed. Try again.";
+        return authErrorMessage(result.error, "The password was not changed. Try again.");
       }
 
       await openPageAfterSignIn(search.redirect);

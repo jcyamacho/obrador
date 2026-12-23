@@ -240,6 +240,9 @@ for images that are part of the design.
   exported by `src/lib/auth-client.ts`. That client throws when the server cannot be reached, so
   a form makes its call inside `problemOf` from `src/lib/form-request.ts`, which turns the
   failure into a message and lets the user send the form again.
+- Never show the `message` of an error of the auth server, because it is always in English. Pass the
+  error to `authErrorMessage` from `src/lib/auth-error.ts`, which has the website's text for each
+  code. When a page can get another code, add its text there.
 - On the server, `src/server/auth.ts` exports `getSession()`, `requireSession()` and
   `requireRole(role)`. They work in `beforeLoad`, loaders and server functions.
 - Every server function that reads or writes user data must call `requireSession()` or

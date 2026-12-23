@@ -4,6 +4,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { displayNameSchema } from "@/lib/account";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage } from "@/lib/auth-error";
 import { problemOf } from "@/lib/form-request";
 
 type Status = { kind: "idle" } | { kind: "saved" } | { kind: "error"; message: string };
@@ -34,7 +35,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
       const result = await authClient.updateUser({ name: parsed.data });
 
       if (result.error) {
-        return result.error.message ?? "The name was not saved.";
+        return authErrorMessage(result.error, "The name was not saved.");
       }
 
       await onSaved();

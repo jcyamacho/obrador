@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { displayNameSchema } from "@/lib/account";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage } from "@/lib/auth-error";
 import { problemOf } from "@/lib/form-request";
 import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
@@ -77,7 +78,7 @@ function SignupForm({ requested }: { requested: string | undefined }) {
       const result = await authClient.signUp.email({ name: name.data, email, password });
 
       if (result.error) {
-        return result.error.message ?? "Sign-up failed. Try again.";
+        return authErrorMessage(result.error, "Sign-up failed. Try again.");
       }
 
       // Without a token the account exists but has no session yet: the auth server waits for the

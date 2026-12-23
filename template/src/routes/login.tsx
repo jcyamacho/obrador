@@ -9,6 +9,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { openPageAfterSignIn } from "@/lib/after-sign-in";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage } from "@/lib/auth-error";
 import { problemOf } from "@/lib/form-request";
 import { searchParam } from "@/lib/search";
 import { pageTitle } from "@/lib/site";
@@ -47,7 +48,7 @@ function LoginPage() {
       const result = await authClient.signIn.email({ email, password });
 
       if (result.error) {
-        return result.error.message ?? "Sign-in failed. Try again.";
+        return authErrorMessage(result.error, "Sign-in failed. Try again.");
       }
 
       await openPageAfterSignIn(search.redirect);
