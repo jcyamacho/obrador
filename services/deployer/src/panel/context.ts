@@ -5,6 +5,8 @@ export type PanelSettings = {
   appHost: string;
   agentHost: string;
   previewHost: string | undefined;
+  // Undefined when the installation has no name of its own.
+  siteName: string | undefined;
   agentGate: "session" | "pairing";
   tlsMode: "off" | "acme";
   // True when the appliance was started with a model credential in its environment.

@@ -25,7 +25,7 @@ The scripts run with `bun run`. The image has no Node.js: `node` there is a link
 
 ## What the deployer provides
 
-The deployer sets these variables for the release and the production variable check (production values), and for the preview and build steps (development values). Their names are reserved, and the panel rejects them as app variables.
+The deployer sets these variables for the release and the production variable check (production values), and for the preview and build steps (development values). Their names are reserved, except `SITE_NAME`, and the panel rejects a reserved name as an app variable.
 
 | Variable | Production | Development |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ The deployer sets these variables for the release and the production variable ch
 | `AUTH_INTERNAL_URL` | `http://127.0.0.1:4100` | Same |
 | `APP_HOST`, `AGENT_HOST` | The configured hosts | Same |
 | `PREVIEW_HOST` | The preview host, only when the installation has one | Same |
+| `SITE_NAME` | The name of the installation, only when it has one. An app variable with this name replaces it. | Same |
 
 The app can send an admin to the agent with a link to `//<AGENT_HOST>/_obrador/agent`. The panel answers there, pairs the browser with the agent if it is not paired yet, and then opens the agent. The panel itself is at `//<AGENT_HOST>/_obrador/`.
 

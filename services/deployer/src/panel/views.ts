@@ -35,6 +35,7 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
     const status = await operations.status();
     const shell: Shell = {
       title: frame.title,
+      brand: settings.siteName ?? "Obrador",
       current: frame.current,
       deployMode: status.deployMode,
       warnings,

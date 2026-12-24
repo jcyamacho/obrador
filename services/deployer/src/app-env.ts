@@ -22,6 +22,9 @@ export const RESERVED_NAMES: readonly string[] = [
   "NITRO_HOST",
 ];
 
+// SITE_NAME is not reserved: an app variable with that name replaces the value of the installation.
+export const SYSTEM_NAMES: readonly string[] = [...RESERVED_NAMES, "SITE_NAME"];
+
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const UNQUOTED_VALUE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
@@ -42,6 +45,8 @@ export type SystemInput = {
   agentHost: string;
   // Present only when the installation has a preview host.
   previewHost?: string | undefined;
+  // Present only when the installation has a name.
+  siteName?: string | undefined;
 };
 
 export function systemVariables(kind: EnvKind, input: SystemInput): Variables {
@@ -52,6 +57,7 @@ export function systemVariables(kind: EnvKind, input: SystemInput): Variables {
     APP_HOST: input.appHost,
     AGENT_HOST: input.agentHost,
     ...(input.previewHost === undefined ? {} : { PREVIEW_HOST: input.previewHost }),
+    ...(input.siteName === undefined ? {} : { SITE_NAME: input.siteName }),
   };
 }
 

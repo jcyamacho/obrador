@@ -9,7 +9,12 @@ import { Favicon } from "./favicon.tsx";
 import type { PageName } from "./page-link.tsx";
 import STYLE from "./style.css" with { type: "text" };
 
-export type PageEnv = { Variables: SecureHeadersVariables };
+export type PageEnv = {
+  Variables: SecureHeadersVariables & {
+    /** The name above every page. */
+    brand: string;
+  };
+};
 
 function pageNonce(c: Context<PageEnv>): string {
   const nonce = c.get("secureHeadersNonce");
@@ -32,7 +37,8 @@ export type PageProps = PropsWithChildren<{
  * `pageMiddleware`, which gives it the nonce of the request.
  */
 export function Page(props: PageProps) {
-  const nonce = pageNonce(useRequestContext<PageEnv>());
+  const c = useRequestContext<PageEnv>();
+  const nonce = pageNonce(c);
   return (
     <html lang="en">
       <head>
@@ -45,7 +51,7 @@ export function Page(props: PageProps) {
       </head>
       <body data-page={props.name} data-redirect={props.redirect}>
         <div class="frame">
-          <p class="brand">Obrador</p>
+          <p class="brand">{c.var.brand}</p>
           <main class="card">
             {props.children}
             <noscript>

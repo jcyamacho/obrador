@@ -41,6 +41,7 @@ const testAccountsDeps = { previewDb, hashPassword, newId };
 const app = createApp({
   hosts: env.hosts,
   agentHost: env.agentHost,
+  siteName: env.siteName,
   website: createAccounts({
     db,
     scope: "website",

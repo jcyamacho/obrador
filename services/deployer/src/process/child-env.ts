@@ -1,4 +1,4 @@
-import { type AppEnvSource, RESERVED_NAMES, type Variables } from "@/app-env.ts";
+import { type AppEnvSource, SYSTEM_NAMES, type Variables } from "@/app-env.ts";
 import type { UnixUser } from "./runner.ts";
 
 export type BaseEnvInput = { path: string; agentHome: string; obradorHome: string };
@@ -58,9 +58,9 @@ export function createChildEnv(input: BaseEnvInput, appEnv: AppEnvSource): Child
     },
     async prodValues() {
       const prod = await appEnv.load("prod");
-      // System variables are paths and host names, not secrets; redacting them would only
-      // make logs harder to read.
-      const userDefined = Object.entries(prod).filter(([name]) => !RESERVED_NAMES.includes(name));
+      // System variables are paths, host names and the name of the website, not secrets; redacting
+      // them would only make logs harder to read.
+      const userDefined = Object.entries(prod).filter(([name]) => !SYSTEM_NAMES.includes(name));
       return userDefined.map(([, value]) => value);
     },
   };

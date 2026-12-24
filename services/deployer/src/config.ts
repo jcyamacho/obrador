@@ -12,6 +12,7 @@ const envSchema = z.object({
   APP_HOST: host,
   AGENT_HOST: host,
   PREVIEW_HOST: host.optional(),
+  SITE_NAME: z.string().trim().min(1).optional(),
   // Minutes without an open connection after which the preview stops. 0 keeps it running.
   PREVIEW_IDLE_MINUTES: z.coerce.number().int().min(0).default(15),
   DEPLOY_MODE: z.enum(["auto", "approve"]).default("auto"),
@@ -84,6 +85,7 @@ export type Config = {
   appHost: string;
   agentHost: string;
   previewHost: string | undefined;
+  siteName: string | undefined;
   previewIdleMinutes: number;
   deployMode: "auto" | "approve";
   agentGate: "session" | "pairing";
@@ -205,6 +207,7 @@ export function parseConfig(rawEnv: Record<string, string | undefined>): ConfigR
     appHost: values.APP_HOST,
     agentHost: values.AGENT_HOST,
     previewHost: values.PREVIEW_HOST,
+    siteName: values.SITE_NAME,
     previewIdleMinutes: values.PREVIEW_IDLE_MINUTES,
     deployMode: values.DEPLOY_MODE,
     agentGate: values.AGENT_GATE,

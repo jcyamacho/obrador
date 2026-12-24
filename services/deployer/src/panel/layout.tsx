@@ -20,6 +20,8 @@ export type Place = { name: string; host: string; href: string };
 
 export type Shell = {
   title: string;
+  // The name of the installation, in the bar and in the title of the browser tab.
+  brand: string;
   deployMode: DeployMode;
   current: PanelPage;
   warnings: readonly string[];
@@ -153,6 +155,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
   const state: PageState = {
     build: PANEL_BUILD,
     title: shell.title,
+    brand: shell.brand,
     waiting: shell.pendingCount,
     overview: shell.overview,
     logs: shell.logs,
@@ -164,7 +167,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>{pageTitle(shell.title, shell.pendingCount)}</title>
+        <title>{pageTitle(shell.title, shell.brand, shell.pendingCount)}</title>
         <Favicon />
         {/* The stylesheet is a file of this code base. JSX would escape its quotes and its `>`. */}
         <style>
@@ -176,7 +179,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
       </head>
       <body>
         <header class="bar">
-          <span class="brand">Obrador</span>
+          <span class="brand">{shell.brand}</span>
           <Navigation current={shell.current} pendingCount={shell.pendingCount} />
           <DeployModeChip mode={shell.deployMode} />
         </header>

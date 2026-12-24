@@ -11,6 +11,7 @@ services:
       APP_HOST: ${APP_HOST:-app.localhost}
       AGENT_HOST: ${AGENT_HOST:-agent.localhost}
       PREVIEW_HOST: ${PREVIEW_HOST:-preview.localhost}
+      SITE_NAME: ${SITE_NAME:-}
       PREVIEW_IDLE_MINUTES: ${PREVIEW_IDLE_MINUTES:-15}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}

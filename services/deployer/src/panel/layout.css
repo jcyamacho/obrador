@@ -31,10 +31,12 @@ a:hover {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+/* A long name of an installation must not push the other controls to a second line. */
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 8px 0;
   padding: 7px 11px 7px 0;
   color: var(--text);

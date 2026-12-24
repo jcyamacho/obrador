@@ -69,7 +69,7 @@ From outside, every address of the preview host needs the pass, including the au
 | --- | --- |
 | Deploy mode `auto` (default) | Nothing stops the agent from publishing. Its guide tells it to publish only when the admin asks, but that is an instruction that the agent can ignore. Switch to `approve` in the panel when the app has real users. |
 | `AGENT_GATE=pairing` | Removes the admin sign-in in front of T3 Code so that T3 Code's native apps can connect. Only T3 Code's pairing protects the agent. |
-| `TLS_MODE=off` (default) | Traefik trusts the `X-Forwarded-*` headers that it receives, because it expects a platform proxy in front of it. Do not expose port 8080 directly to the internet in this mode. |
+| `TLS_MODE=off` (default) | Traefik trusts the `X-Forwarded-*` headers that it receives, because it expects a platform proxy in front of it. Do not expose port 8080 directly to the internet in this mode. The same is true of a [door](architecture.md#services), which trusts those headers too. |
 
 ## Known limits
 

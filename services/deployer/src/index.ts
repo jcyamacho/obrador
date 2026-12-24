@@ -257,6 +257,7 @@ async function main(): Promise<void> {
     appHost: config.appHost,
     agentHost: config.agentHost,
     previewHost: config.previewHost,
+    siteName: config.siteName,
     agentGate: config.agentGate,
     tlsMode: config.tlsMode,
     modelCredentialConfigured: config.modelCredentialConfigured,

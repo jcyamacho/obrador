@@ -14,11 +14,11 @@ export type LiveAnswer = {
 };
 
 // What a page carries for its script: the same state that the server rendered it with.
-export type PageState = LiveAnswer & { title: string };
+export type PageState = LiveAnswer & { title: string; brand: string };
 
-export function pageTitle(title: string, waiting: number): string {
+export function pageTitle(title: string, brand: string, waiting: number): string {
   const count = waiting === 0 ? "" : `(${waiting}) `;
-  return `${count}${title} · Obrador`;
+  return `${count}${title} · ${brand}`;
 }
 
 export const STATE_ID = "panel-state";

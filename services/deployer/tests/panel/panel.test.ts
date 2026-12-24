@@ -23,6 +23,7 @@ const settings: PanelSettings = {
   appHost: "app.example.com",
   agentHost: "agent.example.com",
   previewHost: "preview.example.com",
+  siteName: undefined,
   agentGate: "session",
   tlsMode: "off",
   modelCredentialConfigured: false,
@@ -423,7 +424,7 @@ test("the logs page carries the log that its address names, and the live answer 
 
   const logs = { kind: "release" as const, release: SHA_B, lines: ["one", ATTACK], message: null };
   assert.deepEqual(live.logs, logs);
-  assert.deepEqual(pageState(page), { ...live, title: "Logs" });
+  assert.deepEqual(pageState(page), { ...live, title: "Logs", brand: "Obrador" });
 });
 
 test("log content is escaped", async () => {
@@ -646,9 +647,9 @@ test("a page carries the state that it shows, and the live answer has the same f
   const liveOverview = await (await handler(request("/_obrador/live/overview"))).json();
 
   assert.equal(overview.includes(ATTACK), false);
-  assert.deepEqual(pageState(overview), { ...liveOverview, title: "Overview" });
+  assert.deepEqual(pageState(overview), { ...liveOverview, title: "Overview", brand: "Obrador" });
   assert.deepEqual(pageState(overview).overview?.status, status);
-  assert.deepEqual(pageState(variables), { ...live, title: "Variables" });
+  assert.deepEqual(pageState(variables), { ...live, title: "Variables", brand: "Obrador" });
   assert.equal(live.waiting, 1);
 });
 
@@ -1029,6 +1030,22 @@ test("every link that opens a part of the installation opens a new tab", async (
 
   assert.equal(outside.length, 6);
   for (const tag of outside) assert.match(tag, / target="_blank" rel="noopener"/, tag);
+});
+
+test("the bar and the browser tab show the name of the installation, or Obrador without one", async () => {
+  const pageWith = async (siteName: string | undefined) => {
+    const handler = createPanelHandler(fakeOperations(), { ...settings, siteName });
+    const response = await handler(request("/_obrador/backups"));
+    return response.text();
+  };
+
+  const named = await pageWith("Pan & Sal");
+  assert.match(named, /<span class="brand">Pan &amp; Sal<\/span>/);
+  assert.match(named, /<title>[^<]*Backups · Pan &amp; Sal<\/title>/);
+
+  const unnamed = await pageWith(undefined);
+  assert.match(unnamed, /<span class="brand">Obrador<\/span>/);
+  assert.match(unnamed, /<title>[^<]*Backups · Obrador<\/title>/);
 });
 
 test("no page has a menu of places, and only the Overview tab leads to the overview", async () => {

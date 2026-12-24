@@ -109,6 +109,7 @@ async function start(env: Env): Promise<void> {
   const app = createApp({
     hosts: env.hosts,
     agentHost: env.agentHost,
+    siteName: env.siteName,
     website,
     preview,
     secret: env.secret,

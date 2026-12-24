@@ -23,13 +23,20 @@ export async function renderEnvFiles(
   user: AppEnv,
   groups: EnvFileGroups,
 ): Promise<void> {
-  const hosts = {
+  const installation = {
     appHost: config.appHost,
     agentHost: config.agentHost,
     previewHost: config.previewHost,
+    siteName: config.siteName,
   };
-  const prod = systemVariables("prod", { ...hosts, databaseUrl: fileUrl(config.paths.prodDb) });
-  const dev = systemVariables("dev", { ...hosts, databaseUrl: fileUrl(config.paths.devDb) });
+  const prod = systemVariables("prod", {
+    ...installation,
+    databaseUrl: fileUrl(config.paths.prodDb),
+  });
+  const dev = systemVariables("dev", {
+    ...installation,
+    databaseUrl: fileUrl(config.paths.devDb),
+  });
 
   await writeEnvFile(
     { file: config.paths.prodEnvFile, access: accessFor(groups.app) },

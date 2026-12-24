@@ -1,6 +1,8 @@
 #!/bin/sh
 # Starts an image with an empty volume and waits until its services are healthy and the seed
-# website answers. Then checks that nothing of the preview answers from outside without the pass.
+# website answers. Then checks that the installation shows its name, that nothing of the preview
+# answers from outside without the pass, and that a door, which is Caddy with railway/Caddyfile,
+# leads to the installation.
 # Usage: appliance/smoke-test.sh <image>
 set -eu
 
@@ -8,11 +10,20 @@ image="$1"
 timeout_seconds=240
 app_host=app.example.test
 preview_host=preview.example.test
+site_name="Panadería Luna"
+
+door_image=caddy:2.11.9-alpine
+caddyfile=$(cat "$(dirname "$0")/../railway/Caddyfile")
+
+network=$(docker network create "obrador-smoke-test-$$")
+door=
 
 container=$(docker run --detach --publish 127.0.0.1::8080 --health-interval 5s \
+  --network "$network" --network-alias installation \
   --env APP_HOST="$app_host" \
   --env AGENT_HOST=agent.example.test \
   --env PREVIEW_HOST="$preview_host" \
+  --env SITE_NAME="$site_name" \
   --env ADMIN_EMAIL=admin@example.test \
   --env ADMIN_PASSWORD=smoke-test-password \
   "$image")
@@ -22,8 +33,13 @@ cleanup() {
   if [ "$status" -ne 0 ]; then
     echo "The image did not start correctly. Its log:" >&2
     docker logs "$container" >&2 || true
+    if [ -n "$door" ]; then
+      echo "The log of the door:" >&2
+      docker logs "$door" >&2 || true
+    fi
   fi
-  docker rm --force --volumes "$container" >/dev/null
+  docker rm --force --volumes "$container" $door >/dev/null
+  docker network rm "$network" >/dev/null
   exit "$status"
 }
 trap cleanup EXIT
@@ -57,6 +73,18 @@ done
 
 echo "The services are healthy and the website answers."
 
+shows_the_name() {
+  curl --fail --silent --max-time 10 --header "Host: $1" "http://$address$2" |
+    grep --quiet --fixed-strings ">$site_name<"
+}
+
+if ! shows_the_name "$app_host" / || ! shows_the_name agent.example.test /_auth/login; then
+  echo "The website or the sign-in page does not show the name in SITE_NAME." >&2
+  exit 1
+fi
+
+echo "The website and the sign-in page show the name of the installation."
+
 # Behind a platform's proxy a client can name the preview only in X-Forwarded-Host.
 asks_for_the_pass() {
   location=$(curl --silent --max-time 10 --output /dev/null --write-out '%{redirect_url}' \
@@ -77,3 +105,36 @@ for host in "$preview_host" "$app_host"; do
 done
 
 echo "The preview's accounts and images need the pass."
+
+# A platform asks for the health with a host of its own.
+if ! curl --fail --silent --max-time 5 --output /dev/null \
+  --header "Host: healthcheck.example.test" "http://$address/_auth/healthz"; then
+  echo "The health check of a platform does not answer." >&2
+  exit 1
+fi
+
+# The start command and the variables of docs/railway.md.
+door=$(docker run --detach --publish 127.0.0.1::8080 --network "$network" \
+  --env OBRADOR_ADDRESS=installation:8080 --env CADDYFILE="$caddyfile" \
+  --entrypoint /bin/sh "$door_image" \
+  -c 'echo "$CADDYFILE" > /etc/caddy/Caddyfile && exec caddy run --config /etc/caddy/Caddyfile')
+door_address=$(docker port "$door" 8080/tcp)
+
+# The platform ends TLS before the door, so the door must pass on the scheme and the host. The
+# retries give the door time to start.
+door_location() {
+  curl --fail --silent --max-time 10 --output /dev/null --write-out '%{redirect_url}' \
+    --retry 10 --retry-delay 1 --retry-all-errors \
+    --header "Host: $preview_host" --header "X-Forwarded-Proto: https" "http://$door_address/"
+}
+
+location=$(door_location)
+case "$location" in
+  https://agent.example.test/_auth/preview/open*) ;;
+  *)
+    echo "The door does not lead to the installation. It redirects to: '$location'." >&2
+    exit 1
+    ;;
+esac
+
+echo "A door leads to the installation."

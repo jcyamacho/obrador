@@ -27,6 +27,7 @@ function app(overrides: Overrides = {}, user: SessionUser | null = null) {
   const handle = createApp({
     hosts: ["app.example.com", "agent.example.com"],
     agentHost: "agent.example.com",
+    siteName: undefined,
     website,
     preview: undefined,
     secret: "a-secret",
@@ -65,6 +66,16 @@ test("a path that only starts like the API prefix is not routed to it", async ()
   const response = await get("/_auth/apix");
   assert.equal(response.status, 404);
   assert.deepEqual(apiCalls, []);
+});
+
+test("the pages show the name of the installation, or Obrador without one", async () => {
+  const brandOf = async (siteName: string | undefined) => {
+    const response = await app({ siteName }).get("/_auth/login");
+    return /<p class="brand">([^<]*)</.exec(await response.text())?.[1];
+  };
+
+  assert.equal(await brandOf("Pan & Sal"), "Pan &amp; Sal");
+  assert.equal(await brandOf(undefined), "Obrador");
 });
 
 test("unknown paths are 404 and wrong methods are 405", async () => {

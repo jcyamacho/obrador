@@ -63,6 +63,10 @@ Then open `http://agent.localhost/`. Browsers send every `*.localhost` address t
 
 Everything is stored in the `obrador-data` volume: your website's code, its versions, the databases, the uploaded images and the backups. If you keep that volume, you keep the installation. If you lose it, you also lose the backups inside it, so copy the volume elsewhere regularly or use your platform's volume backups.
 
+### On Railway
+
+Railway runs Obrador without a server or a domain of your own, and handles HTTPS. [Obrador on Railway](docs/railway.md) has the services to create and their settings.
+
 ### On your own domain
 
 Point the addresses of your website, the agent and the preview at the server, for example `example.com`, `agent.example.com` and `preview.example.com` (a wildcard record, `*.example.com`, covers the last two), and set:
@@ -119,6 +123,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `APP_HOST` | | Address of your website |
 | `AGENT_HOST` | | Address of the agent and the panel |
 | `PREVIEW_HOST` | No preview | Address of the live preview |
+| `SITE_NAME` | `Obrador` | Name shown on your website, the panel and the admin sign-in. See [operations.md](docs/operations.md#the-name-of-the-website) to change it later |
 | `PREVIEW_IDLE_MINUTES` | `15` | Minutes without use after which the preview stops until it is opened again. `0` keeps it running. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | First admin; the password must be changed at the first sign-in |
 | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Choose a provider in the agent | Claude credential for the agent. With it, Claude Code is installed at the first start. |
@@ -164,7 +169,7 @@ One container with one volume. Inside it, separate Unix users keep the agent awa
 | Data | SQLite with Drizzle: separate files for the live website, the preview and sign-in |
 | Runtime | Bun |
 
-More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md), the [deployer contract](docs/deployer-contract.md) that the website must keep, and the [auth contract](docs/auth-contract.md) that the auth server keeps for the parts that call it.
+More in [Architecture](docs/architecture.md), [Security](docs/security.md), [Operations](docs/operations.md), [Obrador on Railway](docs/railway.md), the [deployer contract](docs/deployer-contract.md) that the website must keep, and the [auth contract](docs/auth-contract.md) that the auth server keeps for the parts that call it.
 
 ## Contributing
 
@@ -176,6 +181,7 @@ services/auth/      sign-in server
 services/deployer/  deployer, `obrador` CLI and panel
 services/media/     image upload and serving
 template/           starting website, copied into a new installation
+railway/            configuration of the doors on Railway
 docs/               architecture, security, operations, deployer contract
 ```
 

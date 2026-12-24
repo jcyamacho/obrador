@@ -144,9 +144,13 @@ script, call the type checker and the formatter as `bun check --no-script` and
 - `src/lib/`: code that imports neither the database nor `src/env.ts`, so the browser and the
   server can both use it. Put the Zod input schemas and the pure logic of a feature in a file
   here, so that forms and tests can import it.
-- `src/lib/site.ts`: the values that describe the whole website, starting with its name. Change
-  the name there and nowhere else. When a page or component needs the name, read it from `site`,
-  and put any other value that several pages share about the website in the same object.
+- `src/lib/site.ts`: the values that describe the whole website, starting with its name. When a
+  page or component needs the name, read it from `site`, and put any other value that several pages
+  share about the website in the same object.
+  - The name comes from the variable `SITE_NAME`. The text in the file shows only when that variable
+    is not set. Before you change the name, run `obrador env list`. If it lists `SITE_NAME`, ask the
+    user to set a variable with that name in the panel, for production and for development. If it
+    does not, change the text in the file.
 - `src/i18n/`: every text that a visitor sees, in one file for each language, such as `en.tsx`. A page
   or component reads them with `texts()` from `src/i18n/texts.ts`, as in `texts().login.title`, and
   holds no text of its own. When you add a page, add a group of texts for it.
@@ -220,14 +224,17 @@ remove classes from the components.
 ## Environment variables
 
 Declare every variable the server reads in `src/env.ts` and read it from the exported `env`
-object. Do not read `process.env` anywhere else in app code. An administrator sets the values,
+object. Do not read `process.env` anywhere else in app code, except for `SITE_NAME` in
+`src/lib/site.ts`. An administrator sets the values,
 one for production and one for development, in the Obrador panel. You can see the names with
 `obrador env list` but never the production values. If a declared variable has no production
 value, the deploy fails before the build and names it, so tell the user which variable to set.
 
 The appliance itself provides `NODE_ENV`, `DATABASE_URL`, `PORT`, `AUTH_INTERNAL_URL`,
 `APP_HOST`, `AGENT_HOST` and, only when the installation has a preview, `PREVIEW_HOST`. Nobody
-sets these in the panel, and code that reads `PREVIEW_HOST` must work without it.
+sets these in the panel, and code that reads `PREVIEW_HOST` must work without it. It also
+provides `SITE_NAME` when the installation has a name. A variable with that name in the panel
+replaces it.
 
 Variables reach the browser only through data that a server function returns. Never return a
 secret.

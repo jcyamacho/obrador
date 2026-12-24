@@ -6,6 +6,7 @@ import { type AuthGateway, BASE_PATH, type SessionUser } from "./accounts/better
 import { moduleLogger } from "./logging.ts";
 import { resolveOrigin } from "./origin/hosts.ts";
 import { type OriginEnv, trustedOrigin } from "./origin/middleware.ts";
+import type { PageEnv } from "./pages/layout.tsx";
 import { createPageRoutes } from "./pages/routes.tsx";
 import { createPreviewRoutes } from "./preview/routes.tsx";
 import { createSettingsRoutes, type SettingsStore } from "./settings.ts";
@@ -27,6 +28,8 @@ export type Accounts = {
 
 type SharedDeps = {
   agentHost: string;
+  /** The name of the installation, if it has one of its own. */
+  siteName: string | undefined;
   /** Rejects when a database does not answer. */
   pingDatabase: () => Promise<void>;
   recoveryEnabled: boolean;
@@ -104,8 +107,8 @@ function createAccountsApp(
   hosts: readonly string[],
   checks: Hono<OriginEnv>,
   deps: SharedDeps,
-): Hono<OriginEnv> {
-  const app = new Hono<OriginEnv>();
+): Hono<OriginEnv & PageEnv> {
+  const app = new Hono<OriginEnv & PageEnv>();
 
   app.onError((error, c) => {
     // Hono's validator throws for a body it cannot read; answer like every other refusal.
@@ -153,6 +156,11 @@ function createAccountsApp(
   );
 
   app.use(trustedOrigin(hosts));
+
+  app.use(async (c, next) => {
+    c.set("brand", deps.siteName ?? "Obrador");
+    await next();
+  });
 
   app.all(`${BASE_PATH}/*`, (c) => {
     // Better Auth throws for a host outside its allowlist; answer before it does.

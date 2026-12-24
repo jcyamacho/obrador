@@ -8,6 +8,8 @@ One rule shapes the design: the agent is part of the infrastructure, but it cann
 
 An installation is one service: an `appliance` container with a volume at `/data`. The databases are SQLite files on that volume, so there is no database server. The app runs as a process inside the appliance, not in its own container, because platforms such as Railway do not let a container start other containers.
 
+Some platforms give each container only one address, and an installation needs up to three. There, each other host has a door: an extra container that runs only Caddy, with the configuration in `railway/Caddyfile`. A door sends every request to the appliance over the private network of the platform and keeps the `Host` and `X-Forwarded-*` headers. A door has no volume, no secrets and no checks of its own: the appliance makes every decision. [Obrador on Railway](railway.md) uses two doors, and the reasons are in [ADR-0009](decisions/0009-give-each-host-an-address-with-a-door-on-platforms-with-one-address-per-container.md).
+
 The processes inside the appliance belong to two planes.
 
 | Plane | Processes | The agent can write to it |

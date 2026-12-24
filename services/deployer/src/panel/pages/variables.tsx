@@ -1,16 +1,16 @@
 import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
-import { type AppEnv, RESERVED_NAMES, type Variables } from "@/app-env.ts";
+import { type AppEnv, SYSTEM_NAMES, type Variables } from "@/app-env.ts";
 import type { EnvListing } from "@/deployer.ts";
 import { PostForm } from "./post-form.tsx";
 
-type SystemRowsProps = { names: readonly string[]; values: Variables | null };
+type SystemRowsProps = { names: readonly string[]; values: Variables | null; user: Variables };
 
-function SystemRows({ names, values }: SystemRowsProps): JSX.Element {
+function SystemRows({ names, values, user }: SystemRowsProps): JSX.Element {
   return (
     <>
       {names
-        .filter((name) => RESERVED_NAMES.includes(name))
+        .filter((name) => SYSTEM_NAMES.includes(name) && !(name in user))
         .map((name) => (
           <tr>
             <td>
@@ -107,11 +107,15 @@ export function variablesPage(listing: EnvListing, user: AppEnv, hasActive: bool
       <h1>App variables</h1>
       <div class="grid">
         <VariablesCard kind="prod">
-          <SystemRows names={listing.prod.names} values={null} />
+          <SystemRows names={listing.prod.names} values={null} user={user.prod} />
           <UserRows kind="prod" variables={user.prod} />
         </VariablesCard>
         <VariablesCard kind="dev">
-          <SystemRows names={Object.keys(listing.dev.variables)} values={listing.dev.variables} />
+          <SystemRows
+            names={Object.keys(listing.dev.variables)}
+            values={listing.dev.variables}
+            user={user.dev}
+          />
           <UserRows kind="dev" variables={user.dev} />
         </VariablesCard>
       </div>

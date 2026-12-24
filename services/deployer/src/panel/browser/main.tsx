@@ -48,7 +48,7 @@ for (const element of document.querySelectorAll<HTMLElement>("[data-copy]")) {
 }
 
 effect(() => {
-  document.title = pageTitle(page.title, state.value.waiting);
+  document.title = pageTitle(page.title, page.brand, state.value.waiting);
 });
 
 // The server renders the diffs. A list that is not empty stays as it is while an admin reads it.

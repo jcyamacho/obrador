@@ -85,6 +85,7 @@ const schema = z
     APP_HOST: host,
     AGENT_HOST: host,
     PREVIEW_HOST: host.optional(),
+    SITE_NAME: z.string().trim().min(1).optional(),
     AUTH_PREVIEW_DATABASE_URL: sqliteFileUrl.optional(),
     AUTH_PREVIEW_SOCKET: absolutePath.optional(),
     COOKIE_DOMAIN: cookieDomain.optional(),
@@ -187,6 +188,8 @@ export type Env = {
   agentHost: string;
   /** Set when the installation has a preview. */
   preview: PreviewEnv | undefined;
+  /** The name of the installation, if it has one of its own. */
+  siteName: string | undefined;
   cookieDomain: string | undefined;
   /** Addresses and CIDR ranges of the proxies in front, which are never the client. */
   trustedProxies: string[];
@@ -262,6 +265,7 @@ export function parseEnv(source: EnvSource): Env {
     hosts: [value.APP_HOST, value.AGENT_HOST],
     agentHost: value.AGENT_HOST,
     preview: previewOf(value),
+    siteName: value.SITE_NAME,
     cookieDomain: value.COOKIE_DOMAIN,
     trustedProxies: value.TRUSTED_PROXIES,
     admin: { email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },

@@ -1,0 +1,13 @@
+# A door: sends every request to the installation at OBRADOR_ADDRESS. See docs/railway.md.
+{
+	admin off
+	servers {
+		# Only the platform's proxy and the project's private network reach a door. Without this,
+		# Caddy replaces the scheme, the host and the client address that the proxy sends.
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:8080 {
+	reverse_proxy {$OBRADOR_ADDRESS}
+}

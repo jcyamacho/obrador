@@ -184,3 +184,26 @@ test("both env files carry PREVIEW_HOST when it is set, and neither when it is n
     [false, false],
   );
 });
+
+test("the app gets the name of the installation unless an app variable replaces it", async () => {
+  const filesFor = async (siteName: string | undefined) => {
+    const root = tempDir();
+    const result = parseConfig({
+      APP_HOST: "app.example.com",
+      AGENT_HOST: "agent.example.com",
+      SITE_NAME: siteName,
+      OBRADOR_DATA_DIR: root,
+    });
+    assert.ok(result.ok);
+    mkdirSync(result.config.paths.envDir, { recursive: true });
+    const user = { prod: { SITE_NAME: "From the panel" }, dev: {} };
+    await renderEnvFiles(result.config, user, { agent: undefined, app: undefined });
+    const { prodEnvFile, devEnvFile } = result.config.paths;
+    return [prodEnvFile, devEnvFile].map((file) => parseEnvFile(readFileSync(file, "utf8")));
+  };
+  const names = (files: Array<Record<string, string>>) => files.map((file) => file.SITE_NAME);
+
+  assert.deepEqual(names(await filesFor("Pan's Sal")), ["From the panel", "Pan's Sal"]);
+  assert.deepEqual(names(await filesFor("")), ["From the panel", undefined]);
+  assert.equal(validateVariable("SITE_NAME", "x"), null);
+});

@@ -72,6 +72,11 @@
   .navigation {
     order: -1;
   }
+  .brand {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
   /* The icon, not the edge of the button, lines up with the content of the page. */
   .menu-button {
     min-width: 40px;

@@ -31,6 +31,14 @@ The page with the test accounts of the preview has a button to copy each email a
 
 If the admin account is lost (for example, because the last admin removed its own admin role), restart the appliance. When no admin who can sign in exists at start, the account for `ADMIN_EMAIL` becomes admin again with the password from `ADMIN_PASSWORD`, and it must change that password at the next sign-in. A blocked admin does not count as one who can sign in.
 
+## The name of the website
+
+`SITE_NAME` is the name on the website, in the panel and on the sign-in page of the agent host. Without it, they show `Obrador`. The parts read it when they start, so restart the appliance after you change it.
+
+To change only the name on the website, add a variable `SITE_NAME` on the Variables page of the panel, one for production and one for development. The one for production takes effect when you restart the active release there.
+
+A website created from an older image does not read `SITE_NAME`. Its name is in its code, so ask the agent to change it. The panel and the sign-in page show the variable in every installation.
+
 ## Users
 
 The admin page of the starting website, `/admin` on the app host, lists the users, newest first and 25 on each page. To find a user on any page, search for a part of the email address. The menu of each user has these actions:
@@ -160,7 +168,7 @@ GitHub Actions publishes the image to `ghcr.io/jcyamacho/obrador`. `latest` foll
 
 - The auth server and the media service apply the migrations of their own databases when they start.
 - The seed app is copied only into a new installation. Later improvements to it reach an existing website only when you ask the agent for them, as the next section explains.
-- On Railway, an image update is a redeploy of a service with a volume, so the installation is unavailable for a short time. Deploys made by the agent do not cause this.
+- On Railway, an image update is a redeploy of a service with a volume, so the installation is unavailable for a short time. Deploys made by the agent do not cause this. [Obrador on Railway](railway.md#updates-and-backups) explains how to update.
 
 ### Updating the website from the template
 

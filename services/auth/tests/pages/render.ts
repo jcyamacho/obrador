@@ -4,6 +4,10 @@ import { type PageEnv, pageMiddleware } from "@/pages/layout.tsx";
 /** For tests: the answer of a route that renders `page` behind `pageMiddleware`. */
 export async function render(page: string | Promise<string>): Promise<Response> {
   const app = new Hono<PageEnv>();
+  app.use(async (c, next) => {
+    c.set("brand", "Obrador");
+    await next();
+  });
   app.get("/", pageMiddleware, (c) => c.render(page));
   return app.request("/");
 }

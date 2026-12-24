@@ -13,6 +13,7 @@ installation.
 | `services/deployer/` | Deployer, its panel and the `obrador` CLI |
 | `services/media/` | Image upload and serving |
 | `template/` | The starting website, copied into each new installation |
+| `railway/` | The configuration of the doors of an installation on Railway, which `docs/railway.md` explains |
 | `docs/` | Architecture, security, operations, the deployer contract and decision records |
 
 The three services and the template are independent Bun packages. Each has its own
@@ -34,8 +35,9 @@ package. The root `package.json` holds only the scripts below and takes no depen
   command, its user, its environment, and the files it reads from disk. Verify such a change by
   building and starting the image with `docker compose up --build`. If you cannot, report the
   change as unverified. `appliance/smoke-test.sh <image>` starts a built image, waits until
-  its services are healthy and the website answers, and checks that the preview's accounts and
-  images need the preview pass. CI runs it before it publishes the image.
+  its services are healthy and the website answers, and checks that the website shows its name,
+  that the preview's accounts and images need the preview pass, and that a door leads to the
+  installation. CI runs it before it publishes the image.
 
 ## Toolchain
 
