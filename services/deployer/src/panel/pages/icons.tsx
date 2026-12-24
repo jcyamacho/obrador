@@ -76,6 +76,15 @@ export function CheckIcon(): JSX.Element {
   );
 }
 
+export function CopyIcon(): JSX.Element {
+  return (
+    <Icon>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M15 5.500V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" />
+    </Icon>
+  );
+}
+
 export function AgentIcon(): JSX.Element {
   return (
     <Icon>

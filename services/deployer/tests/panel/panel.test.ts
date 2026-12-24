@@ -3,7 +3,9 @@ import { test } from "bun:test";
 import type { Status } from "@/deployer.ts";
 import type { Onboarding } from "@/onboarding.ts";
 import type { PanelSettings } from "@/panel/context.ts";
-import { createPanelHandler } from "@/panel/handler.ts";
+import { createPanelHandler as createHandler } from "@/panel/handler.ts";
+import { PANEL_SCRIPT } from "@/panel/script.ts";
+import type { LiveAnswer, PageState } from "@/panel/state.ts";
 import {
   emptyStatus,
   type FakeOperations,
@@ -30,6 +32,21 @@ const settings: PanelSettings = {
 
 const ATTACK = `<script>alert("x")</script>`;
 const ESCAPED_ATTACK = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;";
+
+// The panel without the code of its script. That code holds every text of the overview, so a check
+// for a text would find it there also when the page does not show it.
+function createPanelHandler(
+  ...options: Parameters<typeof createHandler>
+): (request: Request) => Promise<Response> {
+  const handler = createHandler(...options);
+  return async (incoming) => {
+    const response = await handler(incoming);
+    if (response.body === null) return response;
+
+    const content = await response.text();
+    return new Response(content.replace(PANEL_SCRIPT, ""), response);
+  };
+}
 
 type RequestOptions = {
   method?: string;
@@ -164,7 +181,7 @@ test("the panel and the maintenance page carry their icon inline", async () => {
   assert.match(maintenance, /<link rel="icon"[^>]* href="data:image\/svg\+xml,/);
 });
 
-test("every answer forbids scripts and framing, and is not stored", async () => {
+test("every answer allows one script and no framing, and is not stored", async () => {
   const handler = createPanelHandler(fakeOperations(), settings);
   const answers = [
     await handler(request("/_obrador/")),
@@ -174,15 +191,34 @@ test("every answer forbids scripts and framing, and is not stored", async () => 
   ];
 
   for (const answer of answers) {
+    const policy = answer.headers.get("content-security-policy") ?? "";
     assert.equal(
-      answer.headers.get("content-security-policy"),
-      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      policy.replace(/'sha256-[^']+'/, "<hash>"),
+      "default-src 'none'; script-src <hash>; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
     assert.equal(answer.headers.get("x-frame-options"), "DENY");
     assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
     assert.equal(answer.headers.get("referrer-policy"), "same-origin");
     assert.equal(answer.headers.get("cache-control"), "no-store");
     assert.equal(answer.headers.has("strict-transport-security"), false);
+  }
+});
+
+test("the policy allows the script that every page carries", async () => {
+  const handler = createHandler(fakeOperations(), settings);
+
+  for (const path of ["/_obrador/", "/_obrador/env", "/_obrador/preview-accounts"]) {
+    const response = await handler(request(path));
+    const page = await response.text();
+    const scripts = [...page.matchAll(/<script>(.*?)<\/script>/gs)];
+    const [script] = scripts;
+    const hash = new Bun.CryptoHasher("sha256").update(script?.[1] ?? "").digest("base64");
+
+    assert.equal(scripts.length, 1, path);
+    assert.ok(
+      response.headers.get("content-security-policy")?.includes(`script-src 'sha256-${hash}';`),
+      path,
+    );
   }
 });
 
@@ -548,7 +584,14 @@ test("in every state the control that turns a part on or off comes last in its c
   }
 });
 
-test("the home page shows the memory figures in a frame that reloads by itself", async () => {
+// The state that a page carries for its script.
+function pageState(html: string): PageState {
+  const [, data = ""] =
+    /<script type="application\/json" id="panel-state">(.*?)<\/script>/s.exec(html) ?? [];
+  return JSON.parse(data);
+}
+
+test("the home page shows the memory figures, and the live answer holds newer ones", async () => {
   const mebibyte = 1024 * 1024;
   const memory = {
     website: 50 * mebibyte,
@@ -559,51 +602,66 @@ test("the home page shows the memory figures in a frame that reloads by itself",
   const handler = createPanelHandler(fakeOperations({ memory }), settings);
 
   const page = await (await handler(request("/_obrador"))).text();
-  const framed = await handler(request("/_obrador/memory"));
-  const figures = await framed.text();
+  const live = await handler(request("/_obrador/live/overview"));
 
-  assert.match(page, /<iframe class="memory-frame" src="\/_obrador\/memory"/);
-  assert.doesNotMatch(page, /Memory in use: /);
-  assert.equal(framed.status, 200);
-  assert.match(figures, /<meta http-equiv="refresh" content="5"/);
-  assert.match(figures, /Memory in use: 1000 MB/);
-  assert.match(figures, /Stopping the agent frees about 500 MB/);
-  assert.match(figures, /Agent 500 MB/);
+  assert.match(page, /Memory in use: 1000 MB/);
+  assert.match(page, /Stopping the agent frees about 500 MB/);
+  assert.match(page, /Agent 500 MB/);
+  assert.equal(live.headers.get("cache-control"), "no-store");
+  const answer: LiveAnswer = await live.json();
+  assert.deepEqual(answer.overview?.memory, memory);
 });
 
-test("only the memory figures may be framed, and only by their own origin", async () => {
-  const handler = createPanelHandler(fakeOperations(), settings);
-
-  const framed = await handler(request("/_obrador/memory"));
-  const refused = await handler(request("/_obrador/memory", { token: null }));
-
-  for (const answer of [framed, refused]) {
-    assert.match(answer.headers.get("content-security-policy") ?? "", /frame-ancestors 'self'$/);
-    assert.equal(answer.headers.get("x-frame-options"), "SAMEORIGIN");
-    assert.equal(answer.headers.get("cache-control"), "no-store");
-  }
-  assert.equal(refused.status, 403);
-});
-
-test("without figures for each part the home page has no memory frame", async () => {
+test("without figures for each part the home page has no memory block", async () => {
   const handler = createPanelHandler(fakeOperations(), { ...settings, memoryByPart: false });
 
   const page = await (await handler(request("/_obrador"))).text();
-  const figures = await (await handler(request("/_obrador/memory"))).text();
+  const live = await handler(request("/_obrador/live/overview"));
 
-  assert.doesNotMatch(page, /<iframe/);
-  assert.match(figures, /cannot be read right now/);
+  assert.doesNotMatch(page, /class="memory"/);
+  const answer: LiveAnswer = await live.json();
+  assert.equal(answer.overview?.memory, undefined);
 });
 
-test("the memory figures leave a waiting notice for the page", async () => {
+test("a page carries the state that it shows, and the live answer has the same form", async () => {
+  const status = statusWithReleases();
+  const handler = createPanelHandler(fakeOperations({ status }), settings);
+
+  const overview = await (await handler(request("/_obrador/"))).text();
+  const variables = await (await handler(request("/_obrador/env"))).text();
+  const live = await (await handler(request("/_obrador/live"))).json();
+  const liveOverview = await (await handler(request("/_obrador/live/overview"))).json();
+
+  assert.equal(overview.includes(ATTACK), false);
+  assert.deepEqual(pageState(overview), { ...liveOverview, title: "Overview" });
+  assert.deepEqual(pageState(overview).overview?.status, status);
+  assert.deepEqual(pageState(variables), { ...live, title: "Variables" });
+  assert.equal(live.waiting, 1);
+});
+
+test("the title of a page starts with the number of waiting approvals", async () => {
+  const waiting = createPanelHandler(fakeOperations({ status: statusWithReleases() }), settings);
+  const quiet = createPanelHandler(fakeOperations(), settings);
+
+  assert.match(await (await waiting(request("/_obrador/env"))).text(), /<title>\(1\) Variables/);
+  assert.match(await (await quiet(request("/_obrador/env"))).text(), /<title>Variables/);
+});
+
+test("the live answers leave a waiting notice and a pairing link for the page", async () => {
   const handler = createPanelHandler(fakeOperations(), settings);
-  const answer = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+  const stopped = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+  const paired = await handler(request("/_obrador/pair", { method: "POST" }));
 
-  const figures = await handler(request("/_obrador/memory", { cookie: cookieOf(answer) }));
-  const page = await (await handler(followed(answer))).text();
+  for (const answer of [stopped, paired]) {
+    for (const path of ["/_obrador/live", "/_obrador/live/overview"]) {
+      const live = await handler(request(path, { cookie: cookieOf(answer) }));
+      assert.equal(live.headers.has("set-cookie"), false);
+      assert.equal((await live.text()).includes("#token="), false);
+    }
+  }
 
-  assert.equal(figures.headers.has("set-cookie"), false);
-  assert.match(page, /stopAgent done/);
+  assert.match(await (await handler(followed(stopped))).text(), /stopAgent done/);
+  assert.match(await (await handler(followed(paired))).text(), /#token=/);
 });
 
 test("without a preview host the preview card says that it is not set up", async () => {
@@ -723,26 +781,6 @@ test("an answer without a pairing link is shown escaped, and the card offers ano
   assert.equal(card.includes(ESCAPED_ATTACK), true);
   assert.equal(card.includes(ATTACK), false);
   assert.match(card, /action="\/_obrador\/pair"><button>/);
-});
-
-test("the overview does not reload itself while it shows a pairing link", async () => {
-  const running = {
-    operation: "deploy" as const,
-    by: "agent",
-    since: "2026-03-02T10:00:00.000Z",
-  };
-  const handler = createPanelHandler(
-    fakeOperations({ status: { ...emptyStatus(), running } }),
-    settings,
-  );
-
-  const plain = await (await handler(request("/_obrador/"))).text();
-  const answer = await handler(request("/_obrador/pair", { method: "POST" }));
-  const withLink = await (await handler(followed(answer))).text();
-
-  assert.match(plain, /http-equiv="refresh"/);
-  assert.match(withLink, /#token=/);
-  assert.doesNotMatch(withLink, /http-equiv="refresh"/);
 });
 
 test("opening the pairing address leads to the overview and creates no link", async () => {
@@ -1019,7 +1057,7 @@ test("host names on the overview are escaped", async () => {
   const hostile = 'app.example.com"><script>alert(1)</script>';
   const page = await overviewWith({ appHost: hostile }, "https");
 
-  assert.equal(page.includes("<script>"), false);
+  assert.equal(page.includes("<script>alert(1)"), false);
   assert.equal(
     page.includes("app.example.com&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
     true,
@@ -1254,17 +1292,18 @@ test("the button of the compact menu opens the page links and tells how many app
     const response = await createPanelHandler(operations, settings)(request("/_obrador/backups"));
     return response.text();
   };
-  const button = (html: string) => /<button[^>]*class="menu-button"[^>]*>/.exec(html)?.[0] ?? "";
+  const button = (html: string) =>
+    /<button[^>]*class="menu-button".*?<\/button>/s.exec(html)?.[0] ?? "";
 
   const quiet = await page([]);
   const target = /popovertarget="([^"]+)"/.exec(button(quiet))?.[1];
   assert.ok(target !== undefined && quiet.includes(`<div id="${target}"`));
   assert.match(quiet, /<div id="[^"]+"[^>]* popover="auto">/);
-  assert.match(button(quiet), /aria-label="Menu"/);
+  assert.doesNotMatch(button(quiet), /awaiting approval/);
 
   const requestedAt = "2026-06-01T12:00:00.000Z";
   const waiting = await page([{ release: SHA_A, requestedAt, requestedBy: "agent" }]);
-  assert.match(button(waiting), /aria-label="Menu, 1 awaiting approval"/);
+  assert.match(button(waiting), />Menu<.*>1<span[^>]*> awaiting approval</s);
 });
 
 test("the preview's card leads to the test accounts in every state, and the page shows them", async () => {
@@ -1285,8 +1324,11 @@ test("the preview's card leads to the test accounts in every state, and the page
   assert.equal(response.headers.get("cache-control"), "no-store");
   const [, main = ""] = page.split("<main");
   assert.match(main, /<a class="back" href="\/_obrador\/">/);
-  for (const { email, password } of TEST_ACCOUNTS) {
-    assert.ok(page.includes(email));
-    assert.ok(page.includes(password));
-  }
+  const copied = [...page.matchAll(/<dd data-copy="[^"]+"><code>([^<]+)<\/code><\/dd>/g)].map(
+    ([, value]) => value,
+  );
+  assert.deepEqual(
+    copied,
+    TEST_ACCOUNTS.flatMap(({ email, password }) => [email, password]),
+  );
 });

@@ -1,10 +1,11 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Diff } from "@/git/mirror.ts";
-import { StateBadge, Time } from "@/panel/layout.tsx";
-import { shortId } from "@/release-id.ts";
+import { shortId } from "@/short-id.ts";
 import type { PendingApproval } from "@/state.ts";
 import { PostForm } from "./post-form.tsx";
 import { ReleaseId } from "./release-id.tsx";
+import { StateBadge } from "./state-badge.tsx";
+import { Time } from "./time.tsx";
 
 function DiffLine({ line }: { line: string }): JSX.Element {
   const kind = line.startsWith("diff --git")
@@ -92,7 +93,9 @@ export function approvalsPage(
         at the top of the page switches approval on and off.
       </p>
       {views.length === 0 ? (
-        <p class="empty">Nothing is waiting for approval.</p>
+        <p id="no-approvals" class="empty">
+          Nothing is waiting for approval.
+        </p>
       ) : (
         views.map((view) => <ApprovalCard view={view} activeId={activeId} />)
       )}

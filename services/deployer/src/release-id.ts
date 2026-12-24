@@ -30,7 +30,3 @@ export function parseReleaseId(value: unknown): string {
   if (!isReleaseId(value)) throw new InvalidReleaseIdError();
   return value;
 }
-
-export function shortId(id: string): string {
-  return isCommitSha(id) ? id.slice(0, 10) : id;
-}

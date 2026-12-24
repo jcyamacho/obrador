@@ -1,18 +1,22 @@
-import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { BackupFailure } from "@/db/daily-backups.ts";
 import type { MediaUsage } from "@/db/media.ts";
 import type { Status } from "@/deployer.ts";
-import { type Place, StateBadge, Time, type Visual } from "@/panel/layout.tsx";
+import type { Onboarding } from "@/onboarding.ts";
+import type { Place } from "@/panel/layout.tsx";
+import type { PartsMemory } from "@/process/memory.ts";
 import type { ReleaseRecord } from "@/state.ts";
 import type { PairingResult } from "@/t3/pairing.ts";
 import { BackupFailures } from "./backup-failures.tsx";
-import { MemoryFrame } from "./memory.tsx";
+import { MemoryBlock } from "./memory.tsx";
+import { onboardingBlock } from "./onboarding.tsx";
 import { OpenLink } from "./open-link.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
 import { PostForm } from "./post-form.tsx";
 import { ReleaseId } from "./release-id.tsx";
 import { RunningOperation } from "./running.tsx";
+import { StateBadge, type Visual } from "./state-badge.tsx";
+import { Time } from "./time.tsx";
 
 // The owner reads versions, not commit hashes: the image's own release has a name.
 function VersionName({ id }: { id: string }): JSX.Element {
@@ -75,19 +79,24 @@ function MediaUsageLine({ usage }: { usage: MediaUsage | null }): JSX.Element | 
   );
 }
 
-export type ReleasesView = {
-  start?: Child;
-  media?: MediaUsage | null;
-  backupFailures?: readonly BackupFailure[];
-  // True when the installation can tell the memory of its parts apart.
-  memoryByPart?: boolean;
-  places?: readonly Place[];
+// Everything that the page shows. It travels to the browser as JSON, so it holds only plain data.
+export type OverviewData = {
+  status: Status;
+  onboarding: Onboarding;
+  // True when the appliance was started with a model credential in its environment.
+  modelCredentialConfigured: boolean;
+  media: MediaUsage | null;
+  backupFailures: readonly BackupFailure[];
+  // Undefined when the installation cannot tell the memory of its parts apart, and null when the
+  // memory cannot be read now.
+  memory?: PartsMemory | null | undefined;
+  places: readonly Place[];
   // The answer to a pairing link created from the agent's card.
-  pairing?: PairingResult | null;
+  pairing: PairingResult | null;
 };
 
-export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Element {
-  const { start = null, media = null, memoryByPart = false, places = [], pairing = null } = view;
+export function Overview(data: OverviewData): JSX.Element {
+  const { status, onboarding, media, backupFailures, memory, places, pairing } = data;
   const place = (name: string) => places.find((entry) => entry.name === name);
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = status.active;
@@ -133,7 +142,7 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
     <>
       <h1>On your website</h1>
       {hero}
-      <BackupFailures failures={view.backupFailures ?? []} />
+      <BackupFailures failures={backupFailures} />
       {status.running === null ? null : <RunningOperation holder={status.running} />}
       {status.pending.length === 0 ? null : (
         <section class="card pending-card">
@@ -145,8 +154,14 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
         <AgentCard status={status} place={place("Agent")} pairing={pairing} />
         <PreviewCard status={status} place={place("Preview")} />
       </section>
-      {memoryByPart ? <MemoryFrame /> : null}
-      {start}
+      {memory === undefined ? null : (
+        <MemoryBlock memory={memory} agentRunning={status.agent === "running"} />
+      )}
+      {onboardingBlock(onboarding, {
+        places,
+        deployMode: status.deployMode,
+        modelCredentialConfigured: data.modelCredentialConfigured,
+      })}
       <h2>All versions</h2>
       <dl class="facts">
         <div>
@@ -177,11 +192,19 @@ export function releasesPage(status: Status, view: ReleasesView = {}): JSX.Eleme
           </thead>
           <tbody>
             {newestFirst.map((release) => (
-              <ReleaseRow release={release} />
+              <ReleaseRow key={release.id} release={release} />
             ))}
           </tbody>
         </table>
       )}
     </>
+  );
+}
+
+export function overviewPage(data: OverviewData): JSX.Element {
+  return (
+    <div id="overview">
+      <Overview {...data} />
+    </div>
   );
 }

@@ -16,6 +16,7 @@
           "src/logs.ts",
           "src/public-url.ts",
           "src/release-id.ts",
+          "src/short-id.ts",
           "src/state.ts",
           "src/validation.ts"
         ]

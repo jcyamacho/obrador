@@ -31,6 +31,7 @@ import type { Notice } from "./layout.tsx";
 import { agentStoppedPage, maintenancePage } from "./maintenance.tsx";
 import { createPairingAnswers } from "./pairing-answers.ts";
 import { documents } from "./renderer.tsx";
+import { PANEL_SCRIPT_SOURCE } from "./script.ts";
 import { createViews } from "./views.ts";
 
 const log = moduleLogger("panel");
@@ -38,7 +39,6 @@ const OVERVIEW = `${PREFIX}/`;
 const APPROVALS = `${PREFIX}/approvals`;
 const VARIABLES = `${PREFIX}/env`;
 const BACKUPS = `${PREFIX}/backups`;
-const MEMORY = `${PREFIX}/memory`;
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -57,29 +57,23 @@ function sameHost(value: string, agentHost: string): boolean {
   return hostWithoutPort(value).toLowerCase() === hostWithoutPort(agentHost).toLowerCase();
 }
 
-// The pages carry their styles and their icon inline and run no script. Traefik owns the transport, so this
-// server sends no transport policy of its own. A page may show a frame of its own origin, and
-// `framedBy` says who may show the answer in a frame.
-function protectiveHeaders(framedBy: "nobody" | "own origin") {
-  return secureHeaders({
-    contentSecurityPolicy: {
-      defaultSrc: ["'none'"],
-      styleSrc: ["'unsafe-inline'"],
-      imgSrc: ["data:"],
-      frameSrc: ["'self'"],
-      formAction: ["'self'"],
-      baseUri: ["'none'"],
-      frameAncestors: [framedBy === "nobody" ? "'none'" : "'self'"],
-    },
-    referrerPolicy: "same-origin",
-    xFrameOptions: framedBy === "nobody" ? "DENY" : "SAMEORIGIN",
-    strictTransportSecurity: false,
-  });
-}
-
-const unframedHeaders = protectiveHeaders("nobody");
-// The memory figures are the only document that the overview shows in a frame.
-const framedHeaders = protectiveHeaders("own origin");
+// The pages carry their styles, their icon and their script inline, and only that script runs.
+// Traefik owns the transport, so this server sends no transport policy of its own.
+const protectiveHeaders = secureHeaders({
+  contentSecurityPolicy: {
+    defaultSrc: ["'none'"],
+    scriptSrc: [PANEL_SCRIPT_SOURCE],
+    connectSrc: ["'self'"],
+    styleSrc: ["'unsafe-inline'"],
+    imgSrc: ["data:"],
+    formAction: ["'self'"],
+    baseUri: ["'none'"],
+    frameAncestors: ["'none'"],
+  },
+  referrerPolicy: "same-origin",
+  xFrameOptions: "DENY",
+  strictTransportSecurity: false,
+});
 
 function noticeOf(result: Result): Notice {
   return { kind: result.ok ? "ok" : "error", message: result.message };
@@ -158,10 +152,7 @@ export function createPanelHandler(
     return c.render(document);
   });
 
-  app.use((c, next) => {
-    const headers = c.req.path === MEMORY ? framedHeaders : unframedHeaders;
-    return headers(c, next);
-  });
+  app.use(protectiveHeaders);
   app.use(async (c, next) => {
     await next();
     c.header("cache-control", "no-store");
@@ -211,9 +202,10 @@ export function createPanelHandler(
     await next();
   });
 
-  // Before the notice is read: this document reloads itself inside the overview, and a notice
+  // Before the notice is read: the panel's script asks for this again and again, and a notice
   // belongs to the page that the admin sees next.
-  panel.get("/memory", (c) => views.memory(c));
+  panel.get("/live", (c) => views.live(c));
+  panel.get("/live/overview", (c) => views.liveOverview(c));
 
   // Every link to the agent, in the panel and in the website, leads here. It is a GET because it
   // is a link, and all it changes is that the admin's own browser gets access to the agent. The

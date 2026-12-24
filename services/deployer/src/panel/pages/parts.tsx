@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Status } from "@/deployer.ts";
-import { type Place, StateBadge } from "@/panel/layout.tsx";
+import type { Place } from "@/panel/layout.tsx";
 import type { PairingResult } from "@/t3/pairing.ts";
 import {
   AgentIcon,
@@ -16,6 +16,7 @@ import {
 import { OpenLink } from "./open-link.tsx";
 import { PairingOutcome } from "./pairing.tsx";
 import { PostForm } from "./post-form.tsx";
+import { StateBadge } from "./state-badge.tsx";
 
 type PartProps = {
   name: string;

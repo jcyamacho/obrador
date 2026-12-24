@@ -2,6 +2,7 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { TestAccount, TestAccountsResult } from "@/auth/test-accounts.ts";
 import { AdminIcon, BackIcon, UserIcon } from "./icons.tsx";
 
+// The panel's script adds a button to each value. The attribute holds the name of that button.
 function AccountCard({ account }: { account: TestAccount }): JSX.Element {
   const admin = account.role === "admin";
   return (
@@ -14,11 +15,11 @@ function AccountCard({ account }: { account: TestAccount }): JSX.Element {
       </div>
       <dl class="credentials">
         <dt>Email</dt>
-        <dd>
+        <dd data-copy={`Copy the email of the test ${account.role}`}>
           <code>{account.email}</code>
         </dd>
         <dt>Password</dt>
-        <dd>
+        <dd data-copy={`Copy the password of the test ${account.role}`}>
           <code>{account.password}</code>
         </dd>
       </dl>

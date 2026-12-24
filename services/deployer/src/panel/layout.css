@@ -60,7 +60,8 @@ h2 {
   font-weight: 600;
   line-height: 1.3;
 }
-main > h1:first-child {
+/* The first heading of the overview is inside the part that the script keeps current. */
+:is(main, main > div:first-child) > h1:first-child {
   margin-top: 8px;
 }
 .back {
@@ -185,14 +186,23 @@ p.lead {
   justify-content: space-between;
   gap: 8px 16px;
 }
-.toast {
+/* The messages stack here. The space around them lets clicks reach the page. */
+.toasts {
   position: fixed;
   z-index: 3;
   left: 50%;
   bottom: 24px;
   translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   width: max-content;
   max-width: min(560px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
   margin: 0;
   padding: 12px 16px;
   border: 1px solid color-mix(in oklab, var(--ok) 40%, transparent);
@@ -205,6 +215,10 @@ p.lead {
   border-color: var(--danger);
   background: var(--danger-tint);
   animation: none;
+}
+.toast.waiting {
+  border: 1px dashed var(--warn);
+  background: var(--warn-tint);
 }
 @keyframes toast-out {
   to {
@@ -576,15 +590,6 @@ details.takeover[open] summary {
 .part-idle .part-head h2 {
   color: var(--muted);
 }
-/* The frame cannot follow the height of its document, so each height here matches a layout
-   that pages/memory.css fixes for the same widths. */
-.memory-frame {
-  display: block;
-  width: 100%;
-  height: 97px;
-  margin: 0 0 20px;
-  border: 0;
-}
 .facts {
   display: flex;
   flex-wrap: wrap;
@@ -705,8 +710,62 @@ code,
   color: var(--muted);
 }
 .credentials dd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0;
   overflow-wrap: anywhere;
+}
+.credentials :is(dt, code) {
+  padding: 4px 0;
+}
+.copy {
+  position: relative;
+  flex: none;
+}
+.copy-button {
+  padding: 6px;
+}
+.copy-button[data-state="copied"] {
+  border-color: var(--ok);
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.copy-button[data-state="selected"] {
+  border-color: var(--warn);
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.copy-status {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: calc(100% + 6px);
+  translate: 0 -50%;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.copy-status:empty {
+  padding: 0;
+}
+/* A place that the script fills. It takes no space of its own, also when it is empty. */
+.slot {
+  display: contents;
+}
+.for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .detail {
   display: block;
@@ -919,9 +978,6 @@ pre.diff .file {
   }
 }
 @media (max-width: 720px) {
-  .memory-frame {
-    height: 186px;
-  }
   .choice {
     min-height: 142px;
   }
@@ -941,11 +997,6 @@ pre.diff .file {
   table {
     display: block;
     overflow-x: auto;
-  }
-}
-@media (max-width: 362px) {
-  .memory-frame {
-    height: 207px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

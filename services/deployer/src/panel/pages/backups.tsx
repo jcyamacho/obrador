@@ -1,8 +1,8 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import type { BackupInfo } from "@/db/backup.ts";
 import type { BackupFailure } from "@/db/daily-backups.ts";
-import { Time } from "@/panel/layout.tsx";
 import { BackupFailures } from "./backup-failures.tsx";
+import { Time } from "./time.tsx";
 
 function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;

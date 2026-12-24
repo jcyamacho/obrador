@@ -1,5 +1,6 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { MenuIcon } from "./pages/icons.tsx";
+import { WaitingCount } from "./waiting.tsx";
 
 export type PanelPage = "releases" | "approvals" | "logs" | "variables" | "backups";
 
@@ -17,9 +18,6 @@ type NavigationProps = { current: PanelPage; pendingCount: number };
 // the button instead, which opens the same links as a popover, so the menu needs no script. The
 // button repeats the number of waiting approvals, because the closed menu hides it.
 export function Navigation({ current, pendingCount }: NavigationProps): JSX.Element {
-  const count = pendingCount > 0 ? <span class="count">{pendingCount}</span> : null;
-  const buttonLabel = pendingCount > 0 ? `Menu, ${pendingCount} awaiting approval` : "Menu";
-
   return (
     <nav class="navigation" aria-label="Panel">
       <button
@@ -27,16 +25,22 @@ export function Navigation({ current, pendingCount }: NavigationProps): JSX.Elem
         class="menu-button"
         popovertarget="panel-menu"
         aria-controls="panel-menu"
-        aria-label={buttonLabel}
       >
         <MenuIcon />
-        {count}
+        <span class="for-readers">Menu</span>
+        <span id="waiting-menu" class="slot">
+          <WaitingCount waiting={pendingCount} />
+        </span>
       </button>
       <div id="panel-menu" class="panel-menu" popover="auto">
         {LINKS.map(([page, href, label]) => (
           <a href={href} aria-current={page === current ? "page" : undefined}>
             {label}
-            {page === "approvals" ? count : null}
+            {page === "approvals" ? (
+              <span id="waiting-link" class="slot">
+                <WaitingCount waiting={pendingCount} />
+              </span>
+            ) : null}
           </a>
         ))}
       </div>

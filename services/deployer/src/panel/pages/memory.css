@@ -1,7 +1,5 @@
-body {
-  overflow: hidden;
-}
 .memory {
+  margin: 0 0 20px;
   padding: 14px 20px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -66,26 +64,11 @@ body {
 .of-services {
   --part: var(--muted);
 }
-.memory-head,
-.memory-key {
+.memory-key li {
   white-space: nowrap;
 }
 .memory-none {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-}
-/* The page gives this document a fixed height, so no line may wrap by itself: below this width
-   the head and the key stack, and the page makes the frame taller. */
-@media (max-width: 660px) {
-  .memory-head,
-  .memory-key {
-    flex-direction: column;
-  }
-}
-/* Narrower than this, the sentence about the agent takes two lines. */
-@media (max-width: 330px) {
-  .memory-head span {
-    white-space: normal;
-  }
 }

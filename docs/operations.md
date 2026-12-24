@@ -16,7 +16,11 @@ To open the agent, press "Open" on the agent's card of the Overview page, or "Ed
 
 To give another device access, press "Link another device" on the agent's card. The card then shows a T3 Code pairing link that works once. Open it on that device.
 
-The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high. The figures update every 5 seconds without reloading the page.
+The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high.
+
+The Overview page updates every 5 seconds without a reload. Every page of the panel shows how many deploys wait for approval, in the menu and in the title of the browser tab, and shows a message when a new one arrives. A tab in the background checks every 30 seconds, or less often if the browser slows it down.
+
+The page with the test accounts of the preview has a button to copy each email and password. A browser allows it only over HTTPS or on `localhost`. Otherwise the button selects the text, so that you can copy it yourself.
 
 ## First start
 

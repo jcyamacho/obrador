@@ -1,5 +1,5 @@
 /* The neutral palette of shadcn's base-nova theme, which the template app starts from. The panel
-   runs no script, so it follows the system's light or dark setting. Status colors are the only
+   has no theme switch, so it follows the system's light or dark setting. Status colors are the only
    hues: green for what is live or done, amber for what waits on the admin or needs care, red for
    what failed or cannot be undone. */
 :root {

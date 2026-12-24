@@ -13,11 +13,24 @@ These rules apply to the deployer, its panel and the `obrador` CLI.
 
 ## The panel
 
-- The panel runs no client-side script, and its content security policy forbids scripts. Do not
-  add a script and do not loosen that policy. If a feature seems to need a script, stop and ask
-  the user.
-- A part of a page that must update by itself is a document of its own. The page shows it in a
-  frame, and the document reloads itself.
+- The panel runs one client-side script, which is built from `src/panel/browser/`. The content
+  security policy names it by its hash and forbids every other script. Do not add another script,
+  an inline event handler or another source to that policy. If a feature seems to need one, stop
+  and ask the user.
+- The server renders every page. In the browser, the script renders again, with the same
+  components, the parts that change by themselves or need state, such as a copy button. Do not
+  build or replace HTML by hand.
+- Keep the state of a browser component in signals from `hono/jsx/signal`, not in hooks such as
+  `useState`. Create a signal inside its component or in the entry point of the script, never at
+  the top level of a module that the server also loads, because all requests would share it.
+- A component that runs in the browser receives plain data that survives JSON, and imports only
+  types from the modules of the server. A value import can pull a server library into every page.
+- The page and the live answers must give the script the same data. A live answer must not use up
+  a notice or a one-time link.
+- While an admin points at a control or has a confirmation open, an update must not move or
+  replace a control. Never update a diff that is shown with the buttons that approve it, and never
+  reload a page with text fields.
+- An action must work without the script.
 - An action is a `POST` that answers with a redirect to the page that shows its result. The next
   page shows the result once, as a notice. An action never answers with a page of its own,
   because a reload would send the form again. A result that must not be stored in the browser, such as a one-time
@@ -36,5 +49,6 @@ These rules apply to the deployer, its panel and the `obrador` CLI.
 - A confirmation must not move the rest of the page. It covers the card that asked for it, and the
   button that confirms takes the place of the control that asked.
 - Do not ask for confirmation of a choice that is already in force.
-- No test sees layout. After a visual change, look at the rendered page at a desktop width and at
-  a phone width. If you cannot, report the change as unverified.
+- No test sees layout or runs the script. After a visual change or a change to the script, look at
+  the rendered page at a desktop width and at a phone width. If you cannot, report the change as
+  unverified.

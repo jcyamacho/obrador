@@ -1,10 +1,5 @@
-import { raw } from "hono/html";
 import type { JSX } from "hono/jsx/jsx-runtime";
-import BASE from "@/panel/base.css" with { type: "text" };
 import type { PartsMemory } from "@/process/memory.ts";
-import STYLES from "./memory.css" with { type: "text" };
-
-const REFRESH_SECONDS = 5;
 
 function megabytesOf(bytes: number): string {
   return `${Math.round(bytes / (1024 * 1024))} MB`;
@@ -21,7 +16,7 @@ const PART_NAMES: Array<[Part, string]> = [
 
 type MemoryView = { memory: PartsMemory | null; agentRunning: boolean };
 
-function MemoryBlock({ memory, agentRunning }: MemoryView): JSX.Element {
+export function MemoryBlock({ memory, agentRunning }: MemoryView): JSX.Element {
   if (memory === null) {
     return (
       <section class="memory" aria-label="Memory in use">
@@ -52,31 +47,5 @@ function MemoryBlock({ memory, agentRunning }: MemoryView): JSX.Element {
         ))}
       </ul>
     </section>
-  );
-}
-
-export function MemoryFrame(): JSX.Element {
-  return <iframe class="memory-frame" src="/_obrador/memory" title="Memory in use"></iframe>;
-}
-
-// The memory figures as a document of their own. The overview shows it in a frame, and the
-// document reloads itself, so the figures stay current while the page around them stays put.
-export function memoryDocument(view: MemoryView): JSX.Element {
-  return (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="robots" content="noindex" />
-        <meta http-equiv="refresh" content={String(REFRESH_SECONDS)} />
-        <title>Memory in use</title>
-        <style>
-          {raw(BASE)}
-          {raw(STYLES)}
-        </style>
-      </head>
-      <body>
-        <MemoryBlock memory={view.memory} agentRunning={view.agentRunning} />
-      </body>
-    </html>
   );
 }
