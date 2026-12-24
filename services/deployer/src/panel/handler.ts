@@ -206,6 +206,14 @@ export function createPanelHandler(
   // belongs to the page that the admin sees next.
   panel.get("/live", (c) => views.live(c));
   panel.get("/live/overview", (c) => views.liveOverview(c));
+  panel.get(
+    "/live/logs",
+    validator("query", (value) => logsQuery.parse(value)),
+    (c) => {
+      const { kind, release } = c.req.valid("query");
+      return views.liveLogs(c, kind, release);
+    },
+  );
 
   // Every link to the agent, in the panel and in the website, leads here. It is a GET because it
   // is a link, and all it changes is that the admin's own browser gets access to the agent. The

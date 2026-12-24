@@ -18,7 +18,7 @@ To give another device access, press "Link another device" on the agent's card. 
 
 The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high.
 
-The Overview page updates every 5 seconds without a reload. Every page of the panel shows how many deploys wait for approval, in the menu and in the title of the browser tab, and shows a message when a new one arrives. A tab in the background checks every 30 seconds, or less often if the browser slows it down.
+The Overview page updates every 5 seconds without a reload, and the Logs page every 2 seconds. An open log stays at its newest line. Scroll up to read an earlier part, and scroll back to the end to follow the log again. Every page of the panel shows how many deploys wait for approval, in the menu and in the title of the browser tab, and shows a message when a new one arrives. A tab in the background checks every 30 seconds, or less often if the browser slows it down.
 
 The page with the test accounts of the preview has a button to copy each email and password. A browser allows it only over HTTPS or on `localhost`. Otherwise the button selects the text, so that you can copy it yourself.
 

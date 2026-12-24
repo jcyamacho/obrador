@@ -1,10 +1,12 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { render } from "hono/jsx/dom";
 import { effect, signal } from "hono/jsx/signal";
+import { Logs } from "@/panel/pages/logs.tsx";
 import { Overview } from "@/panel/pages/overview.tsx";
 import { type PageState, pageTitle, STATE_ID } from "@/panel/state.ts";
 import { WaitingAlert, WaitingCount } from "@/panel/waiting.tsx";
 import { CopyValue } from "./copy-value.tsx";
+import { followEnd } from "./follow-end.ts";
 import { keepCurrent, type LiveState } from "./live.ts";
 
 function readPageState(): PageState {
@@ -30,6 +32,14 @@ mount("waiting-alert", () => (
 mount("overview", () => {
   const { overview } = state.value;
   return overview === undefined ? null : <Overview {...overview} />;
+});
+
+// Before the log is mounted, so the page also opens at the end of it.
+const logs = document.getElementById("logs");
+if (logs !== null) followEnd(logs);
+mount("logs", () => {
+  const view = state.value.logs;
+  return view === undefined ? null : <Logs {...view} />;
 });
 
 for (const element of document.querySelectorAll<HTMLElement>("[data-copy]")) {

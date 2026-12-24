@@ -60,7 +60,7 @@ h2 {
   font-weight: 600;
   line-height: 1.3;
 }
-/* The first heading of the overview is inside the part that the script keeps current. */
+/* The first heading can be inside the part of the page that the script keeps current. */
 :is(main, main > div:first-child) > h1:first-child {
   margin-top: 8px;
 }

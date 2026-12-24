@@ -7,7 +7,7 @@ import { type PanelContext, type PanelSettings, panelWarnings } from "./context.
 import type { Shell } from "./layout.tsx";
 import { type ApprovalView, approvalsPage } from "./pages/approvals.tsx";
 import { backupsPage } from "./pages/backups.tsx";
-import { logsPage } from "./pages/logs.tsx";
+import { type LogView, logsPage } from "./pages/logs.tsx";
 import { messagePage } from "./pages/message.tsx";
 import { type OverviewData, overviewPage } from "./pages/overview.tsx";
 import { testAccountsPage } from "./pages/test-accounts.tsx";
@@ -20,8 +20,8 @@ const LOG_TAIL = 500;
 type Frame = {
   current: Shell["current"];
   title: string;
-  refreshSeconds?: number | undefined;
   overview?: OverviewData;
+  logs?: LogView;
   status?: ContentfulStatusCode;
 };
 
@@ -40,8 +40,8 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
       warnings,
       pendingCount: status.pending.length,
       notice: c.var.notice,
-      refreshSeconds: frame.refreshSeconds,
       overview: frame.overview,
+      logs: frame.logs,
     };
     c.status(frame.status ?? 200);
     return c.render(body, { shell });
@@ -63,14 +63,20 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
     };
   }
 
+  async function logView(kind: LogKind, release: string | undefined): Promise<LogView> {
+    const result = await operations.logs({ kind, release, tail: LOG_TAIL });
+    if (!result.ok) return { kind, release: release ?? null, lines: [], message: result.message };
+    return { kind, release: result.release, lines: result.lines, message: null };
+  }
+
   return {
     async overview(c: PanelContext, pairing: PairingResult | null): Promise<Response> {
       const overview = await overviewData(c, pairing);
       return send(c, { current: "releases", title: "Overview", overview }, overviewPage(overview));
     },
 
-    // The two answers that the panel's script asks for. Every page needs the first one, and the
-    // second one also holds what the overview shows.
+    // The answers that the panel's script asks for. Every page needs the first one, and the others
+    // also hold what the overview or the logs page shows.
     async live(c: PanelContext): Promise<Response> {
       const { pending } = await operations.status();
       return c.json<LiveAnswer>({ build: PANEL_BUILD, waiting: pending.length });
@@ -82,14 +88,15 @@ export function createViews(operations: PanelOperations, settings: PanelSettings
       return c.json<LiveAnswer>({ build: PANEL_BUILD, waiting, overview });
     },
 
+    async liveLogs(c: PanelContext, kind: LogKind, release: string | undefined): Promise<Response> {
+      const logs = await logView(kind, release);
+      const { pending } = await operations.status();
+      return c.json<LiveAnswer>({ build: PANEL_BUILD, waiting: pending.length, logs });
+    },
+
     async logs(c: PanelContext, kind: LogKind, release: string | undefined): Promise<Response> {
-      const result = await operations.logs({ kind, release, tail: LOG_TAIL });
-      const status = await operations.status();
-      const view = result.ok
-        ? { kind, release: result.release, lines: result.lines, message: null }
-        : { kind, release: release ?? null, lines: [], message: result.message };
-      const refreshSeconds = status.running === null ? undefined : 3;
-      return send(c, { current: "logs", title: "Logs", refreshSeconds }, logsPage(view));
+      const logs = await logView(kind, release);
+      return send(c, { current: "logs", title: "Logs", logs }, logsPage(logs));
     },
 
     async approvals(c: PanelContext): Promise<Response> {

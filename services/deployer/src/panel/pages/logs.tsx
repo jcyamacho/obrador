@@ -2,6 +2,7 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { LogKind } from "@/deployer.ts";
 import { ReleaseId } from "./release-id.tsx";
 
+// It travels to the browser as JSON, so it holds only plain data.
 export type LogView = {
   kind: LogKind;
   release: string | null;
@@ -15,7 +16,7 @@ const LOG_TABS: Array<[LogKind, string]> = [
   ["preview", "Preview"],
 ];
 
-export function logsPage(view: LogView): JSX.Element {
+export function Logs(view: LogView): JSX.Element {
   const tabLinks = LOG_TABS.map(([kind, label]) => {
     const query = view.release === null || kind === "preview" ? "" : `&release=${view.release}`;
     return (
@@ -50,5 +51,13 @@ export function logsPage(view: LogView): JSX.Element {
         <pre>{view.lines.join("\n")}</pre>
       )}
     </>
+  );
+}
+
+export function logsPage(view: LogView): JSX.Element {
+  return (
+    <div id="logs">
+      <Logs {...view} />
+    </div>
   );
 }

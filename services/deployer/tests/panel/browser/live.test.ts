@@ -72,8 +72,26 @@ test("a pairing link stays although no later answer holds it", () => {
   assert.deepEqual(after.overview?.pairing, pairing);
 });
 
-test("an answer without the overview keeps the one that the page shows", () => {
-  const before = state({ overview: overview() });
+test("a log changes also while the controls are in use", () => {
+  const log = (lines: string[]) => ({
+    kind: "deploy" as const,
+    release: "seed",
+    lines,
+    message: null,
+  });
+  const before = state({ logs: log(["one"]) });
 
-  assert.deepEqual(nextState(before, answer(), false).overview, before.overview);
+  const after = nextState(before, answer({ logs: log(["one", "two"]) }), true);
+
+  assert.deepEqual(after.logs?.lines, ["one", "two"]);
+});
+
+test("an answer without the content of the page keeps the one that it shows", () => {
+  const logs = { kind: "preview" as const, release: null, lines: ["one"], message: null };
+  const before = state({ overview: overview(), logs });
+
+  const after = nextState(before, answer(), false);
+
+  assert.deepEqual(after.overview, before.overview);
+  assert.deepEqual(after.logs, logs);
 });

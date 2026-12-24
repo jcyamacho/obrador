@@ -8,6 +8,7 @@ import STYLES from "./layout.css" with { type: "text" };
 import NAVIGATION_STYLES from "./navigation.css" with { type: "text" };
 import { Navigation, type PanelPage } from "./navigation.tsx";
 import MEMORY_STYLES from "./pages/memory.css" with { type: "text" };
+import type { LogView } from "./pages/logs.tsx";
 import type { OverviewData } from "./pages/overview.tsx";
 import { PANEL_BUILD, PANEL_SCRIPT } from "./script.ts";
 import { type PageState, pageTitle, STATE_ID, toScriptData } from "./state.ts";
@@ -24,9 +25,9 @@ export type Shell = {
   warnings: readonly string[];
   pendingCount: number;
   notice?: Notice | undefined;
-  refreshSeconds?: number | undefined;
-  // Set on the overview page, whose script keeps it current.
+  // Each one is set only on its own page, whose script keeps it current.
   overview?: OverviewData | undefined;
+  logs?: LogView | undefined;
 };
 
 function WarningIcon(): JSX.Element {
@@ -154,6 +155,7 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
     title: shell.title,
     waiting: shell.pendingCount,
     overview: shell.overview,
+    logs: shell.logs,
   };
 
   return (
@@ -162,9 +164,6 @@ export function Page({ shell, children }: { shell: Shell; children: Child }): JS
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        {shell.refreshSeconds === undefined ? null : (
-          <meta http-equiv="refresh" content={String(shell.refreshSeconds)} />
-        )}
         <title>{pageTitle(shell.title, shell.pendingCount)}</title>
         <Favicon />
         {/* The stylesheet is a file of this code base. JSX would escape its quotes and its `>`. */}

@@ -8,13 +8,16 @@ export type LiveState = LiveAnswer & {
 
 const ADDRESS = "/_obrador/live";
 const VISIBLE_SECONDS = 5;
+// An admin follows a log line by line.
+const LOGS_SECONDS = 2;
 // A hidden tab still counts the approvals, because its title shows them.
 const HIDDEN_SECONDS = 30;
 const TIMEOUT_MS = 10_000;
 
 /**
  * The state of a page after an answer of the server. While the controls are in use, only the
- * memory figures of the overview change, because they never move a control.
+ * memory figures of the overview change, because they never move a control. A log always changes,
+ * because its controls are above it.
  */
 export function nextState(
   before: LiveState,
@@ -22,7 +25,8 @@ export function nextState(
   controlsInUse: boolean,
 ): LiveState {
   const arrivals = answer.waiting > before.waiting ? before.arrivals + 1 : before.arrivals;
-  const next = { ...before, waiting: answer.waiting, arrivals };
+  const logs = answer.logs ?? before.logs;
+  const next = { ...before, waiting: answer.waiting, arrivals, logs };
   if (before.overview === undefined || answer.overview === undefined) return next;
 
   const { memory } = answer.overview;
@@ -44,9 +48,21 @@ function reloadUnlessTyping(): void {
   if (document.querySelector('main :is(input[type="text"], textarea)') === null) location.reload();
 }
 
+function addressFor(state: LiveState): string {
+  if (document.hidden) return ADDRESS;
+  if (state.overview !== undefined) return `${ADDRESS}/overview`;
+  // The address of the page names the log that it shows.
+  if (state.logs !== undefined) return `${ADDRESS}/logs${location.search}`;
+  return ADDRESS;
+}
+
+function secondsUntilNext(state: LiveState): number {
+  if (document.hidden) return HIDDEN_SECONDS;
+  return state.logs === undefined ? VISIBLE_SECONDS : LOGS_SECONDS;
+}
+
 async function ask(state: LiveState): Promise<LiveAnswer | null> {
-  const wantsOverview = state.overview !== undefined && !document.hidden;
-  const response = await fetch(wantsOverview ? `${ADDRESS}/overview` : ADDRESS, {
+  const response = await fetch(addressFor(state), {
     redirect: "manual",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -85,8 +101,7 @@ export function keepCurrent(state: Signal<LiveState>): void {
   }
 
   function schedule(): void {
-    const seconds = document.hidden ? HIDDEN_SECONDS : VISIBLE_SECONDS;
-    timer = setTimeout(update, seconds * 1000);
+    timer = setTimeout(update, secondsUntilNext(state.value) * 1000);
   }
 
   document.addEventListener("visibilitychange", update);

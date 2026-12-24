@@ -413,6 +413,19 @@ test("text from a deploy error is escaped", async () => {
   assert.equal(text.includes(ESCAPED_ATTACK), true);
 });
 
+test("the logs page carries the log that its address names, and the live answer holds it too", async () => {
+  const operations = fakeOperations({ logLines: ["one", ATTACK] });
+  const handler = createPanelHandler(operations, settings);
+  const query = `kind=release&release=${SHA_B}`;
+
+  const page = await (await handler(request(`/_obrador/logs?${query}`))).text();
+  const live: LiveAnswer = await (await handler(request(`/_obrador/live/logs?${query}`))).json();
+
+  const logs = { kind: "release" as const, release: SHA_B, lines: ["one", ATTACK], message: null };
+  assert.deepEqual(live.logs, logs);
+  assert.deepEqual(pageState(page), { ...live, title: "Logs" });
+});
+
 test("log content is escaped", async () => {
   const handler = createPanelHandler(
     fakeOperations({ logLines: [ATTACK, "</pre><img src=x>"] }),

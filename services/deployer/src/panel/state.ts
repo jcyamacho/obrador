@@ -1,3 +1,4 @@
+import type { LogView } from "./pages/logs.tsx";
 import type { OverviewData } from "./pages/overview.tsx";
 
 // What the server tells the browser each time that it asks for the current state.
@@ -8,6 +9,8 @@ export type LiveAnswer = {
   waiting: number;
   // Only for the overview page.
   overview?: OverviewData | undefined;
+  // Only for the logs page.
+  logs?: LogView | undefined;
 };
 
 // What a page carries for its script: the same state that the server rendered it with.
