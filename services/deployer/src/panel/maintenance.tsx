@@ -52,6 +52,36 @@ export function maintenancePage(agentHost: string): JSX.Element {
   );
 }
 
+// Shown on the app host while an admin keeps the website offline. It is for visitors only: an admin
+// closed the website on purpose, so the page does not name the panel.
+export function websiteOfflinePage(): JSX.Element {
+  return (
+    <StaticPage title="This site is closed">
+      <svg class="calm" viewBox="0 0 24 24" aria-hidden="true">
+        <rect
+          x="4"
+          y="10.5"
+          width="16"
+          height="11"
+          rx="2.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="M7.5 10.5V7a4.5 4.5 0 0 1 9 0v3.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <h1>This site is closed for now</h1>
+      <p>Please come back later.</p>
+    </StaticPage>
+  );
+}
+
 // Shown on the agent host while an admin has stopped the agent. The panel shares that host, so
 // the link is a path.
 export function agentStoppedPage(): JSX.Element {

@@ -30,6 +30,7 @@ import { createProxy } from "./proxy/traefik.ts";
 import { activeRelease, createDeployLock, createFileStateStore } from "./state.ts";
 import { createPairingLink } from "./t3/pairing.ts";
 import { readBrowserLink } from "./t3/session.ts";
+import { createWebsite } from "./website.ts";
 
 const log = moduleLogger("main");
 const HOUR_MS = 60 * 60 * 1000;
@@ -114,6 +115,7 @@ async function main(): Promise<void> {
     signalAll: (signal) => runner.stopAllOf("agent", signal),
     anyAlive: () => runner.hasProcessesOf("agent"),
   });
+  const website = createWebsite(paths.websiteOfflineFile);
   const proxy = createProxy(
     paths.dynamicFile,
     {
@@ -125,7 +127,10 @@ async function main(): Promise<void> {
       deployerPort: config.deployerPort,
       panelToken,
     },
-    () => agent.state() === "stopped",
+    () => ({
+      agentStopped: agent.state() === "stopped",
+      websiteOffline: website.state() === "offline",
+    }),
   );
   const releases = createReleaseProcesses({
     runner,
@@ -220,6 +225,7 @@ async function main(): Promise<void> {
     agentHost: config.agentHost,
     lock,
     agent,
+    website,
     preview,
     previewLog,
     testAccounts: createTestAccounts(paths.authSocket),

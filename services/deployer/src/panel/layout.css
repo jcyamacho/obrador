@@ -370,9 +370,6 @@ p.lead {
   padding: 12px 14px 58px;
   border-radius: 5px;
 }
-.choice details.takeover form p {
-  margin: 0;
-}
 .choice .takeover-title {
   font-size: 15px;
 }
@@ -414,16 +411,22 @@ button.link {
   background: var(--surface);
 }
 .hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 24px;
+  position: relative;
   margin: 4px 0 20px;
-  padding: 20px 22px;
+  padding: 18px 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+.hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+}
+.hero p.host {
+  margin: 2px 0 0;
 }
 .hero-main {
   flex: 1 1 260px;
@@ -441,11 +444,14 @@ button.link {
 .hero-off .hero-title {
   color: var(--danger);
 }
-.hero-open {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+.hero-offline {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--subtle);
+  box-shadow: none;
+}
+.hero-offline .hero-title {
+  color: var(--muted);
 }
 .host {
   color: var(--muted);
@@ -554,6 +560,9 @@ details.takeover[open] form {
   border-radius: calc(var(--radius) - 1px);
   background: var(--danger-tint);
   outline: 1px solid var(--danger);
+}
+details.takeover form p {
+  margin: 0;
 }
 /* The button that stops the part takes the place of the control that asked for it, and
    cancelling takes the place of the links. A second click of a double click lands on that

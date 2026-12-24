@@ -10,31 +10,25 @@ import type { PairingResult } from "@/t3/pairing.ts";
 import { BackupFailures } from "./backup-failures.tsx";
 import { MemoryBlock } from "./memory.tsx";
 import { onboardingBlock } from "./onboarding.tsx";
-import { OpenLink } from "./open-link.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
 import { PostForm } from "./post-form.tsx";
 import { ReleaseId } from "./release-id.tsx";
 import { RunningOperation } from "./running.tsx";
 import { StateBadge, type Visual } from "./state-badge.tsx";
 import { Time } from "./time.tsx";
+import { VersionName } from "./version-name.tsx";
+import { WebsiteCard } from "./website.tsx";
 
-// The owner reads versions, not commit hashes: the image's own release has a name.
-function VersionName({ id }: { id: string }): JSX.Element {
-  if (id === "seed") return <>Starting version</>;
-  return (
-    <>
-      Version <ReleaseId id={id} />
-    </>
-  );
-}
+type ReleaseRowProps = { release: ReleaseRecord; websiteOffline: boolean };
 
-function ReleaseRow({ release }: { release: ReleaseRecord }): JSX.Element {
-  const visual: Visual = release.status;
+function ReleaseRow({ release, websiteOffline }: ReleaseRowProps): JSX.Element {
+  const hidden = release.status === "active" && websiteOffline;
+  const visual: Visual = hidden ? "stopped" : release.status;
 
   return (
     <tr class={`row-${visual}`}>
       <td>
-        <StateBadge visual={visual} />
+        {hidden ? <StateBadge visual={visual} label="Offline" /> : <StateBadge visual={visual} />}
       </td>
       <td>
         <VersionName id={release.id} />
@@ -99,49 +93,10 @@ export function Overview(data: OverviewData): JSX.Element {
   const { status, onboarding, media, backupFailures, memory, places, pairing } = data;
   const place = (name: string) => places.find((entry) => entry.name === name);
   const newestFirst = [...status.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const active = status.active;
-  const website = place("App");
-  const openWebsite =
-    website === undefined ? null : (
-      <div class="hero-open">
-        <OpenLink href={website.href} primary={true}>
-          Open the website
-        </OpenLink>
-        <span class="host">{website.host}</span>
-      </div>
-    );
-
-  const hero =
-    active === null ? (
-      <section class="hero hero-off">
-        <StateBadge visual="failed" label="Off" />
-        <div class="hero-main">
-          <p class="hero-title">Your website is not serving</p>
-          <p class="hero-sub">
-            Visitors see the maintenance page. Go back to a version that worked from the list below.
-          </p>
-        </div>
-        {openWebsite}
-      </section>
-    ) : (
-      <section class="hero">
-        <StateBadge visual="active" />
-        <div class="hero-main">
-          <p class="hero-title">
-            <VersionName id={active.id} />
-          </p>
-          <p class="hero-sub">
-            On your website since <Time iso={active.createdAt} />
-          </p>
-        </div>
-        {openWebsite}
-      </section>
-    );
-
   return (
     <>
       <h1>On your website</h1>
-      {hero}
+      <WebsiteCard status={status} place={place("App")} />
       <BackupFailures failures={backupFailures} />
       {status.running === null ? null : <RunningOperation holder={status.running} />}
       {status.pending.length === 0 ? null : (
@@ -192,7 +147,11 @@ export function Overview(data: OverviewData): JSX.Element {
           </thead>
           <tbody>
             {newestFirst.map((release) => (
-              <ReleaseRow key={release.id} release={release} />
+              <ReleaseRow
+                key={release.id}
+                release={release}
+                websiteOffline={status.website === "offline"}
+              />
             ))}
           </tbody>
         </table>

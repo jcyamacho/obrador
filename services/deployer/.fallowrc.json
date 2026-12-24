@@ -18,7 +18,8 @@
           "src/release-id.ts",
           "src/short-id.ts",
           "src/state.ts",
-          "src/validation.ts"
+          "src/validation.ts",
+          "src/website.ts"
         ]
       },
       { "name": "env-files", "patterns": ["src/env-files.ts"] },

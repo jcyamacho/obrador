@@ -33,6 +33,8 @@ The live preview runs only while it is used. The deployer listens on the preview
 
 An admin can stop the agent to free its memory. The deployer then creates the file `/data/state/agent-stopped` and ends every process of user `agent`. The T3 Code service of s6-overlay waits while that file exists, so T3 Code does not start again, also after the container restarts. Meanwhile, Traefik sends the agent host to the deployer, which answers with a page that links to the panel. When the admin starts the agent, the deployer removes the file and T3 Code starts.
 
+An admin can also take the website offline from the panel. The deployer then creates the file `/data/state/website-offline` and writes the Traefik configuration without the routes to the active release and to the website's images. The deployer answers every request for the website with a page that says that the site is closed. The active release keeps running, so a deploy, a rollback and a restore work as usual, and the website stays offline after them and after the container restarts. The reasons are in [ADR-0008](decisions/0008-take-the-website-offline-in-the-proxy.md).
+
 T3 Code works through a provider, such as Claude Code or Codex. The image contains no provider: they live in the agent's home, which is on the volume, because T3 Code can update Claude Code only there. When the appliance has a Claude credential and Claude Code is missing, the T3 Code service runs Anthropic's installer as `agent` before it starts T3 Code. Without that credential, the admin chooses a provider and installs it from T3 Code.
 
 Before any service starts, an init script runs as root on every container start. It checks the required variables and creates the directories with their owners. It then runs the deployer's init step as `obrador`, which generates the auth secret and writes the environment files. On a new installation, it also creates the workspace from the seed app as `agent`. The first commit of the workspace is that seed app without changes. The image keeps its template in `/opt/obrador/template`, which the agent can read, so the agent can later find what is new in the template and add it to the website. The file `/opt/obrador/revision` names the commit of this repository that the image was built from. It is empty in an image that was built locally.
@@ -43,16 +45,16 @@ All traffic enters through Traefik, which routes by host name. Obrador uses sepa
 
 | Host | Path | Goes to | Who gets in |
 | --- | --- | --- | --- |
-| `APP_HOST` | `/` | Active release | Public. The app decides for each route. |
+| `APP_HOST` | `/` | Active release, or the deployer while the website is offline | Public. The app decides for each route. |
 | `AGENT_HOST` | `/` | T3 Code | Role `admin` |
 | `AGENT_HOST` | `/_obrador/*` | Deployer panel | Role `admin` |
 | `PREVIEW_HOST`, when set | `/` | Live preview | A browser with an admin's preview pass |
 | `PREVIEW_HOST`, when set | `/_media/*`, `/_auth/*` | Media service, auth server | A browser with an admin's preview pass, except on `/_auth/preview/enter`, which gives the pass |
-| `APP_HOST` | `/_media/*` | Media service | Public. The media service checks each request itself. |
+| `APP_HOST` | `/_media/*` | Media service, or the deployer while the website is offline | Public. The media service checks each request itself. |
 | Any other host | `/_auth/*` | Auth server | Public (sign-in, sign-up, session) |
 
 - Traefik tries routes in this order of priority: `/_auth/verify` (1000), `/_auth` on the preview host (950 for the address that gives the pass, 940 for the rest), `/_auth` (900), `/_media` on the preview host (860), `/_media` (850), the panel (800), the agent (700), the preview (600) and the app (500). So the auth and media paths answer on the app host before the app sees the request.
-- The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`. Only the deployer writes it: when it starts and on every release change, always by replacing the whole file at once.
+- The static Traefik configuration ships in the image. The dynamic configuration is one file, `/run/obrador/traefik/dynamic.yml`. Only the deployer writes it: when it starts, on every release change, and when an admin turns the agent or the website on or off, always by replacing the whole file at once.
 - A `forwardAuth` middleware protects the agent host and the panel, and another one protects the preview host. Each asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
 - The media service serves image files and `GET /_media/api/limits` without a session. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
 - Traefik compresses the pages, scripts, styles and data of the app route for browsers that accept it. Other types, such as photos and streams of events, pass through unchanged. An app does not need to compress its own responses.

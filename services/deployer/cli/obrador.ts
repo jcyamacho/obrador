@@ -132,6 +132,7 @@ type Status = {
   lastDeploy: { release: string; status: string; failedStep?: string; error?: string } | null;
   running: { operation: string; by: string; since: string } | null;
   pending: Array<{ release: string; requestedAt: string; requestedBy: string }>;
+  website: "online" | "offline";
   preview: { enabled: boolean; state: string; restarts: number; lastExit: string | null };
 };
 
@@ -153,6 +154,9 @@ async function status(options: { json?: boolean }): Promise<void> {
   print(
     `Active release: ${active === null ? "none (maintenance page)" : `${active.id} on port ${active.port}`}`,
   );
+  if (current.website === "offline") {
+    print("Website:        offline, closed by an admin. Only the panel puts it online");
+  }
   print(`Deploy mode:    ${current.deployMode}`);
   if (current.running !== null) {
     print(

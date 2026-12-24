@@ -6,7 +6,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 | Page | What it does |
 | --- | --- |
-| Overview | Shows the live version, the agent and the preview, each with its state and its controls: open, stop and start. Shows the memory in use, divided by part. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
+| Overview | Shows the website with its live version, the agent and the preview, each with its state and its controls: open, and turn off or on. Shows the memory in use, divided by part. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
 | Logs | Build log of each deploy and output of each release |
 | Approvals | In `approve` mode: shows the diff of each requested deploy and approves or rejects it |
 | Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
@@ -207,6 +207,18 @@ The preview does not run all the time. It starts when someone opens it, from the
 - The home page of the panel has a control to stop the preview. A stopped preview refuses connections, so a tab left open cannot keep it running. It stays stopped until you start it there again or until the agent runs `obrador preview restart`, also after the container restarts. `obrador status` and the panel show it as `stopped`.
 - `PREVIEW_IDLE_MINUTES` sets the time in minutes. With `0` the preview runs all the time, which uses more memory and removes the wait.
 
+## Taking the website offline
+
+The home page of the panel has a control to take the website offline and to put it online again. Use it to close the website to visitors at once, for example because it shows something wrong.
+
+- Visitors get a page that says that the site is closed, with the status `503`. The website's images are closed too. The change takes a few seconds.
+- The website stays offline until you put it online in the panel, also after a deploy, a rollback, a restore or a restart of the container. The agent can publish meanwhile, and `obrador deploy` and `obrador status` tell it that the website is offline.
+- The app keeps running. It keeps its memory, and its own background tasks can still change data. The panel, the agent and the preview keep working.
+- A connection that was already open, such as a stream of events, can continue until it closes. To end it at once, restart the active release from the Variables page.
+- The auth server still answers under `/_auth` on the website's host, so a person can still create an account while registration is open. To prevent that, close registration on the website's admin page before you take the website offline, because that page closes with the website.
+- Browsers and content delivery networks can still show the pages and images that they stored before.
+- Search engines can remove the pages of a website that answers `503` for many days.
+
 ## Stopping the agent
 
 The agent holds memory while nobody uses it. The home page of the panel has a control to stop it and to start it again.
@@ -241,6 +253,7 @@ This web mode has these known limits:
 
 | Symptom | Check |
 | --- | --- |
+| The app host says that the site is closed | An admin took the website offline. Put it online on the Overview page of the panel. |
 | The app host shows the maintenance page | No release is healthy. Read the release log on the panel, then roll back or ask the agent to fix the app. The agent and the panel keep working. |
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |

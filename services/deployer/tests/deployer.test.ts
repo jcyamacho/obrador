@@ -7,6 +7,7 @@ import { createDeployer, type PanelOperations } from "@/deployer.ts";
 import type { DeployEvent } from "@/pipeline/context.ts";
 import type { BrowserLink } from "@/t3/session.ts";
 import { activeRelease, createDeployLock } from "@/state.ts";
+import { createWebsite } from "@/website.ts";
 import {
   createHarness,
   type Harness,
@@ -62,6 +63,7 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
         agentState = "running";
       },
     },
+    website: createWebsite(harness.deps.paths.websiteOfflineFile),
     preview: {
       enabled: options.previewEnabled ?? true,
       start: () => {
@@ -652,4 +654,34 @@ test("without a preview there are no test accounts to read or reset", async () =
 
   const on = setup("auto").deployer;
   assert.deepEqual(await on.testAccounts(), { ok: true, accounts: TEST_ACCOUNTS });
+});
+
+test("the website goes offline during a deploy and stays offline after it", async () => {
+  const hold = gate();
+  const { deployer, harness } = setup("auto", { gate: hold.wait });
+  const events: DeployEvent[] = [];
+
+  const running = deployer.deploy("agent", (event) => events.push(event));
+  const result = await deployer.takeWebsiteOffline("admin@example.com");
+  hold.open();
+  await running;
+
+  assert.equal(result.ok, true);
+  assert.equal(harness.proxyRefreshes(), 1);
+  assert.equal((await deployer.status()).website, "offline");
+  const done = events.at(-1);
+  assert.ok(done?.type === "done");
+  assert.match(done.message, /is live\. The website is offline/);
+});
+
+test("the website stays offline after a restart of the deployer, until an admin puts it online", async () => {
+  const { deployer, harness } = setup("auto");
+  await deployer.takeWebsiteOffline("admin@example.com");
+
+  const afterRestart = createWebsite(harness.deps.paths.websiteOfflineFile);
+  assert.equal(afterRestart.state(), "offline");
+
+  await deployer.putWebsiteOnline("admin@example.com");
+  assert.equal(afterRestart.state(), "online");
+  assert.equal(harness.proxyRefreshes(), 2);
 });

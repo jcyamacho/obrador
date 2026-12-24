@@ -75,7 +75,7 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 | Command | Effect |
 | --- | --- |
 | `obrador deploy` | Publishes the current commit of `main`. Requires a clean working tree. Streams each step. |
-| `obrador status [--json]` | Shows the active release, the last deploy, pending approvals and the preview state |
+| `obrador status [--json]` | Shows the active release, the last deploy, pending approvals and the preview state, and says when the website is offline |
 | `obrador logs [--release <id>] [--deploy] [--preview] [--tail <n>]` | Shows the output of the active release by default. `--deploy` shows the build log of the last deploy, and `--preview` the dev server. |
 | `obrador rollback [<id>]` | Points traffic at the previous release, or at the given one. Does not change data. |
 | `obrador preview restart` | Restarts the preview server, and starts one that was stopped from the panel |
@@ -86,7 +86,7 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 
 The CLI exits with a non-zero code on failure and prints what to do next. In `approve` mode, `obrador deploy` records a request, prints the address where an admin approves it, and returns. The pipeline runs when an admin approves the request in the panel. When a release goes live, the requests made before its own are removed.
 
-There is no CLI command to restore a database, to read production values, or to start and stop releases.
+There is no CLI command to restore a database, to read production values, to start and stop releases, or to take the website offline and put it online. While the website is offline, a deploy and a rollback work as usual, and their result says that visitors do not see the release yet.
 
 ## Failure behavior
 

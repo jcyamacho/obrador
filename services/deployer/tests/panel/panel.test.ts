@@ -985,14 +985,13 @@ test("AGENT_GATE=pairing shows a warning; the session gate shows none", async ()
   assert.match(pairing, /class="warning"[^>]*>.*AGENT_GATE=pairing/s);
 });
 
-// The links that open a part of the installation, from the overview page: name, host, address.
-function openLinks(page: string): Array<[string, string, string]> {
+// The links that open a part of the installation, from the overview page: name and address.
+function openLinks(page: string): Array<[string, string]> {
   const link =
-    /<a class="button primary" href="([^"]*)" target="_blank" rel="noopener"(?: aria-label="Open the (agent|preview)")?><svg.*?<\/svg>(?:Open the (website))?.*?<\/a>(?:<span class="host">([^<]*)<\/span>)?/g;
+    /<a class="button primary" href="([^"]*)" target="_blank" rel="noopener"(?: aria-label="Open the (agent|preview)")?><svg.*?<\/svg>(?:Open the (website))?.*?<\/a>/g;
   return [...page.matchAll(link)].map((match) => [
     match[2] ?? (match[3] as string),
     match[1] as string,
-    match[4] ?? "",
   ]);
 }
 
@@ -1011,10 +1010,11 @@ test("the overview opens the website, the agent and the preview, and names their
   const page = await overviewWith({}, "https");
 
   assert.deepEqual(openLinks(page), [
-    ["website", "https://app.example.com/", "app.example.com"],
-    ["agent", "https://agent.example.com/_obrador/agent", ""],
-    ["preview", "https://preview.example.com/", ""],
+    ["website", "https://app.example.com/"],
+    ["agent", "https://agent.example.com/_obrador/agent"],
+    ["preview", "https://preview.example.com/"],
   ]);
+  assert.match(page, /<p class="host">app\.example\.com<\/p>/);
   assert.match(page, /<p class="host">agent\.example\.com<\/p>/);
   assert.match(page, /<p class="host">preview\.example\.com<\/p>/);
 });
@@ -1344,4 +1344,48 @@ test("the preview's card leads to the test accounts in every state, and the page
     copied,
     TEST_ACCOUNTS.flatMap(({ email, password }) => [email, password]),
   );
+});
+
+test("the website is taken offline and put online from the home page", async () => {
+  const online = fakeOperations({ status: statusWithReleases() });
+  const offline = fakeOperations({ status: { ...statusWithReleases(), website: "offline" } });
+  const onOnline = createPanelHandler(online, settings);
+  const onOffline = createPanelHandler(offline, settings);
+
+  const onlinePage = await (await onOnline(request("/_obrador"))).text();
+  const offlinePage = await (await onOffline(request("/_obrador"))).text();
+  await onOnline(request("/_obrador/website/offline", { method: "POST" }));
+  await onOffline(request("/_obrador/website/online", { method: "POST" }));
+
+  assert.match(onlinePage, /action="\/_obrador\/website\/offline"/);
+  assert.doesNotMatch(onlinePage, /action="\/_obrador\/website\/online"/);
+  assert.match(offlinePage, /action="\/_obrador\/website\/online"/);
+  assert.doesNotMatch(offlinePage, /action="\/_obrador\/website\/offline"/);
+  // Neither the card nor the list of versions calls a closed website live.
+  assert.doesNotMatch(offlinePage, /state-active"><svg[^>]*>.*?<\/svg><span>Live</);
+  assert.doesNotMatch(offlinePage, /href="http:\/\/app\.example\.com\//);
+  assert.deepEqual(online.calls.at(-1), {
+    name: "takeWebsiteOffline",
+    args: ["admin@example.com"],
+  });
+  assert.deepEqual(offline.calls.at(-1), {
+    name: "putWebsiteOnline",
+    args: ["admin@example.com"],
+  });
+});
+
+test("visitors of a website that is offline see that it is closed, not that it failed", async () => {
+  const status = { ...statusWithReleases(), website: "offline" as const };
+  const handler = createPanelHandler(fakeOperations({ status }), settings);
+
+  const response = await handler(
+    request("/_maintenance", { host: "app.example.com", token: null }),
+  );
+  const text = await response.text();
+
+  assert.equal(response.status, 503);
+  assert.match(text, /This site is closed for now/);
+  assert.doesNotMatch(text, /under maintenance|not answering/);
+  // The closed page does not lead visitors to the panel.
+  assert.equal(text.includes("agent.example.com"), false);
 });

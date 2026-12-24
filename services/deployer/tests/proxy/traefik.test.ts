@@ -20,6 +20,7 @@ const base: ProxyState = {
   panelToken: "panel-token-value",
   activePort: 5007,
   agentStopped: false,
+  websiteOffline: false,
 };
 
 test("an active release is served through a failover with a health check", () => {
@@ -298,9 +299,9 @@ test("while the agent is stopped, the deployer answers on its host behind the sa
 
 test("a refresh writes the agent's new state and keeps the active port", async () => {
   const file = join(tempDir(), "dynamic.yml");
-  const { activePort: _port, agentStopped: _stopped, ...settings } = base;
+  const { activePort: _port, agentStopped: _stopped, websiteOffline, ...settings } = base;
   let stopped = false;
-  const proxy = createProxy(file, settings, () => stopped);
+  const proxy = createProxy(file, settings, () => ({ agentStopped: stopped, websiteOffline }));
 
   await proxy.apply(5007);
   stopped = true;
@@ -309,4 +310,50 @@ test("a refresh writes the agent's new state and keeps the active port", async (
   const written = readFileSync(file, "utf8");
   assert.match(written, /service: deployer\n/);
   assert.match(written, /http:\/\/127\.0\.0\.1:5007/);
+});
+
+test("while the website is offline, its pages and images go to the deployer and the rest stays", () => {
+  const online = buildDynamicConfig(base).http;
+  const offline = buildDynamicConfig({ ...base, websiteOffline: true }).http;
+
+  assert.equal(offline.routers.app?.rule, online.routers.app?.rule);
+  assert.equal(offline.routers.app?.service, "maintenance");
+  assert.deepEqual(offline.routers.app?.middlewares, ["maintenance-path"]);
+  // Without its own router, a request for an image falls to the router of the pages.
+  assert.equal(offline.routers.media, undefined);
+  assert.equal(JSON.stringify(offline.services).includes(":5007"), false);
+
+  const { app: _app, media: _media, ...others } = online.routers;
+  const { app: _offlineApp, ...othersOffline } = offline.routers;
+  assert.deepEqual(othersOffline, others);
+});
+
+test("a new release does not open a website that is offline, and going online serves it", async () => {
+  const file = join(tempDir(), "dynamic.yml");
+  const { activePort: _port, agentStopped, websiteOffline: _offline, ...settings } = base;
+  let websiteOffline = true;
+  const proxy = createProxy(file, settings, () => ({ agentStopped, websiteOffline }));
+
+  await proxy.apply(5008);
+  assert.doesNotMatch(readFileSync(file, "utf8"), /127\.0\.0\.1:5008/);
+
+  websiteOffline = false;
+  await proxy.refresh();
+  assert.match(readFileSync(file, "utf8"), /127\.0\.0\.1:5008/);
+});
+
+test("a website that goes offline during a release change ends offline", async () => {
+  const file = join(tempDir(), "dynamic.yml");
+  const { activePort: _port, agentStopped, websiteOffline: _offline, ...settings } = base;
+  let websiteOffline = false;
+  const proxy = createProxy(file, settings, () => ({ agentStopped, websiteOffline }));
+
+  for (let round = 0; round < 500; round += 1) {
+    websiteOffline = false;
+    const change = proxy.apply(5008);
+    websiteOffline = true;
+    await Promise.all([change, proxy.refresh()]);
+
+    assert.doesNotMatch(readFileSync(file, "utf8"), /127\.0\.0\.1:5008/);
+  }
 });

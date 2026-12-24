@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "bun:test";
-import { TEST_ACCOUNTS } from "../helpers.ts";
+import { emptyStatus, TEST_ACCOUNTS } from "../helpers.ts";
 
 const cli = join(import.meta.dir, "../../cli/obrador.ts");
 
@@ -85,4 +85,14 @@ test("a reader that closes the output early does not make a command fail", async
     await server.stop(true);
     rmSync(runDir, { recursive: true, force: true });
   }
+});
+
+test("the status says that the website is offline, and nothing about one that is online", async () => {
+  const offline = await runCli(["status"], () =>
+    Response.json({ ...emptyStatus(), website: "offline" }),
+  );
+  const online = await runCli(["status"], () => Response.json(emptyStatus()));
+
+  assert.match(offline.stdout, /^Website: +offline/m);
+  assert.doesNotMatch(online.stdout, /Website:/);
 });

@@ -49,6 +49,7 @@ export type Paths = {
   previewStopFile: string;
   // Exists while an admin has stopped the agent. The image's T3 Code service reads it too.
   agentStopFile: string;
+  websiteOfflineFile: string;
   mirror: string;
   secrets: string;
   secretsFile: string;
@@ -126,6 +127,7 @@ export function resolvePaths(dataDir: string, runDir: string, seedRelease: strin
     previewLockHash: join(state, "preview-lockfile.sha256"),
     previewStopFile: join(state, "preview-stopped"),
     agentStopFile: join(state, "agent-stopped"),
+    websiteOfflineFile: join(state, "website-offline"),
     mirror: join(state, "mirror.git"),
     secrets,
     secretsFile: join(secrets, "secrets.json"),

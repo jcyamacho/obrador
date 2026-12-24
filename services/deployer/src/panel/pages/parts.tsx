@@ -3,6 +3,7 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Status } from "@/deployer.ts";
 import type { Place } from "@/panel/layout.tsx";
 import type { PairingResult } from "@/t3/pairing.ts";
+import { ConfirmedAction } from "./confirmed-action.tsx";
 import {
   AgentIcon,
   CancelIcon,
@@ -167,29 +168,15 @@ export function AgentCard({ status, place, pairing }: AgentCardProps): JSX.Eleme
       answer={pairing === null ? null : <PairingOutcome result={pairing} />}
       links={<AgentLinks place={place} pairing={pairing} />}
       power={
-        <details class="takeover">
-          <summary>
-            <span class="when-closed">
-              <StopIcon />
-              Stop
-            </span>
-            <span class="when-open">
-              <CancelIcon />
-              Cancel
-            </span>
-          </summary>
-          <form method="post" action="/_obrador/agent/stop">
-            <p class="takeover-title">Stop the agent?</p>
-            <p>
-              This ends the tasks that the agent is running and frees its memory. The agent stays
-              off until you start it again.
-            </p>
-            <button class="danger">
-              <StopIcon />
-              Yes, stop the agent
-            </button>
-          </form>
-        </details>
+        <ConfirmedAction
+          action="/_obrador/agent/stop"
+          label="Stop"
+          question="Stop the agent?"
+          confirm="Yes, stop the agent"
+        >
+          This ends the tasks that the agent is running and frees its memory. The agent stays off
+          until you start it again.
+        </ConfirmedAction>
       }
     />
   );

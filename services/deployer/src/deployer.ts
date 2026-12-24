@@ -47,6 +47,7 @@ import {
 } from "./state.ts";
 import type { PairingResult } from "./t3/pairing.ts";
 import type { BrowserLink } from "./t3/session.ts";
+import type { Website, WebsiteState } from "./website.ts";
 
 const log = moduleLogger("deployer");
 
@@ -66,6 +67,7 @@ export type Status = {
   pending: PendingApproval[];
   preview: PreviewStatus;
   agent: AgentState;
+  website: WebsiteState;
 };
 
 export type LogKind = "deploy" | "release" | "preview";
@@ -115,6 +117,11 @@ export interface PanelOperations extends SocketOperations {
   // of the preview. Only the panel can do it; there is no socket route for it.
   stopAgent(actor: string): Promise<Result>;
   startAgent(actor: string): Promise<Result>;
+  websiteState(): WebsiteState;
+  // Closes the website to visitors. The active release keeps running, and a deploy does not open
+  // the website again. Only the panel can do it; there is no socket route for it.
+  takeWebsiteOffline(actor: string): Promise<Result>;
+  putWebsiteOnline(actor: string): Promise<Result>;
   backups(): Promise<BackupInfo[]>;
   // The databases that the last daily backup could not copy.
   backupFailures(): BackupFailure[];
@@ -141,6 +148,7 @@ export type DeployerDeps = {
   agentHost: string;
   lock: DeployLock;
   agent: Agent;
+  website: Website;
   preview: Preview;
   previewLog: LogSink;
   testAccounts: TestAccounts;
@@ -159,6 +167,10 @@ export type DeployerDeps = {
   modelCredentialConfigured: boolean;
 };
 
+// What the agent reads after it changed the active release of a website that is offline.
+const OFFLINE_NOTE =
+  "The website is offline: an admin closed it in the panel. Visitors do not see this release until an admin puts the website online there.";
+
 function describeReplaced(replaced: ReplacedData): string {
   if (replaced === null) return "";
   if (replaced.kind === "backup") return ` The data it replaced is in ${replaced.name}.`;
@@ -174,6 +186,10 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
   // Stopped from the panel. Nothing but an explicit start turns such a preview on again.
   const previewStopped = () => deps.preview.status().state === "stopped";
+
+  function withOfflineNote(message: string): string {
+    return deps.website.state() === "offline" ? `${message} ${OFFLINE_NOTE}` : message;
+  }
 
   function acquire(operation: LockHolder["operation"], by: string) {
     const since = clock.now().toISOString();
@@ -286,12 +302,17 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         return;
       }
 
+      const report: Emit = (event) => {
+        const published = event.type === "done" && !event.pending;
+        emit(published ? { ...event, message: withOfflineNote(event.message) } : event);
+      };
+
       try {
         // Read for every request, so a change in the panel applies to the next deploy.
         const current = await state.read();
         const mode = effectiveDeployMode(current, deps.initialDeployMode);
         if (mode === "approve") await requestApproval(caller, emit, held.signal);
-        else await runDeploy(pipeline, { caller, signal: held.signal }, emit);
+        else await runDeploy(pipeline, { caller, signal: held.signal }, report);
       } catch (error) {
         const message = errorMessage(error);
         log.error("Deploy requested by {caller} failed: {message}", { caller, message });
@@ -342,6 +363,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         pending: current.pending,
         preview: deps.preview.status(),
         agent: deps.agent.state(),
+        website: deps.website.state(),
       };
     },
 
@@ -379,7 +401,9 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         if (!outcome.ok) return outcome;
         return {
           ok: true,
-          message: `Release ${outcome.release} is live again. No data was changed.`,
+          message: withOfflineNote(
+            `Release ${outcome.release} is live again. No data was changed.`,
+          ),
         };
       } finally {
         held.release();
@@ -552,6 +576,27 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
       await deps.agent.start();
       await pipeline.proxy.refresh();
       return { ok: true, message: "The agent is starting. It answers in a few seconds." };
+    },
+
+    websiteState: () => deps.website.state(),
+
+    // Neither of the two takes the lock: an admin can close the website at once, also while a
+    // deploy or a restore runs.
+    async takeWebsiteOffline(actor) {
+      log.info("Website taken offline by {actor}", { actor });
+      await deps.website.takeOffline();
+      await pipeline.proxy.refresh();
+      return {
+        ok: true,
+        message: "The website is offline. Visitors see a closed page until you put it online.",
+      };
+    },
+
+    async putWebsiteOnline(actor) {
+      log.info("Website put online by {actor}", { actor });
+      await deps.website.putOnline();
+      await pipeline.proxy.refresh();
+      return { ok: true, message: "The website is online again. It answers in a few seconds." };
     },
 
     backups: () => listBackups(paths.backups),

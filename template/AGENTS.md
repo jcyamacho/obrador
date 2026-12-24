@@ -68,6 +68,10 @@ The user reviews every change in the preview and decides when it goes to product
   that the release waits for approval, and nothing is live yet. Say so, and give the user the
   address from the answer, where an admin approves it. Do not deploy the same commit again.
   `obrador status` shows when it is live.
+- An administrator can take the website offline in the panel. `obrador deploy` and `obrador status`
+  then say so, and the public address answers `503` with a page that says that the site is closed.
+  That is not an error of the app: tell the user that only an administrator can put the website
+  online, in the panel.
 - Check a release at the public address of the website. A request sent directly to the port of the
   release carries no public host, so a page that needs a session answers `500` there.
 

@@ -17,6 +17,8 @@ export type ProxyState = {
   activePort: number | null;
   // True while an admin has stopped the agent in the panel.
   agentStopped: boolean;
+  // True while an admin keeps the website offline in the panel.
+  websiteOffline: boolean;
 };
 
 type Router = {
@@ -116,7 +118,7 @@ function server(url: string): LoadBalancer {
 }
 
 export function buildDynamicConfig(state: ProxyState): DynamicConfig {
-  const hasRelease = state.activePort !== null;
+  const servesRelease = state.activePort !== null && !state.websiteOffline;
   const hasPreview = state.previewHost !== undefined;
   const tls =
     state.tlsMode === "acme" ? { entryPoints: ["websecure"], tls: { certResolver: "le" } } : {};
@@ -134,11 +136,16 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     auth: { rule: "PathPrefix(`/_auth`)", priority: 900, service: "auth" },
     // The media service authorizes each request itself, so this router has no admin check: the
     // images of the app are public and any signed-in user uploads.
-    media: {
-      rule: `${hostRule(state.appHost)} && PathPrefix(\`/_media\`)`,
-      priority: 850,
-      service: "media",
-    },
+    // While the website is offline there is no such router, so its images are closed with it.
+    ...(state.websiteOffline
+      ? {}
+      : {
+          media: {
+            rule: `${hostRule(state.appHost)} && PathPrefix(\`/_media\`)`,
+            priority: 850,
+            service: "media",
+          },
+        }),
     panel: {
       rule: `${hostRule(state.agentHost)} && PathPrefix(\`/_obrador\`)`,
       priority: 800,
@@ -158,7 +165,7 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     // A middleware belongs to a router, so the path can only be rewritten when the router points
     // straight at the maintenance service. During failover the deployer receives the original
     // path and answers every request for another host with the maintenance page.
-    app: hasRelease
+    app: servesRelease
       ? {
           rule: hostRule(state.appHost),
           priority: 500,
@@ -184,7 +191,7 @@ export function buildDynamicConfig(state: ProxyState): DynamicConfig {
     media: server(MEDIA_URL),
     ...(hasPreview ? { preview: server(PREVIEW_URL) } : {}),
     maintenance: server(deployerUrl),
-    ...(hasRelease
+    ...(servesRelease
       ? {
           app: { failover: { service: "app-current", fallback: "maintenance" } },
           "app-current": {
@@ -242,25 +249,38 @@ export function renderDynamicConfig(state: ProxyState): string {
 
 export interface TrafficProxy {
   apply(activePort: number | null): Promise<void>;
-  // Writes the configuration again with the same active port, after the agent stops or starts.
+  // Writes the configuration again with the same active port, after an admin turns the agent or
+  // the website on or off.
   refresh(): Promise<void>;
 }
 
+// What an admin turned off in the panel.
+export type Switches = Pick<ProxyState, "agentStopped" | "websiteOffline">;
+
 export function createProxy(
   file: string,
-  base: Omit<ProxyState, "activePort" | "agentStopped">,
-  agentStopped: () => boolean,
+  base: Omit<ProxyState, "activePort" | keyof Switches>,
+  switches: () => Switches,
 ): TrafficProxy {
   let lastPort: number | null = null;
+  let queue: Promise<void> = Promise.resolve();
 
-  async function write(): Promise<void> {
-    const state = { ...base, activePort: lastPort, agentStopped: agentStopped() };
+  async function writeNow(): Promise<void> {
+    const state = { ...base, activePort: lastPort, ...switches() };
     const content = renderDynamicConfig(state);
     await mkdir(dirname(file), { recursive: true });
     // Traefik watches the directory; the rename makes it see a complete file or the old one.
     // The file holds the panel token: mode 0600 and owner `obrador` keep it from the agent,
     // which could otherwise send it to the panel port and skip the admin check.
     await writeFileAtomic(file, content, { mode: 0o600 });
+  }
+
+  // An admin can take the website offline while a deploy switches the traffic. One write at a time,
+  // each with the state of its moment, so an older state never replaces a newer one.
+  function write(): Promise<void> {
+    const result = queue.then(writeNow);
+    queue = result.catch(() => undefined);
+    return result;
   }
 
   return {

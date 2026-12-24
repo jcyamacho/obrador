@@ -28,7 +28,7 @@ import {
   setVariableForm,
 } from "./forms.ts";
 import type { Notice } from "./layout.tsx";
-import { agentStoppedPage, maintenancePage } from "./maintenance.tsx";
+import { agentStoppedPage, maintenancePage, websiteOfflinePage } from "./maintenance.tsx";
 import { createPairingAnswers } from "./pairing-answers.ts";
 import { documents } from "./renderer.tsx";
 import { PANEL_SCRIPT_SOURCE } from "./script.ts";
@@ -115,6 +115,12 @@ export function createPanelHandler(
     return sameHost(request.headers.get("host") ?? "", settings.agentHost);
   }
 
+  // What the app host shows when Traefik does not send its requests to a release.
+  function websiteReplacement() {
+    if (operations.websiteState() === "offline") return websiteOfflinePage();
+    return maintenancePage(settings.agentHost);
+  }
+
   app.onError((error, c) => {
     if (error instanceof HTTPException) {
       // The cross-site check is the only one that answers 403 this way.
@@ -142,12 +148,10 @@ export function createPanelHandler(
   });
 
   // What is not under the panel. While the agent is stopped, Traefik sends the rest of the
-  // agent host here. Traefik's failover sends requests for the app host here with their
-  // original path.
+  // agent host here. While the website is offline or has no release, it sends the app host here,
+  // and its failover sends those requests with their original path.
   app.notFound((c) => {
-    const document = onAgentHost(c.req.raw)
-      ? agentStoppedPage()
-      : maintenancePage(settings.agentHost);
+    const document = onAgentHost(c.req.raw) ? agentStoppedPage() : websiteReplacement();
     c.status(503);
     return c.render(document);
   });
@@ -174,7 +178,7 @@ export function createPanelHandler(
     }
     if (!onAgentHost(request)) {
       c.status(503);
-      return c.render(maintenancePage(settings.agentHost));
+      return c.render(websiteReplacement());
     }
 
     // Read only now: after the token check this header comes from Traefik, not from a caller.
@@ -312,6 +316,16 @@ export function createPanelHandler(
 
   panel.post("/agent/start", async (c) => {
     const result = await operations.startAgent(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/website/offline", async (c) => {
+    const result = await operations.takeWebsiteOffline(c.var.actor);
+    return toOverview(c, noticeOf(result));
+  });
+
+  panel.post("/website/online", async (c) => {
+    const result = await operations.putWebsiteOnline(c.var.actor);
     return toOverview(c, noticeOf(result));
   });
 

@@ -325,6 +325,7 @@ export function emptyStatus(): Status {
     pending: [],
     preview: { enabled: true, state: "running", pid: 1, restarts: 0, lastExit: null },
     agent: "running",
+    website: "online",
   };
 }
 
@@ -391,6 +392,9 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     startPreview: (actor) => done("startPreview", [actor]),
     stopAgent: (actor) => done("stopAgent", [actor]),
     startAgent: (actor) => done("startAgent", [actor]),
+    websiteState: () => (data.status ?? emptyStatus()).website,
+    takeWebsiteOffline: (actor) => done("takeWebsiteOffline", [actor]),
+    putWebsiteOnline: (actor) => done("putWebsiteOnline", [actor]),
     backups: async () => [],
     backupFailures: () => data.backupFailures ?? [],
     restoreBackup: (name, actor) => done("restoreBackup", [name, actor]),
