@@ -65,7 +65,11 @@ Everything is stored in the `obrador-data` volume: your website's code, its vers
 
 ### On Railway
 
-Railway runs Obrador without a server or a domain of your own, and handles HTTPS. [Obrador on Railway](docs/railway.md) has the services to create and their settings.
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/obrador)
+
+Railway runs Obrador without a server or a domain of your own, and handles HTTPS. The button opens a form that asks for the name of what you build and your email, and then creates the services. Use the Hobby plan or a higher one.
+
+[Obrador on Railway](docs/railway.md) explains the [first sign-in](docs/railway.md#first-sign-in), the cost, your own domain, updates and backups.
 
 ### On your own domain
 
