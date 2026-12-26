@@ -42,6 +42,7 @@ The names of the services matter: the variables refer to them, and Railway can u
 | `AGENT_HOST` | `${{Agent.RAILWAY_PUBLIC_DOMAIN}}` | Address of the agent and the panel |
 | `PREVIEW_HOST` | `${{Preview.RAILWAY_PUBLIC_DOMAIN}}` | Address of the preview |
 | `PORT` | `8080` | Port for the health check |
+| `CLIENT_IP_HEADER` | `X-Real-IP` | Header where Railway sends the address of the visitor, so that each visitor has their own limit of sign-in attempts |
 | `RAILWAY_SHM_SIZE_BYTES` | `1073741824` | Shared memory for the agent's browser, which needs more than the default 64 MB |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `30` | Time for the services to stop before Railway ends them |
 
@@ -53,7 +54,7 @@ Both doors have the same settings.
 
 | Setting | Value |
 | --- | --- |
-| Source | Docker image `caddy:2.11.9-alpine` |
+| Source | Docker image `caddy:2-alpine` |
 | Start command | `/bin/sh -c 'echo "$CADDYFILE" > /etc/caddy/Caddyfile && exec caddy run --config /etc/caddy/Caddyfile'` |
 | Public networking | HTTP, port `8080` |
 
@@ -106,7 +107,7 @@ A template makes the installation a form with two required fields, `SITE_NAME` a
    - The three services are active, the doors kept the line breaks of `CADDYFILE`, and the website answers at the address of `Website` with the name from `SITE_NAME`.
    - You can sign in at the address of `Agent`, open the agent and open the preview.
    - `obrador deploy`, which you can ask the agent to run, publishes a change. This is the check that Railway lets the deployer start processes as other Unix users.
-   - The log of `Website` does not say that the auth server could not determine a client IP. If it does, all visitors share one limit of sign-in attempts: see [Proxies in front of the appliance](operations.md#proxies-in-front-of-the-appliance).
+   - After four sign-in attempts with a wrong password within 10 seconds, the sign-in page says that there are too many requests. If it does not, the auth server does not see the address of the visitor: see [Proxies in front of the appliance](operations.md#proxies-in-front-of-the-appliance).
 6. Publish the template, and put its button in the README, with the code of the template:
 
    ```md

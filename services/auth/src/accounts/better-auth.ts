@@ -49,7 +49,7 @@ export type AuthDeps = {
   hosts: readonly string[];
   /** Signs the cookies and the email links of these accounts. */
   secret: string;
-  env: Pick<Env, "cookieDomain" | "trustedProxies" | "github" | "google">;
+  env: Pick<Env, "cookieDomain" | "trustedProxies" | "clientIpHeader" | "github" | "google">;
   db: Database;
   mailer: Mailer | undefined;
   isSignupEnabled: () => Promise<boolean>;
@@ -180,7 +180,10 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
       // Traefik appends the address of the proxy in front to X-Forwarded-For. Better Auth
       // ignores a chain whose proxies it does not know, and would then count every client
       // against one shared rate limit.
-      ipAddress: { trustedProxies: env.trustedProxies },
+      ipAddress: {
+        ipAddressHeaders: [env.clientIpHeader],
+        trustedProxies: env.trustedProxies,
+      },
       // Explicit, because Better Auth otherwise skips the origin check whenever
       // NODE_ENV is "test", which `bun test` sets.
       disableOriginCheck: false,

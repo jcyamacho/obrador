@@ -160,6 +160,8 @@ By default, it trusts private, link-local and loopback addresses, from which the
 
 `TRUSTED_PROXIES` takes IP addresses and CIDR ranges, separated by commas. It replaces the default list, so include the private ranges that you still need. For example: `10.0.0.0/8,203.0.113.0/24`.
 
+Some platforms connect from public addresses that they do not publish, but send the address of the client in a header of its own. For such a platform, set `CLIENT_IP_HEADER` to the name of that header, for example `X-Real-IP`. The auth server then reads that header instead of `X-Forwarded-For`. Use only a header that the platform overwrites when a client sends it.
+
 The proxy in front must set `X-Forwarded-For` or add to it. If it forwards the header of the client without a change, a client can choose its own address and avoid the limit.
 
 ## Updating the appliance
@@ -266,7 +268,7 @@ This web mode has these known limits:
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
-| Sign-in fails for everyone with "Too many requests" | The auth server counts all clients as one address, because a proxy in front has a public address. Add the address to [`TRUSTED_PROXIES`](#proxies-in-front-of-the-appliance). |
+| Sign-in fails for everyone with "Too many requests" | The auth server counts all clients as one address, because a proxy in front has a public address. Set [`TRUSTED_PROXIES` or `CLIENT_IP_HEADER`](#proxies-in-front-of-the-appliance). |
 | Uploads fail with `503` | The volume is almost full, or many images are being processed. The answer and the container log say which. |
 | A Claude credential is set, but T3 Code does not find Claude Code | The installation at the agent's start failed. The container log says so. Install it from the provider settings of T3 Code, or restart the container to try again. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |

@@ -134,6 +134,7 @@ Only four values are required: `APP_HOST`, `AGENT_HOST`, `ADMIN_EMAIL` and `ADMI
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Off | Sign in with Google |
 | `GIT_REMOTE_URL`, `GIT_REMOTE_TOKEN` | No copy | Pushes every published version to a Git repository you own |
 | `TRUSTED_PROXIES` | Private addresses | Addresses of the proxies in front, so that each visitor has their own limit of sign-in attempts. See [operations.md](docs/operations.md#proxies-in-front-of-the-appliance) |
+| `CLIENT_IP_HEADER` | `X-Forwarded-For` | Header with the visitor's address, for a platform that sets one of its own, such as `X-Real-IP` on Railway. See [operations.md](docs/operations.md#proxies-in-front-of-the-appliance) |
 | `TLS_MODE`, `ACME_EMAIL` | `off` | `acme` makes Obrador request HTTPS certificates itself |
 | `AGENT_GATE` | `session` | `pairing` removes the admin sign-in in front of the agent so that its native apps can connect |
 | `RELEASES_KEEP` | `5` | Versions kept for going back |

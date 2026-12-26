@@ -169,3 +169,11 @@ test("private networks are trusted proxies unless TRUSTED_PROXIES names others",
   const message = messageFor({ ...valid, TRUSTED_PROXIES: "10.0.0.0/8,proxy.internal" });
   assert.match(message, /TRUSTED_PROXIES: must be IP addresses or CIDR ranges/);
 });
+
+test("CLIENT_IP_HEADER must be the name of a header", () => {
+  assert.equal(parseEnv({ ...valid, CLIENT_IP_HEADER: "X-Real-IP" }).clientIpHeader, "x-real-ip");
+  assert.match(
+    messageFor({ ...valid, CLIENT_IP_HEADER: "X-Real-IP: 1" }),
+    /CLIENT_IP_HEADER: must/,
+  );
+});

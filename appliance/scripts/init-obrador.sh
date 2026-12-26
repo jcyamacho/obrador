@@ -12,9 +12,6 @@ for required in APP_HOST AGENT_HOST ADMIN_EMAIL ADMIN_PASSWORD; do
   fi
 done
 
-# with-contenv reads the container environment from this directory.
-chmod 0700 /run/s6/container_environment
-
 # The deployer replaces the /data/current link, so it owns the volume root.
 install -d -o obrador -g obrador -m 0755 /data
 install -d -o obrador -g obrador -m 0755 /data/releases /data/env

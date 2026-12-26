@@ -78,6 +78,12 @@ const networks = z
   .transform((value) => value.split(",").map((entry) => entry.trim()))
   .pipe(z.array(network));
 
+const headerName = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9-]+$/, "must be the name of a header, such as X-Real-IP");
+
 const schema = z
   .object({
     AUTH_DATABASE_URL: sqliteFileUrl,
@@ -90,6 +96,7 @@ const schema = z
     AUTH_PREVIEW_SOCKET: absolutePath.optional(),
     COOKIE_DOMAIN: cookieDomain.optional(),
     TRUSTED_PROXIES: networks.default(PRIVATE_NETWORKS),
+    CLIENT_IP_HEADER: headerName.default("x-forwarded-for"),
     ADMIN_EMAIL: z.email("must be an email address").toLowerCase(),
     // Same limits as Better Auth's password policy, so the first sign-in cannot be rejected.
     ADMIN_PASSWORD: z
@@ -193,6 +200,8 @@ export type Env = {
   cookieDomain: string | undefined;
   /** Addresses and CIDR ranges of the proxies in front, which are never the client. */
   trustedProxies: string[];
+  /** The header that carries the address of the client. */
+  clientIpHeader: string;
   admin: { email: string; password: string };
   mail: { smtpUrl: string; from: string } | undefined;
   github: OAuthCredentials | undefined;
@@ -268,6 +277,7 @@ export function parseEnv(source: EnvSource): Env {
     siteName: value.SITE_NAME,
     cookieDomain: value.COOKIE_DOMAIN,
     trustedProxies: value.TRUSTED_PROXIES,
+    clientIpHeader: value.CLIENT_IP_HEADER,
     admin: { email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },
     mail,
     github: oauth(value.GITHUB_CLIENT_ID, value.GITHUB_CLIENT_SECRET),

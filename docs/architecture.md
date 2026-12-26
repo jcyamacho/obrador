@@ -21,6 +21,8 @@ The processes inside the appliance belong to two planes.
 
 s6-overlay starts and supervises the fixed processes. The deployer starts and stops the live preview and the app releases. An admin can also stop the agent from the panel.
 
+The image starts s6 with its own script, `appliance/scripts/start.sh`, because the `/init` of s6-overlay works only as process 1. Some platforms, such as Railway, start every container under an init of their own. If the init step or a service cannot start, the container stops with an error, so that the platform can restart it.
+
 | Process | Unix user | Listens on | Writes to |
 | --- | --- | --- | --- |
 | Traefik | `obrador` | `0.0.0.0:8080` (or the port in `PORT`), plus `0.0.0.0:8443` when `TLS_MODE=acme`. These are the only public ports. | `/data/acme`, when `TLS_MODE=acme` |

@@ -2,7 +2,7 @@
 # Starts an image with an empty volume and waits until its services are healthy and the seed
 # website answers. Then checks that the installation shows its name, that nothing of the preview
 # answers from outside without the pass, and that a door, which is Caddy with railway/Caddyfile,
-# leads to the installation.
+# leads to the installation. It starts the image twice, as process 1 and under another init.
 # Usage: appliance/smoke-test.sh <image>
 set -eu
 
@@ -12,25 +12,16 @@ app_host=app.example.test
 preview_host=preview.example.test
 site_name="Panadería Luna"
 
-door_image=caddy:2.11.9-alpine
+door_image=caddy:2-alpine
 caddyfile=$(cat "$(dirname "$0")/../railway/Caddyfile")
 
 network=$(docker network create "obrador-smoke-test-$$")
+container=
 door=
-
-container=$(docker run --detach --publish 127.0.0.1::8080 --health-interval 5s \
-  --network "$network" --network-alias installation \
-  --env APP_HOST="$app_host" \
-  --env AGENT_HOST=agent.example.test \
-  --env PREVIEW_HOST="$preview_host" \
-  --env SITE_NAME="$site_name" \
-  --env ADMIN_EMAIL=admin@example.test \
-  --env ADMIN_PASSWORD=smoke-test-password \
-  "$image")
 
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then
+  if [ "$status" -ne 0 ] && [ -n "$container" ]; then
     echo "The image did not start correctly. Its log:" >&2
     docker logs "$container" >&2 || true
     if [ -n "$door" ]; then
@@ -38,14 +29,26 @@ cleanup() {
       docker logs "$door" >&2 || true
     fi
   fi
-  docker rm --force --volumes "$container" $door >/dev/null
+  if [ -n "$container$door" ]; then
+    docker rm --force --volumes $container $door >/dev/null
+  fi
   docker network rm "$network" >/dev/null
   exit "$status"
 }
 trap cleanup EXIT
 
-address=$(docker port "$container" 8080/tcp)
-deadline=$(($(date +%s) + timeout_seconds))
+# Takes more options of `docker run`, and prints the id of the container.
+start_installation() {
+  docker run --detach --publish 127.0.0.1::8080 --health-interval 5s \
+    --network "$network" --network-alias installation \
+    --env APP_HOST="$app_host" \
+    --env AGENT_HOST=agent.example.test \
+    --env PREVIEW_HOST="$preview_host" \
+    --env SITE_NAME="$site_name" \
+    --env ADMIN_EMAIL=admin@example.test \
+    --env ADMIN_PASSWORD=smoke-test-password \
+    "$@" "$image"
+}
 
 healthy() {
   health=$(docker inspect --format '{{.State.Health.Status}}' "$container")
@@ -58,20 +61,38 @@ website_answers() {
   curl --fail --silent --max-time 5 --output /dev/null --header "Host: $app_host" "http://$address/"
 }
 
-until healthy && website_answers; do
-  running=$(docker inspect --format '{{.State.Running}}' "$container")
-  if [ "$running" != true ]; then
-    echo "The container stopped." >&2
-    exit 1
-  fi
-  if [ "$(date +%s)" -ge "$deadline" ]; then
-    echo "Not ready after $timeout_seconds seconds. Container health: $health." >&2
-    exit 1
-  fi
-  sleep 3
-done
+wait_until_ready() {
+  deadline=$(($(date +%s) + timeout_seconds))
+  until healthy && website_answers; do
+    running=$(docker inspect --format '{{.State.Running}}' "$container")
+    if [ "$running" != true ]; then
+      echo "The container stopped." >&2
+      exit 1
+    fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "Not ready after $timeout_seconds seconds. Container health: $health." >&2
+      exit 1
+    fi
+    sleep 3
+  done
+}
 
-echo "The services are healthy and the website answers."
+container=$(start_installation)
+address=$(docker port "$container" 8080/tcp)
+wait_until_ready
+
+echo "As process 1, the services are healthy and the website answers."
+
+docker rm --force --volumes "$container" >/dev/null
+container=
+
+# Platforms such as Railway start every container under an init of their own. The checks that
+# follow use this container.
+container=$(start_installation --init)
+address=$(docker port "$container" 8080/tcp)
+wait_until_ready
+
+echo "Under another init, the services are healthy and the website answers."
 
 shows_the_name() {
   curl --fail --silent --max-time 10 --header "Host: $1" "http://$address$2" |
