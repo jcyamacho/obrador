@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { admin } from "better-auth/plugins/admin";
 import { eq } from "drizzle-orm";
 import type { Database } from "@/db/client.ts";
@@ -35,6 +35,7 @@ const PREVIEW_COOKIE_PREFIX = "obrador-preview";
 /** The longest that browsers keep a cookie: 400 days. */
 const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
+const ADMIN_PATHS = "/admin/";
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
 const REQUEST_RESET_PATH = "/request-password-reset";
@@ -308,6 +309,15 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
             code: "PASSWORD_UNCHANGED",
             message: "The new password must be different from the current one.",
           });
+        }
+        if (context.path.startsWith(ADMIN_PATHS)) {
+          const session = await getSessionFromCtx(context);
+          if (session?.user.mustChangePassword === true) {
+            throw new APIError("FORBIDDEN", {
+              code: "PASSWORD_CHANGE_REQUIRED",
+              message: "Change your password first.",
+            });
+          }
         }
       }),
       after: createAuthMiddleware(async (context) => {

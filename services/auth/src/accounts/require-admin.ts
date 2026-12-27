@@ -7,8 +7,8 @@ import { ADMIN_ROLE, hasRole } from "./roles.ts";
 export type AdminEnv = OriginEnv & { Variables: { admin: SessionUser } };
 
 /**
- * Lets a state-changing request through only when a page of the same origin sent it with an
- * admin's session, and puts that admin in `c.var.admin`.
+ * Lets a state-changing request through only when a page of the same origin sent it with the
+ * session of an admin who has no password left to change, and puts that admin in `c.var.admin`.
  */
 export function requireAdmin(getSessionUser: SessionLookup) {
   return defineMiddleware<AdminEnv>(async (c, next) => {
@@ -24,6 +24,9 @@ export function requireAdmin(getSessionUser: SessionLookup) {
     }
     if (!hasRole(user.role, ADMIN_ROLE)) {
       return c.json({ message: "Only an admin can do this." }, 403);
+    }
+    if (user.mustChangePassword) {
+      return c.json({ message: "Change your password first." }, 403);
     }
     c.set("admin", user);
     await next();

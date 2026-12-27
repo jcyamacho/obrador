@@ -197,6 +197,22 @@ test("the browser keeps the session cookie longer than a session that is not use
   assert.match(signedOut.headers.getSetCookie().join("\n"), /session_token=.*Max-Age=0/);
 });
 
+test("while the initial password stands, an admin cannot administer accounts", async () => {
+  const user = { email: "second@example.com", password: "a-password", name: "Second" };
+  const requests: [string, unknown][] = [
+    ["/_auth/api/admin/list-users", undefined],
+    ["/_auth/api/admin/create-user", { ...user, role: "admin" }],
+    ["/_auth/settings", { signupEnabled: false }],
+    ["/_auth/users/any-id/temporary-password", {}],
+  ];
+  for (const [path, body] of requests) {
+    const response = await call(path, { cookie: adminCookie, body });
+    assert.equal(response.status, 403, path);
+    assert.equal((await response.json()).message, "Change your password first.", path);
+  }
+  assert.equal((await db.select().from(schema.user)).length, 1);
+});
+
 test("while the initial password stands, verify sends the admin to change it", async () => {
   const response = await call("/_auth/verify?role=admin", {
     host: "app.localhost",

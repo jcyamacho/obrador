@@ -74,6 +74,8 @@ The website keeps the Better Auth client version that its template had. A Better
 
 The API enforces every rule about who may sign in or register, because a visitor can call it without the website's pages. While registration is closed, a sign-up gets `403` with the code `SIGNUP_DISABLED`. A password reset accepts as its target page only a path on the host of the request, and refuses any other target with the code `INVALID_REDIRECT`.
 
+While an admin still has an initial or temporary password, every call of the Admin plugin gets `403` with the code `PASSWORD_CHANGE_REQUIRED`.
+
 Blocking or deleting a user ends all of the user's sessions, so the next session lookup answers `null`. A blocked user who signs in with the right password gets `403` with the code `BANNED_USER`. The Admin plugin refuses with `400` when admins try to block or delete their own account.
 
 Deleting a user removes only the account and its sessions. The website deletes its own data about the user, and the user's photo in the media service, before it calls `remove-user`.
@@ -90,7 +92,7 @@ The `Origin`, `Sec-Fetch-Site` and admin rules of `POST /_auth/settings` below a
 | --- | --- |
 | `400` | The user is the admin who sent the request |
 | `401` | No session |
-| `403` | The request comes from another origin, or the session does not belong to an admin |
+| `403` | The request comes from another origin, the session does not belong to an admin, or the admin must still change the password |
 | `404` | The user does not exist |
 
 The Admin plugin's own `set-user-password` does not end the sessions or set `mustChangePassword`, so the website does not use it.
@@ -105,7 +107,7 @@ A request that names no known host gets the values of the website. A website mad
 
 - The body is JSON of the form `{ "signupEnabled": true }`, sent as `application/json`.
 - The `Origin` header is the origin of the host that received the request, and `Sec-Fetch-Site`, when present, is `same-origin`.
-- The session belongs to an admin.
+- The session belongs to an admin who no longer needs to change the password.
 
 It answers `200` with the stored value, in the same form as the body, or a `4xx` status with a JSON body that has a `message`.
 
@@ -113,7 +115,7 @@ New fields can be added to both answers. Removing or renaming a field breaks the
 
 ## User fields and roles
 
-- `mustChangePassword` is true for the first admin, for an admin account that the auth server restores from the environment, and for a user whose password an admin reset. A successful password change or reset clears it. While it is true, the website sends the user to its password change page, and the media service refuses the user's uploads.
+- `mustChangePassword` is true for the first admin, for an admin account that the auth server restores from the environment, and for a user whose password an admin reset. A successful password change or reset clears it. While it is true, the website sends the user to its password change page, the media service refuses the user's uploads, and the auth server refuses to let an admin administer accounts or settings.
 - `banned` in the user list is true while a user is blocked.
 - The Admin plugin stores the roles of a user as a comma-separated list in `role`. The roles are `admin` and `user`. The website and the media service split the list at the commas.
 
