@@ -156,7 +156,7 @@ A handler gets the standard `Request` and returns a standard `Response`. Validat
 Zod, and check the caller's identity (a signature, or the session) in the handler.
 `requireSession()` answers a signed-out caller with a redirect to `/login`. When the caller is a
 program rather than a browser, call `getSession()` from `src/server/auth.ts` instead and return a
-401 response when it returns `null`.
+401 response when it returns `null`. It also returns `null` when the auth server does not answer.
 
 ## Forms
 

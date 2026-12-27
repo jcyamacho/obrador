@@ -287,6 +287,10 @@ for images that are part of the design.
   `authError.byStatus` when the answer has only a status.
 - On the server, `src/server/auth.ts` exports `getSession()`, `requireSession()` and
   `requireRole(role)`. They work in `beforeLoad`, loaders and server functions.
+- Use `getSession()` on a page that everybody can open and that shows something different to
+  signed-in users. It returns `null` when nobody is signed in, and also when the auth server does
+  not answer, so the page still works. To protect a page or data, use `requireSession()` or
+  `requireRole()`.
 - Every server function that reads or writes user data must call `requireSession()` or
   `requireRole()` itself and filter its queries by the user it gets back. A route guard only
   decides what the browser shows, and anyone can call a server function directly.

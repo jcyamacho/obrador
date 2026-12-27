@@ -33,11 +33,11 @@ async function lookUpSession(): Promise<Session | null> {
 }
 
 /**
- * The current session, or `null` when nobody is signed in. It asks the auth server on every call
- * and keeps the user's row in `profiles` up to date. Works in `beforeLoad`, loaders and server
- * functions.
+ * The session as the auth server confirms it, or `null` when nobody is signed in. It fails when the
+ * auth server does not answer, so that a protected page does not send a signed-in user to `/login`.
+ * It keeps the user's row in `profiles` up to date.
  */
-export const getSession = createServerFn({ method: "GET" }).handler(
+const getConfirmedSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<Session | null> => {
     const session = await lookUpSession();
 
@@ -51,11 +51,35 @@ export const getSession = createServerFn({ method: "GET" }).handler(
   },
 );
 
+/**
+ * The current session, or `null` when nobody is signed in or the auth server does not answer. So a
+ * page that everybody can open still works without the auth server. To protect a page or data, use
+ * `requireSession` or `requireRole`. Works in `beforeLoad`, loaders and server functions.
+ */
+export const getSession = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Session | null> => {
+    // A visitor without cookies has no session, so most page views need no lookup.
+    if (!callerHeaders().has("cookie")) {
+      return null;
+    }
+
+    try {
+      return await getConfirmedSession();
+    } catch (error) {
+      console.error(
+        "The visitor is treated as signed out because the session lookup failed.",
+        error,
+      );
+      return null;
+    }
+  },
+);
+
 async function sessionOrRedirect(
   returnTo: string,
   options: { allowInitialPassword?: boolean },
 ): Promise<Session> {
-  const session = await getSession();
+  const session = await getConfirmedSession();
   const elsewhere = accessRedirect(session, returnTo, options);
 
   if (elsewhere?.reason === "signed-out") {
@@ -95,7 +119,7 @@ export function requireSignedIn(returnTo: string): Promise<Session> {
  * one, else the landing page for the user's role.
  */
 export async function destinationAfterSignIn(requested: string | undefined): Promise<string> {
-  const session = await getSession();
+  const session = await getConfirmedSession();
   const fallback = session ? landingPath(session.user) : "/account";
 
   return safeRedirectPath(requested, fallback);
@@ -106,7 +130,7 @@ export async function destinationAfterSignIn(requested: string | undefined): Pro
  * those forms would send them.
  */
 export async function redirectSignedIn(requested: string | undefined): Promise<void> {
-  const session = await getSession();
+  const session = await getConfirmedSession();
 
   if (session) {
     throw redirect({ href: safeRedirectPath(requested, landingPath(session.user)) });

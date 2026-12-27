@@ -5,7 +5,6 @@ import { env } from "@/env";
 import { hasRole } from "@/lib/session";
 import { deletedUserSchema } from "@/lib/user-deletion";
 import { getSession, requireRole } from "@/server/auth";
-import { callerHeaders } from "@/server/caller-headers.server";
 
 /** The parts of the installation that an admin opens from the website. */
 export interface AdminLinks {
@@ -27,19 +26,9 @@ export interface AdminLinks {
  */
 export const getAdminLinks = createServerFn({ method: "GET" }).handler(
   async (): Promise<AdminLinks | null> => {
-    // A visitor without cookies has no session, so most page views need no lookup.
-    if (!callerHeaders().has("cookie")) {
-      return null;
-    }
+    const session = await getSession();
 
-    try {
-      const session = await getSession();
-
-      if (session === null || !hasRole(session.user, "admin")) {
-        return null;
-      }
-    } catch (error) {
-      console.error("The admin links are hidden because the session lookup failed.", error);
+    if (session === null || !hasRole(session.user, "admin")) {
       return null;
     }
 
