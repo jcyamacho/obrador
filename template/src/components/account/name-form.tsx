@@ -48,7 +48,7 @@ export function NameForm({ name, onSaved }: NameFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form method="post" onSubmit={handleSubmit} noValidate>
       <Field data-invalid={status.kind === "error" ? true : undefined}>
         <FieldLabel htmlFor={nameId}>{texts().common.name}</FieldLabel>
         <div className="flex gap-2">

@@ -76,7 +76,7 @@ function ChangePasswordPage() {
 
   return (
     <AuthCard title={t.title} description={t.signedInAs(session.user.email)}>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {session.user.mustChangePassword && (
           <Alert variant="warning">
             <KeyRound />

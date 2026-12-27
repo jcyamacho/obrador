@@ -163,3 +163,8 @@ program rather than a browser, call `getSession()` from `src/server/auth.ts` ins
 Validate in the browser with the same Zod schema the server function uses and show the field
 errors next to the fields. The server validates again, so treat a thrown error from the call as
 a failed save and tell the user.
+
+Give each `<form>` that sends personal data or changes data `method="post"`, also when it has an
+`onSubmit`. A visitor can send the form before the page's JavaScript has loaded. Without the
+attribute, the browser then puts every field in the URL, passwords included, where the browser's
+history and the server's logs keep it.

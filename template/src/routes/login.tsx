@@ -66,7 +66,7 @@ function LoginPage() {
 
   return (
     <AuthCard title={t.title} description={t.description}>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
         {search.passwordReset && !error && (
           <Alert variant="success">
             <CircleCheck />
