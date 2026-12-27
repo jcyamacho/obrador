@@ -64,7 +64,7 @@ test("session cookies are host-only and plain over HTTP, Secure over HTTPS", asy
   assert.equal(https.authCookies.sessionToken.attributes.httpOnly, true);
 });
 
-test("COOKIE_DOMAIN puts the parent domain on the cookie", async () => {
+test("COOKIE_DOMAIN puts the parent domain on the cookie and in its name", async () => {
   const shared = parseEnv({
     ...source,
     APP_HOST: "app.example.com",
@@ -72,7 +72,9 @@ test("COOKIE_DOMAIN puts the parent domain on the cookie", async () => {
     COOKIE_DOMAIN: "example.com",
   });
   const context = await createAuthFor("https", { ...deps, env: shared }).$context;
-  assert.equal(context.authCookies.sessionToken.attributes.domain, "example.com");
+  const { sessionToken } = context.authCookies;
+  assert.equal(sessionToken.attributes.domain, "example.com");
+  assert.equal(sessionToken.name, "__Secure-obrador.example.com.session_token");
 });
 
 test("the preview's session cookie has its own name and stays on its host", async () => {

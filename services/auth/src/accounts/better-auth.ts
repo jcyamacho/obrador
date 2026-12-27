@@ -119,6 +119,10 @@ function sendInBackground(mailer: Mailer, message: Parameters<Mailer["send"]>[0]
 /**
  * The preview's cookie has its own name and never leaves the preview host, so a person can sign in
  * and out of the website there without touching the session with which they use the other hosts.
+ *
+ * A cookie for a parent domain has the domain in its name. A browser keeps it apart from a cookie
+ * of one host, and sends both when they have the same name. So after a change of `COOKIE_DOMAIN`,
+ * an old cookie would hide each new sign-in.
  */
 function cookieOptions(scope: AccountScope, cookieDomain: string | undefined) {
   if (scope === "preview") {
@@ -127,7 +131,10 @@ function cookieOptions(scope: AccountScope, cookieDomain: string | undefined) {
   if (cookieDomain === undefined) {
     return {};
   }
-  return { crossSubDomainCookies: { enabled: true, domain: cookieDomain } };
+  return {
+    cookiePrefix: `obrador.${cookieDomain}`,
+    crossSubDomainCookies: { enabled: true, domain: cookieDomain },
+  };
 }
 
 /**

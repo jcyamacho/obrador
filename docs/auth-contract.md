@@ -52,7 +52,7 @@ The pass is the cookie `obrador_preview_pass`, with the prefix `__Host-` over HT
 
 ## Session lookup: `GET /_auth/api/get-session`
 
-The website's server and the media service ask who the current user is on every request that needs a session. They call the auth server directly, not through Traefik, and send three headers of the browser's request: `Cookie`, `X-Forwarded-Host` and `X-Forwarded-Proto`. The auth server uses the host and the scheme to find the cookie that it issued for that host. The preview host has a session cookie of its own, with another name, which `COOKIE_DOMAIN` does not extend to the other hosts. So callers must send the whole `Cookie` header and must not look for a cookie by its name.
+The website's server and the media service ask who the current user is on every request that needs a session. They call the auth server directly, not through Traefik, and send three headers of the browser's request: `Cookie`, `X-Forwarded-Host` and `X-Forwarded-Proto`. The auth server uses the host and the scheme to find the cookie that it issued for that host. The name of the cookie depends on the scheme and on `COOKIE_DOMAIN`. The preview host has a session cookie of its own, with another name, which `COOKIE_DOMAIN` does not extend to the other hosts. So callers must send the whole `Cookie` header and must not look for a cookie by its name.
 
 - A request whose forwarded host is not a configured host gets `400`. The website's dev server, which can receive a request without a public host, sends the preview host with `http`.
 - The answer is `null` when there is no session. Otherwise it is a JSON object whose `user` has at least `id`, `email`, `name`, `role` and `mustChangePassword`.
