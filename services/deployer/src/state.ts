@@ -29,6 +29,8 @@ const releaseSchema = z.object({
   createdAt: z.string(),
   port: z.number().nullable(),
   migrations: z.array(z.string()),
+  // A rollback went to an older release, so a later one must not choose this one by itself.
+  rolledBack: z.boolean().optional(),
   failedStep: z.enum(STEP_NAMES).optional(),
   error: z.string().optional(),
 });
@@ -112,8 +114,11 @@ export function findRelease(state: State, id: string): ReleaseRecord | undefined
   return state.releases.find((release) => release.id === id);
 }
 
-function demoted(release: ReleaseRecord): ReleaseRecord {
-  return release.status === "active" ? { ...release, status: "healthy", port: null } : release;
+function demoted(release: ReleaseRecord, activated: ReleaseRecord): ReleaseRecord {
+  if (release.status === "failed") return release;
+  // Serving a release again skips every release that was deployed after it.
+  const rolledBack = release.rolledBack === true || release.createdAt > activated.createdAt;
+  return { ...release, status: "healthy", port: null, rolledBack };
 }
 
 export type Activation = { id: string; port: number; at: string; migrations?: string[] };
@@ -131,9 +136,11 @@ export function withActivated(state: State, activation: Activation): State {
         port: activation.port,
         migrations: activation.migrations ?? [],
       }
-    : { ...existing, status: "active", port: activation.port };
+    : { ...existing, status: "active", port: activation.port, rolledBack: false };
 
-  const others = state.releases.filter((release) => release.id !== activation.id).map(demoted);
+  const others = state.releases
+    .filter((release) => release.id !== activation.id)
+    .map((release) => demoted(release, base));
   return { ...state, releases: [...others, base] };
 }
 
@@ -198,11 +205,22 @@ function newestFirst(a: ReleaseRecord, b: ReleaseRecord): number {
   return b.createdAt.localeCompare(a.createdAt);
 }
 
+// The releases that a rollback chooses by itself, the next one first.
+function rollbackOrder(releases: readonly ReleaseRecord[]): ReleaseRecord[] {
+  return releases
+    .filter((release) => release.status === "healthy" && release.rolledBack !== true)
+    .sort(newestFirst);
+}
+
 // Usable releases and failed deploys are counted apart, so a run of failed deploys cannot push
-// out the releases that a rollback needs. The active release always stays.
+// out the releases that a rollback needs. For the same reason, the releases that a rollback left
+// behind go before the others. The active release always stays.
 export function selectPrune(releases: readonly ReleaseRecord[], keep: number): string[] {
   const active = releases.filter((release) => release.status === "active");
-  const healthy = releases.filter((release) => release.status === "healthy").sort(newestFirst);
+  const rolledBack = releases
+    .filter((release) => release.status === "healthy" && release.rolledBack === true)
+    .sort(newestFirst);
+  const healthy = [...rollbackOrder(releases), ...rolledBack];
   const failed = releases.filter((release) => release.status === "failed").sort(newestFirst);
 
   const healthyKept = Math.max(keep - active.length, 0);
@@ -230,11 +248,9 @@ export function rollbackTarget(state: State, requested: string | undefined): Rol
     return { ok: true, id: release.id };
   }
 
-  const healthy = state.releases.filter((release) => release.status === "healthy");
-  const older = healthy.filter(
+  const previous = rollbackOrder(state.releases).find(
     (release) => active === undefined || release.createdAt < active.createdAt,
   );
-  const previous = older.sort(newestFirst)[0];
   if (previous === undefined) {
     return { ok: false, message: "There is no earlier release to roll back to." };
   }

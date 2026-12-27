@@ -75,6 +75,28 @@ test("rollback without a target picks the newest healthy release older than the 
   assert.deepEqual(rollbackTarget(state, "r4"), { ok: true, id: "r4" });
 });
 
+test("a release that a rollback left behind is not chosen again, and prune removes it first", () => {
+  const deployed = (state: State, id: string, day: number) =>
+    withActivated(state, { id, port: 5000, at: `2026-01-0${day}T00:00:00.000Z`, migrations: [] });
+  const wentBack = (state: State, id: string) =>
+    withActivated(state, { id, port: 5000, at: "2026-02-01T00:00:00.000Z" });
+
+  const goodThenBad = deployed(deployed(EMPTY_STATE, "good", 1), "bad", 2);
+  const next = deployed(wentBack(goodThenBad, "good"), "next", 3);
+
+  assert.deepEqual(rollbackTarget(next, undefined), { ok: true, id: "good" });
+  assert.deepEqual(selectPrune(next.releases, 2), ["bad"]);
+
+  // Each rollback goes one release further back, and one can still be chosen by its id.
+  const oldest = wentBack(next, "good");
+  assert.equal(rollbackTarget(oldest, undefined).ok, false);
+  assert.deepEqual(rollbackTarget(oldest, "bad"), { ok: true, id: "bad" });
+
+  // Serving it again makes it a normal release.
+  const later = deployed(wentBack(oldest, "bad"), "later", 4);
+  assert.deepEqual(rollbackTarget(later, undefined), { ok: true, id: "bad" });
+});
+
 test("rollback refuses failed, active and unknown releases, and an empty history", () => {
   const state: State = {
     ...EMPTY_STATE,

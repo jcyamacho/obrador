@@ -138,6 +138,8 @@ A command that never ends is also stopped when it reaches its time limit, which 
 
 `obrador rollback` from the agent, or the Overview page, sends traffic to the previous release. Pass a release id to choose another release that is still on disk. A rollback does not undo migrations, so every migration must keep the previous release working.
 
+After a rollback, the newer releases that it left behind are not chosen again. For example, you go back from release B to release A and then publish release C. The next `obrador rollback` goes to A, because B is the release that you left. You can still choose B by its id. These releases are also the first ones that the deployer deletes when there are more than `RELEASES_KEEP`.
+
 ## Logs
 
 | Log | Path | Read it with |

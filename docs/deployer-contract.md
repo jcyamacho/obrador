@@ -57,7 +57,7 @@ A release id is the full commit SHA, or `seed` for the release built into the im
 └── release.json    id and creation time
 ```
 
-`/data/current` links to the active release. `/data/state/releases.json` records each release with its creation time, port, status and applied migrations. It also holds the pending approvals, the last deploy and the deploy mode set in the panel.
+`/data/current` links to the active release. `/data/state/releases.json` records each release with its creation time, port, status and applied migrations, and whether a rollback left it behind. It also holds the pending approvals, the last deploy and the deploy mode set in the panel.
 
 Packaging accepts only `.output` and `drizzle` from the build. It stores symbolic links as written, without following them, and rejects any link under `drizzle/`. The build must contain `.output/server/index.mjs` and `drizzle/meta/_journal.json`.
 
@@ -78,7 +78,7 @@ The CLI is the agent's only way to act on the infrastructure. It talks to the de
 | `obrador deploy` | Publishes the current commit of `main`. Requires a clean working tree. Streams each step. |
 | `obrador status [--json]` | Shows the active release, the last deploy, pending approvals and the preview state, and says when the website is offline |
 | `obrador logs [--release <id>] [--deploy] [--preview] [--tail <n>]` | Shows the output of the active release by default. `--deploy` shows the build log of the last deploy, and `--preview` the dev server. |
-| `obrador rollback [<id>]` | Points traffic at the previous release, or at the given one. Does not change data. |
+| `obrador rollback [<id>]` | Points traffic at the previous release, or at the given one. Skips the releases that an earlier rollback left behind. Does not change data. |
 | `obrador preview restart` | Restarts the preview server, and starts one that was stopped from the panel |
 | `obrador preview accounts` | Shows the email, the password and the id of the two test accounts of the preview, a normal user and an admin |
 | `obrador preview reset-accounts` | Deletes every account of the preview and creates the two test accounts again, with the same ids and new passwords |
