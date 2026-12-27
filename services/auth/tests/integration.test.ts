@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterAll, test } from "bun:test";
 import { hashPassword } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { bootstrapAdmin } from "@/accounts/bootstrap.ts";
 import { findSessionUser } from "@/accounts/session-user.ts";
 import {
@@ -182,6 +182,19 @@ test("behind HTTPS the session cookie is Secure and only read as such", async ()
   assert.equal((await overHttps.json()).user.email, "admin@example.com");
   const overHttp = await call("/_auth/api/get-session", { cookie, proto: "http" });
   assert.equal(await overHttp.json(), null);
+});
+
+test("the browser keeps the session cookie longer than a session that is not used", async () => {
+  const { response, cookie } = await signIn("admin@example.com", "initial-password");
+  assert.match(response.headers.getSetCookie().join("\n"), /session_token=.*Max-Age=34560000/);
+
+  const [session] = await db.select().from(schema.session).orderBy(desc(schema.session.createdAt));
+  assert.ok(session);
+  const days = (session.expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+  assert.ok(days > 6 && days <= 7);
+
+  const signedOut = await call("/_auth/api/sign-out", { cookie, body: {} });
+  assert.match(signedOut.headers.getSetCookie().join("\n"), /session_token=.*Max-Age=0/);
 });
 
 test("while the initial password stands, verify sends the admin to change it", async () => {

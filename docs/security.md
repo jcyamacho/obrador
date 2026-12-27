@@ -61,6 +61,8 @@ From outside, every address of the preview host needs the pass, including the au
 
 **Temporary passwords.** When an admin resets a user's password, the auth server generates the new one, ends the user's sessions and marks the password as one to change. The auth server's admin check, the website's pages for signed-in users and the media service's uploads all refuse the user until then. The password goes only to the admin's browser, in one answer that is not logged or cached. As with every page of the website, code that the agent wrote runs in that browser.
 
+**Sessions.** A session ends 6 to 7 days after its last use, and the auth database decides that. The browser keeps the session cookie for 400 days, but the cookie of an ended session opens nothing. Whoever keeps using a session stays signed in, also with a copied cookie. The session then lasts until the user signs out of it, changes or resets the password, or is blocked or deleted.
+
 **Blocked and deleted users.** Every request looks the session up in the auth database, so a block, a deletion or a reset takes effect on the next request. A connection that is already open, such as the agent's WebSocket, is not checked again.
 
 ## Choices that weaken the defaults

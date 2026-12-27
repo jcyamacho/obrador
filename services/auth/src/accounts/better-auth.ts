@@ -32,6 +32,9 @@ export type UserSession = { id: string; user: SessionUser };
 
 const PREVIEW_COOKIE_PREFIX = "obrador-preview";
 
+/** The longest that browsers keep a cookie: 400 days. */
+const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
+
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
 const REQUEST_RESET_PATH = "/request-password-reset";
@@ -125,6 +128,29 @@ function cookieOptions(scope: AccountScope, cookieDomain: string | undefined) {
     return {};
   }
   return { crossSubDomainCookies: { enabled: true, domain: cookieDomain } };
+}
+
+/**
+ * Makes the browser keep the session cookie for as long as it can. The session in the database
+ * decides when a sign-in ends, and each use extends it to 7 days. Better Auth gives the cookie the
+ * same 7 days and renews both together, but the website's server and Traefik look sessions up
+ * without passing a new cookie on to the browser. A cookie that the user asked not to keep has no
+ * `Max-Age`, and one that is being deleted has 0. Both stay as they are.
+ */
+export function withLastingCookie(response: Response, cookieName: string): Response {
+  const cookies = response.headers.getSetCookie();
+  if (!cookies.some((cookie) => cookie.startsWith(`${cookieName}=`))) {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  headers.delete("set-cookie");
+  for (const cookie of cookies) {
+    const lasting = cookie.replace(/; Max-Age=[1-9]\d*/i, `; Max-Age=${SESSION_COOKIE_SECONDS}`);
+    headers.append("set-cookie", cookie.startsWith(`${cookieName}=`) ? lasting : cookie);
+  }
+  const { status, statusText } = response;
+  return new Response(response.body, { status, statusText, headers });
 }
 
 /** How often one client address can call an endpoint, where Better Auth's own limit does not fit. */
@@ -327,8 +353,11 @@ export function createAuthGateway(deps: AuthDeps): AuthGateway {
 
   return {
     providers: [...githubProviders, ...googleProviders],
-    handle(request, origin) {
-      return instances[origin.proto].handler(request);
+    async handle(request, origin) {
+      const instance = instances[origin.proto];
+      const { authCookies } = await instance.$context;
+      const response = await instance.handler(request);
+      return withLastingCookie(response, authCookies.sessionToken.name);
     },
     getSession,
     async getSessionUser(headers, origin) {

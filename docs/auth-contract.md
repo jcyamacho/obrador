@@ -57,6 +57,7 @@ The website's server and the media service ask who the current user is on every 
 - A request whose forwarded host is not a configured host gets `400`. The website's dev server, which can receive a request without a public host, sends the preview host with `http`.
 - The answer is `null` when there is no session. Otherwise it is a JSON object whose `user` has at least `id`, `email`, `name`, `role` and `mustChangePassword`.
 - Better Auth's rate limit does not apply to this endpoint, because every page that needs a session calls it.
+- A session ends 6 to 7 days after its last use. A lookup counts as use and extends the session in the database to 7 days, at most once a day. The browser keeps the cookie for 400 days, so callers do not need to pass a new cookie on to it. The lookup's answer can have a `Set-Cookie` header, which callers can ignore.
 
 ## Browser API: `/_auth/api/*`
 
