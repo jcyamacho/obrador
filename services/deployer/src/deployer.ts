@@ -23,7 +23,9 @@ import { type LogSink, readTail } from "./logs.ts";
 import { describeOnboarding, type Onboarding } from "./onboarding.ts";
 import { type Emit, failureHint, type PipelineDeps, StepError } from "./pipeline/context.ts";
 import { type DeployOutcome, runDeploy } from "./pipeline/deploy.ts";
+import { restoreProduction } from "./pipeline/restore.ts";
 import { runRollback } from "./pipeline/rollback.ts";
+import { installedCurrent, serveRelease } from "./pipeline/serve.ts";
 import { assertCleanTree, resolveMain } from "./pipeline/snapshot.ts";
 import { createSourceArchive, type SourceArchive } from "./pipeline/source-archive.ts";
 import type { Agent, AgentState } from "./process/agent.ts";
@@ -166,8 +168,6 @@ export type DeployerDeps = {
   readUserVariables(): Promise<AppEnv>;
   // Stores the user variables and rewrites both rendered env files.
   saveUserVariables(env: AppEnv): Promise<void>;
-  // Replaces the production database with the given backup file.
-  restoreProdDatabase(backup: string): Promise<ReplacedData>;
   backupFailures(): BackupFailure[];
   createPairingLink(baseUrl: string): Promise<PairingResult>;
   readBrowserLink(cookies: string | undefined): Promise<BrowserLink>;
@@ -499,21 +499,27 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
     },
 
     async restartRelease(actor) {
-      const current = await state.read();
-      const active = activeRelease(current);
-      if (active === undefined) return { ok: false, message: "No release is active." };
-
       // A restore replaces the database while no release runs.
       const unlock = acquire("restart of the website", actor);
       if (unlock === null) return { ok: false, message: busyMessage() };
 
-      log.info("Release {release} restarted by {actor}", { release: active.id, actor });
       try {
-        await pipeline.releases.restart(active.id);
+        const current = await installedCurrent(pipeline);
+        if (current === null) return { ok: false, message: "No release is active." };
+
+        log.info("Release {release} restarted by {actor}", { release: current, actor });
+        await serveRelease(pipeline, current);
+        return {
+          ok: true,
+          message: "The active release is restarting with the current variables.",
+        };
+      } catch (error) {
+        const message = errorMessage(error);
+        log.error("The active release could not be restarted: {message}", { message });
+        return { ok: false, message: `The active release could not be restarted: ${message}` };
       } finally {
         unlock();
       }
-      return { ok: true, message: "The active release is restarting with the current variables." };
     },
 
     async cancelRunning(actor) {
@@ -628,7 +634,7 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
 
       log.warn("Restore of {name} into production started by {actor}", { name, actor });
       try {
-        const replaced = await deps.restoreProdDatabase(file);
+        const replaced = await restoreProduction(pipeline, file);
         const restored = `The production database now holds the data of ${name}.`;
         return { ok: true, message: `${restored}${describeReplaced(replaced)}` };
       } catch (error) {

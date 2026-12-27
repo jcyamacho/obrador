@@ -14,6 +14,7 @@ import { boot } from "@/boot.ts";
 import { createProdDatabase } from "@/db/prod.ts";
 import { withDatabase } from "@/db/sqlite.ts";
 import type { Preview } from "@/process/preview.ts";
+import { restoreProduction } from "@/pipeline/restore.ts";
 import { createProcessRunner } from "@/process/runner.ts";
 import { activeRelease, EMPTY_STATE } from "@/state.ts";
 import { createHarness, fakeChildEnv, type Harness } from "./helpers.ts";
@@ -155,6 +156,25 @@ test("when the seed release does not become healthy, nothing is served and the p
   assert.equal(existsSync(harness.paths.current), false);
   assert.equal(harness.releases.ports().has("seed"), false);
   assert.deepEqual(installation.previewStarts, [1]);
+});
+
+test("after a boot with a damaged database, a restore starts the release and sends it the traffic", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  const { paths } = harness;
+  await installation.boot();
+  await harness.releases.stop("seed");
+  writeFileSync(paths.prodDb, "not a database ".repeat(1000));
+  await installation.boot();
+  assert.equal(harness.releases.started.length, 1);
+  assert.equal(harness.proxyPorts.length, 1);
+
+  const replaced = await restoreProduction(harness.deps, join(paths.backups, "pre-seed.db.gz"));
+
+  assert.equal(replaced?.kind, "file");
+  assert.equal(harness.releases.started.length, 2);
+  assert.deepEqual(harness.releases.started.at(-1), { id: "seed", port: 5000 });
+  assert.deepEqual(harness.proxyPorts, [5000, 5000]);
 });
 
 test("on a full disk the current release still starts and gets its traffic", async () => {

@@ -281,7 +281,7 @@ This web mode has these known limits:
 | Symptom | Check |
 | --- | --- |
 | The app host says that the site is closed | An admin took the website offline. Put it online on the Overview page of the panel. |
-| The app host shows the maintenance page | No release is healthy. Read the release log on the panel, then roll back or ask the agent to fix the app. The agent and the panel keep working. |
+| The app host shows the maintenance page | No release is healthy. Read the release log on the panel, then roll back or ask the agent to fix the app. The agent and the panel keep working. If the container log says that the production database is damaged, restore a backup: that also starts the release again. |
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |

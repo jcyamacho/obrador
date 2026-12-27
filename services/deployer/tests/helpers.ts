@@ -144,7 +144,6 @@ export function fakeReleases(running: Record<string, number> = {}): FakeReleases
     stopAfter(id, delayMs) {
       fake.delayedStops.push({ id, delayMs });
     },
-    async restart() {},
     ports: () => new Map(ports),
     restarts: (id) => (fake.crashed.has(id) ? 1 : 0),
     async stopAll() {},

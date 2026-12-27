@@ -4,12 +4,15 @@ import { rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { errorMessage, moduleLogger } from "@/logging.ts";
 import {
   passesIntegrityCheck,
   removeDatabaseFiles,
   shareWithGroupOf,
   sidecarFiles,
 } from "./sqlite.ts";
+
+const log = moduleLogger("restore");
 
 export class RestoreError extends Error {
   constructor(message: string) {
@@ -73,7 +76,14 @@ async function replace(options: RestoreOptions, staged: string): Promise<void> {
     // The old write-ahead log goes first: SQLite would replay it into the restored file.
     for (const file of sidecarFiles(options.database)) await rm(file, { force: true });
     await rename(staged, options.database);
-  } finally {
-    await options.startRelease();
+  } catch (error) {
+    // The caller gets the error that came first. It is the one that explains the failed restore.
+    await options.startRelease().catch((startError: unknown) => {
+      log.error("The release could not be started after a failed restore: {message}", {
+        message: errorMessage(startError),
+      });
+    });
+    throw error;
   }
+  await options.startRelease();
 }

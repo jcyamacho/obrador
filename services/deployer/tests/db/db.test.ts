@@ -589,6 +589,24 @@ test("a backup that cannot be unpacked or fails the integrity check leaves the d
   );
 });
 
+test("a restore reports why it failed, also when the release does not start afterwards", async () => {
+  const setup = await restoreSetup();
+
+  await assert.rejects(
+    prodDatabase(setup.database, setup.backupsDir).restore({
+      backup: setup.backup,
+      now: new Date(),
+      stopReleases: async () => {
+        throw new Error("could not stop");
+      },
+      startRelease: async () => {
+        throw new Error("could not start");
+      },
+    }),
+    /could not stop/,
+  );
+});
+
 test("the release is started again even when replacing the file fails", async () => {
   const setup = await restoreSetup();
 

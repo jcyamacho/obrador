@@ -8,7 +8,6 @@ export interface ReleaseProcesses {
   start(id: string, port: number): Promise<void>;
   stop(id: string): Promise<void>;
   stopAfter(id: string, delayMs: number): void;
-  restart(id: string): Promise<void>;
   ports(): Map<string, number>;
   // Exits since the release was started. A deploy uses it to fail before the health timeout.
   restarts(id: string): number;
@@ -83,11 +82,6 @@ export function createReleaseProcesses(options: ReleaseProcessOptions): ReleaseP
       const entry = running.get(id);
       if (entry === undefined) return;
       entry.stopTimer = setTimeout(() => void stop(id), delayMs);
-    },
-    async restart(id) {
-      const entry = running.get(id);
-      if (entry === undefined) return;
-      await start(id, entry.port);
     },
     ports: () => new Map([...running].map(([id, entry]) => [id, entry.port])),
     restarts: (id) => running.get(id)?.supervisor.status().restarts ?? 0,

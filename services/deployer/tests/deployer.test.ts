@@ -95,10 +95,6 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
     saveUserVariables: async (env) => {
       saved.push(env);
     },
-    restoreProdDatabase: async () => ({
-      kind: "backup",
-      name: "pre-restore-20260601T120000Z.db.gz",
-    }),
     backupFailures: () => [],
     readMemory: async (previewGroup) => ({
       website: 0,
@@ -268,8 +264,39 @@ test("the website cannot be restarted while another operation runs", async () =>
   assert.equal((await deployer.status()).running, null);
 });
 
+test("a restart starts the current release when it is not running, and sends it the traffic", async () => {
+  const { deployer, harness } = setup("auto");
+  await harness.releases.stopAll();
+
+  const result = await deployer.restartRelease("admin@example.com");
+
+  assert.equal(result.ok, true);
+  const started = harness.releases.started.at(-1);
+  assert.equal(started?.id, "seed");
+  assert.equal(harness.proxyPorts.at(-1), started?.port);
+  assert.equal(activeRelease(await harness.state.read())?.port, started?.port);
+});
+
+test("a restart that fails says so and frees the lock", async () => {
+  const { deployer, harness } = setup("auto");
+  harness.deps.database.ensure = async () => {
+    throw new Error("file is not a database");
+  };
+
+  const result = await deployer.restartRelease("admin@example.com");
+
+  assert.equal(result.ok, false);
+  assert.match(result.message, /could not be restarted: file is not a database/);
+  assert.deepEqual(harness.releases.started, []);
+  assert.equal((await deployer.status()).running, null);
+});
+
 test("a restore says where the data that it replaced is", async () => {
   const { deployer, harness } = setup("auto");
+  harness.deps.database.restore = async () => ({
+    kind: "backup",
+    name: "pre-restore-20260601T120000Z.db.gz",
+  });
   const name = `pre-${SHA_A}.db.gz`;
   writeFileSync(join(harness.paths.backups, name), "backup");
 

@@ -9,7 +9,7 @@ import { boot } from "./boot.ts";
 import { type Config, loadConfigOrExit } from "./config.ts";
 import { backupDatabase } from "./db/backup.ts";
 import { type BackupSource, createDailyBackups } from "./db/daily-backups.ts";
-import { createProdDatabase, type ReplacedData } from "./db/prod.ts";
+import { createProdDatabase } from "./db/prod.ts";
 import { ensureDirectories } from "./db/sqlite.ts";
 import { createDeployer } from "./deployer.ts";
 import { renderEnvFiles, resolveEnvFileGroups } from "./env-files.ts";
@@ -28,7 +28,7 @@ import { createPreview } from "./process/preview.ts";
 import { createReleaseProcesses } from "./process/releases.ts";
 import { createProcessRunner } from "./process/runner.ts";
 import { createProxy } from "./proxy/traefik.ts";
-import { activeRelease, createDeployLock, createFileStateStore } from "./state.ts";
+import { createDeployLock, createFileStateStore } from "./state.ts";
 import { createPairingLink } from "./t3/pairing.ts";
 import { readBrowserLink } from "./t3/session.ts";
 import { createWebsite } from "./website.ts";
@@ -188,23 +188,6 @@ async function main(): Promise<void> {
     openDeployLog: (id) => createRotatingLog(join(paths.deployLogs, `${id}.log`)),
   };
 
-  async function restoreProdDatabase(backup: string): Promise<ReplacedData> {
-    const current = await state.read();
-    const active = activeRelease(current);
-    return database.restore({
-      backup,
-      now: new Date(),
-      stopReleases: async () => {
-        await releases.stopAll();
-        // Also what a release started by itself and left running.
-        await runner.stopAllOf("app");
-      },
-      startRelease: async () => {
-        if (active?.port != null) await releases.start(active.id, active.port);
-      },
-    });
-  }
-
   const ownDatabase = (file: string): BackupSource => ({
     file,
     backup: (target) => backupDatabase(file, target),
@@ -237,7 +220,6 @@ async function main(): Promise<void> {
       await writeAppEnv(paths.appEnvFile, user);
       await renderEnvFiles(config, user, envGroups);
     },
-    restoreProdDatabase,
     backupFailures: dailyBackups.failures,
     modelCredentialConfigured: config.modelCredentialConfigured,
     // Without user switching every process belongs to one user, so the parts cannot be told apart.
