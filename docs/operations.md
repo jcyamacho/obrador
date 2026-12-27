@@ -14,7 +14,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 To open the agent, press "Open" on the agent's card of the Overview page, or "Edit with the agent" on the bar that admins see on the website. Both lead to `/_obrador/agent` on the agent host, which pairs the browser with T3 Code if it is not paired yet. If the agent cannot be opened, the Overview page appears and says why. The agent host itself (`/`) does not pair a browser: T3 Code asks for a token there.
 
-To give another device access, press "Link another device" on the agent's card. The card then shows a T3 Code pairing link that works once. Open it on that device.
+To give another device access, press "Link another device" on the agent's card ("Link device" on a phone). The card then shows a T3 Code pairing link that works once. Open it on that device.
 
 The memory figures are resident memory. A page that several processes share counts once for each of them, so the figures run a little high.
 
@@ -221,7 +221,7 @@ Images and email links of the preview open only in a browser that has access to 
 
 The preview has its own accounts, and those of the website do not work there. Every installation has two: a normal user and an admin of the previewed website. They open nothing else: not the website, the agent or the panel.
 
-- To see their emails and passwords, open the panel and select "Test accounts" on the preview's card. The agent reads them with `obrador preview accounts`.
+- To see their emails and passwords, open the panel and select "Test accounts" on the preview's card ("Accounts" on a phone). The agent reads them with `obrador preview accounts`.
 - If one stops working, for example because its password was changed, ask the agent to run `obrador preview reset-accounts`. That deletes every account of the preview and creates the two again with new passwords.
 - Registration in the preview has its own switch, on the preview's admin page. It starts closed.
 - Accounts of the preview are not in the backups.

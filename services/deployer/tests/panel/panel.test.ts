@@ -549,10 +549,7 @@ test("the home page shows the agent and the preview as cards with their links an
     page,
     /<a class="button primary" href="http:\/\/agent\.example\.com\/_obrador\/agent" target="_blank" rel="noopener" aria-label="Open the agent">/,
   );
-  assert.match(
-    page,
-    /action="\/_obrador\/pair"><button><svg.*?<\/svg>Link another device<\/button>/,
-  );
+  assert.match(page, /action="\/_obrador\/pair"><button aria-label="Link another device"><svg/);
   assert.match(page, /href="http:\/\/preview\.example\.com\/"[^>]* aria-label="Open the preview">/);
   assert.match(
     page,
@@ -795,7 +792,7 @@ test("an answer without a pairing link is shown escaped, and the card offers ano
 
   assert.equal(card.includes(ESCAPED_ATTACK), true);
   assert.equal(card.includes(ATTACK), false);
-  assert.match(card, /action="\/_obrador\/pair"><button>/);
+  assert.match(card, /action="\/_obrador\/pair"><button aria-label="Link another device">/);
 });
 
 test("opening the pairing address leads to the overview and creates no link", async () => {

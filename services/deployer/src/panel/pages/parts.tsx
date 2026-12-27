@@ -4,6 +4,7 @@ import type { Status } from "@/deployer.ts";
 import type { Place } from "@/panel/layout.tsx";
 import type { PairingResult } from "@/t3/pairing.ts";
 import { ConfirmedAction } from "./confirmed-action.tsx";
+import { FittedText } from "./fitted-text.tsx";
 import {
   AgentIcon,
   CancelIcon,
@@ -79,9 +80,9 @@ function Open({ place, label, on }: OpenProps): JSX.Element | null {
 // The accounts exist also while the preview is off, so this link never changes.
 function TestAccountsLink(): JSX.Element {
   return (
-    <a class="button" href="/_obrador/preview-accounts">
+    <a class="button" href="/_obrador/preview-accounts" aria-label="Test accounts">
       <KeyIcon />
-      Test accounts
+      <FittedText long="Test accounts" short="Accounts" />
     </a>
   );
 }
@@ -116,9 +117,9 @@ function AgentLinks({ place, pairing }: AgentLinksProps): JSX.Element {
         </a>
       ) : (
         <PostForm action="/_obrador/pair">
-          <button>
+          <button aria-label="Link another device">
             <LinkIcon />
-            Link another device
+            <FittedText long="Link another device" short="Link device" />
           </button>
         </PostForm>
       )}
@@ -141,9 +142,9 @@ export function AgentCard({ status, place, pairing }: AgentCardProps): JSX.Eleme
         links={
           <>
             <Open place={place} label="Open the agent" on={false} />
-            <button type="button" disabled>
+            <button type="button" disabled aria-label="Link another device">
               <LinkIcon />
-              Link another device
+              <FittedText long="Link another device" short="Link device" />
             </button>
           </>
         }

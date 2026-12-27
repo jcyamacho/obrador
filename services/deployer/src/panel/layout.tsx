@@ -7,6 +7,7 @@ import { Favicon } from "./favicon.tsx";
 import STYLES from "./layout.css" with { type: "text" };
 import NAVIGATION_STYLES from "./navigation.css" with { type: "text" };
 import { Navigation, type PanelPage } from "./navigation.tsx";
+import { FittedText } from "./pages/fitted-text.tsx";
 import MEMORY_STYLES from "./pages/memory.css" with { type: "text" };
 import type { LogView } from "./pages/logs.tsx";
 import type { OverviewData } from "./pages/overview.tsx";
@@ -84,8 +85,7 @@ function DeployModeChip({ mode }: { mode: DeployMode }): JSX.Element {
         <details class="mode-menu">
           <summary class="mode-chip">
             <WarningIcon />
-            <span class="mode-long">Publishing automatically</span>
-            <span class="mode-short">Automatic</span>
+            <FittedText long="Publishing automatically" short="Automatic" />
           </summary>
           <div class="mode-panel">
             <p class="mode-title">The agent publishes without your review</p>
@@ -105,8 +105,7 @@ function DeployModeChip({ mode }: { mode: DeployMode }): JSX.Element {
       <details class="mode-menu">
         <summary class="mode-chip">
           <ShieldIcon />
-          <span class="mode-long">Publishing after your approval</span>
-          <span class="mode-short">By approval</span>
+          <FittedText long="Publishing after your approval" short="By approval" />
         </summary>
         <div class="mode-panel">
           <p class="mode-title">Each change waits for your approval</p>

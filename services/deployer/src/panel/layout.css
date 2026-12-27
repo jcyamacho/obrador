@@ -981,16 +981,37 @@ pre.diff .file {
   background: var(--subtle);
   overflow-wrap: anywhere;
 }
-/* A phone has no room for the full text of the mode chip beside the brand. */
-.mode-short {
+.text-short {
   display: none;
 }
 @media (max-width: 480px) {
-  .mode-long {
+  .text-long {
     display: none;
   }
-  .mode-short {
+  .text-short {
     display: inline;
+  }
+  /* The controls of a card fit in one line. */
+  :is(.hero, .part) {
+    padding: 16px;
+  }
+  .part-actions :is(button, .button, summary) {
+    padding-inline: 10px;
+  }
+  /* A card is tall enough for the confirmation that covers it. */
+  .part {
+    min-height: 184px;
+  }
+  details.takeover[open] form {
+    padding: 16px 16px 64px;
+  }
+  details.takeover[open] form button {
+    right: 16px;
+    bottom: 16px;
+  }
+  details.takeover[open] summary {
+    left: 16px;
+    bottom: 16px;
   }
 }
 @media (max-width: 720px) {
