@@ -45,13 +45,11 @@ install -d -o obrador -g obrador -m 0700 /run/obrador/auth
   exec s6-setuidgid obrador bun src/bin/init.ts
 )
 
-if [ ! -d /data/workspace/.git ]; then
-  (
-    keep_env PATH TZ
-    export HOME=/data/agent USER=agent
-    exec s6-setuidgid agent /usr/local/lib/obrador/init-workspace.sh
-  )
-fi
+(
+  keep_env PATH TZ
+  export HOME=/data/agent USER=agent
+  exec s6-setuidgid agent /usr/local/lib/obrador/init-workspace.sh
+)
 
 # The scheme is known only when Traefik ends TLS itself; behind a platform
 # proxy it is usually https, and on *.localhost it is http.
