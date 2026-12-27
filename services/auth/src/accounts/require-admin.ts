@@ -1,4 +1,4 @@
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import type { OriginEnv } from "@/origin/middleware.ts";
 import { isSameOriginRequest } from "@/origin/same-origin.ts";
 import type { SessionLookup, SessionUser } from "./better-auth.ts";
@@ -11,7 +11,7 @@ export type AdminEnv = OriginEnv & { Variables: { admin: SessionUser } };
  * admin's session, and puts that admin in `c.var.admin`.
  */
 export function requireAdmin(getSessionUser: SessionLookup) {
-  return createMiddleware<AdminEnv>(async (c, next) => {
+  return defineMiddleware<AdminEnv>(async (c, next) => {
     const { headers } = c.req.raw;
     const { origin } = c.var;
     if (origin === null || !isSameOriginRequest(headers, origin)) {

@@ -1,4 +1,4 @@
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { type RequestOrigin, resolveOrigin } from "./hosts.ts";
 
 export type OriginEnv = { Variables: { origin: RequestOrigin | null } };
@@ -8,7 +8,7 @@ export type OriginEnv = { Variables: { origin: RequestOrigin | null } };
  * forwarded host is not one of `hosts`. Each route decides what null means.
  */
 export function trustedOrigin(hosts: readonly string[]) {
-  return createMiddleware<OriginEnv>(async (c, next) => {
+  return defineMiddleware<OriginEnv>(async (c, next) => {
     c.set("origin", resolveOrigin(c.req.raw.headers, hosts));
     await next();
   });
