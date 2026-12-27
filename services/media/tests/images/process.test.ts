@@ -35,6 +35,41 @@ test("AVIF has a lower pixel limit, because its encoder needs far more memory", 
   assert.equal(checkHeader("avif", { ...avif, width: MAX_AVIF_PIXELS + 1 }), "too_many_pixels");
 });
 
+/**
+ * A valid progressive JPEG of 8x8 pixels. Each scan after the first refines one bit of one of the
+ * 63 coefficients and says that it is zero.
+ */
+async function jpegWithScans(scans: number): Promise<Buffer> {
+  const gray = sharp({ create: { width: 8, height: 8, channels: 3, background: "#888" } });
+  const base = await gray.jpeg({ progressive: true }).toBuffer();
+  const firstScan = base.indexOf("ffda", "hex");
+  const firstScanEnd = base.indexOf("ff", firstScan + 2, "hex");
+
+  // A Huffman table whose only code, one bit long, ends a block.
+  const table = Buffer.from(`ffc400141001${"00".repeat(15)}00`, "hex");
+  const refinements = Array.from({ length: scans - 1 }, (_, index) => {
+    const coefficient = 1 + Math.floor(index / 14);
+    const bit = 13 - (index % 14);
+    const previousBit = bit === 13 ? 0 : bit + 1;
+    const range = [coefficient, coefficient, (previousBit << 4) | bit];
+    return Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, ...range, 0x7f]);
+  });
+  const end = Buffer.from("ffd9", "hex");
+  return Buffer.concat([base.subarray(0, firstScanEnd), table, ...refinements, end]);
+}
+
+test("a small JPEG that holds hundreds of scans is refused before it is decoded", async () => {
+  const usual = await processImage(await jpegWithScans(100), "jpeg");
+  assert.deepEqual([usual.width, usual.height], [8, 8]);
+
+  const bomb = await jpegWithScans(882);
+  assert.equal((await sharp(bomb).metadata()).format, "jpeg");
+  await sharp(bomb).png().toBuffer();
+  const refusal = await processImage(bomb, "jpeg").catch((error: unknown) => error);
+  assert.ok(refusal instanceof ImageRefusal);
+  assert.equal(refusal.reason, "undecodable");
+});
+
 test("SVG and TIFF decoders are blocked even when bytes reach libvips", async () => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
   const tiff = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#000" } })

@@ -4,7 +4,7 @@ import { defineMiddleware } from "hono/handler";
 import { z } from "zod";
 import { isImageType } from "@/images/format.ts";
 import { decodeImage } from "@/images/process.ts";
-import { createWorkQueue } from "@/images/queue.ts";
+import { createWorkQueue, type Place } from "@/images/queue.ts";
 import { type Limits, uploadBodyCap } from "@/limits.ts";
 import { moduleLogger } from "@/logging.ts";
 import type { ImageRow } from "@/storage/db/schema.ts";
@@ -37,10 +37,13 @@ export type ImageRoutesDeps = {
 };
 
 /**
- * Uploads being decoded or waiting for it. Decoding can take close to 1 GB of the memory that
- * every part of the installation shares, so it runs one image at a time.
+ * Decoding can take close to 1 GB of the memory that every part of the installation shares, so it
+ * runs one image at a time. An upload takes its place before its body is read, because the bodies
+ * that wait are in memory too. One user can take half of the places, so others can still upload.
  */
-const MAX_PENDING_IMAGES = 16;
+const UPLOAD_LIMITS = { maxPlaces: 16, maxPlacesPerOwner: 8 };
+
+type UploadEnv = { Variables: { place: Place } };
 
 /** The owner and every admin may read an image's record, use it and delete it. */
 function canManage(user: SessionUser, row: ImageRow): boolean {
@@ -51,7 +54,7 @@ function canManage(user: SessionUser, row: ImageRow): boolean {
 export function imageRoutes(deps: ImageRoutesDeps) {
   const { site, session, limits } = deps;
   const images = new Hono();
-  const decoding = createWorkQueue(MAX_PENDING_IMAGES);
+  const decoding = createWorkQueue(UPLOAD_LIMITS);
 
   const pageQuery = valid("query", pageQuerySchema, (c) =>
     c.json({ error: "bad_request", message: "Invalid limit or cursor." }, 400),
@@ -83,7 +86,7 @@ export function imageRoutes(deps: ImageRoutesDeps) {
 
   // Refused before the body is read when the user may not upload, has no space left at all, or
   // the service cannot take the image now.
-  const mayUpload = defineMiddleware<SiteEnv & SessionEnv>(async (c, next) => {
+  const mayUpload = defineMiddleware<SiteEnv & SessionEnv & UploadEnv>(async (c, next) => {
     const { store, user } = c.var;
     if (user.mustChangePassword) {
       return errorResponse(c, "password_change_required");
@@ -91,15 +94,22 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     if (store.index.usedBytes(user.id) >= quotaFor(limits, user.isAdmin)) {
       return errorResponse(c, "quota_exceeded");
     }
-    if (decoding.isFull()) {
-      return errorResponse(c, "busy");
-    }
     const hasRoom = await deps.hasRoom();
     if (!hasRoom) {
       log.error("Refused an upload: the volume is almost full");
       return errorResponse(c, "disk_full");
     }
-    await next();
+
+    const place = decoding.reserve(user.id);
+    if (place === null) {
+      return errorResponse(c, "busy");
+    }
+    c.set("place", place);
+    try {
+      await next();
+    } finally {
+      place.leave();
+    }
   });
 
   // `Bun.serve` bounds every body. This bounds an upload's to one file and its form, and
@@ -125,9 +135,9 @@ export function imageRoutes(deps: ImageRoutesDeps) {
     uploadBody,
     uploadForm,
     async (c) => {
-      const { store, user, site } = c.var;
+      const { store, user, site, place } = c.var;
       const bytes = await c.req.valid("form").file.bytes();
-      const image = await decoding.run(() => decodeImage(bytes));
+      const image = await place.run(() => decodeImage(bytes));
 
       const id = deps.newId();
       const files = storedFiles(image);

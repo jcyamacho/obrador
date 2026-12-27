@@ -23,6 +23,7 @@ import {
   openTestMedia,
   PREVIEW_ADMIN,
   PREVIEW_HOST,
+  type TestUser,
   uploadRequest,
 } from "../test-support.ts";
 
@@ -330,16 +331,31 @@ describe("quota", () => {
 });
 
 describe("protection of the shared container", () => {
-  test("uploads beyond the queue are refused as busy; the others succeed", async () => {
+  test("uploads without a free place are refused as busy before their body is read", async () => {
     const jpeg = await makeImage("jpeg", 20, 20);
-    const requests = Array.from({ length: 24 }, () => uploadRequest(jpeg));
+    const send = async (user: TestUser) => {
+      const request = uploadRequest(jpeg, { user });
+      const { status } = await media.handle(request);
+      return { user, status, bodyUsed: request.bodyUsed };
+    };
+    const senders = [ALICE, BOB, ADMIN].flatMap((user) => Array<TestUser>(12).fill(user));
 
-    const responses = await Promise.all(requests.map((request) => media.handle(request)));
-    const statuses = responses.map((response) => response.status);
+    const results = await Promise.all(senders.map(send));
 
-    assert.equal(statuses.filter((status) => status === 201).length, 16);
-    assert.equal(statuses.filter((status) => status === 503).length, 8);
-    assert.equal((await media.handle(uploadRequest(jpeg))).status, 201);
+    const accepted = results.filter((result) => result.status === 201);
+    const refused = results.filter((result) => result.status === 503);
+    assert.equal(accepted.length, 16);
+    assert.equal(accepted.filter((result) => result.user === ALICE).length, 8);
+    assert.equal(refused.length, 20);
+    assert.ok(refused.every((result) => !result.bodyUsed));
+  });
+
+  test("a refused upload gives its place back", async () => {
+    const notAnImage = new TextEncoder().encode("not an image");
+    for (let round = 0; round < 20; round += 1) {
+      assert.equal((await media.handle(uploadRequest(notAnImage))).status, 415);
+    }
+    assert.equal((await media.handle(uploadRequest(await makeImage("jpeg", 20, 20)))).status, 201);
   });
 
   test("an almost full volume refuses uploads before the body is read", async () => {

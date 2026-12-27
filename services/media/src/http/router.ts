@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { methodNotAllowed } from "hono/method-not-allowed";
 import { ImageRefusal, MAX_PIXELS } from "@/images/process.ts";
-import { QueueFullError } from "@/images/queue.ts";
 import type { Limits } from "@/limits.ts";
 import { moduleLogger } from "@/logging.ts";
 import type { Store, StoreName } from "@/storage/stores.ts";
@@ -36,9 +35,6 @@ export function createRouter(deps: RouterDeps): (request: Request) => Promise<Re
   app.onError((error, c) => {
     if (error instanceof ImageRefusal) {
       return errorResponse(c, error.reason);
-    }
-    if (error instanceof QueueFullError) {
-      return errorResponse(c, "busy");
     }
     // The form validator raises 400 for a body that cannot be read as a form, and the
     // same-origin check raises 403.

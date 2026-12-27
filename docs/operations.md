@@ -120,9 +120,9 @@ By default, a file can be up to 20 MB, and each user can store 200 MB of images 
 
 To change the limits, set `MEDIA_MAX_FILE_MB`, `MEDIA_USER_QUOTA_MB` and `MEDIA_ADMIN_QUOTA_MB` and restart the appliance. Each value must be a whole number of megabytes, at least 1. `MEDIA_MAX_FILE_MB` can be at most 1024. If a value is invalid, the media service does not start, and the container log names the variable. A new quota also applies to images that are already stored. If you lower a quota below what a user already stores, that user cannot upload until they delete enough images.
 
-The media service processes one image at a time, because a large image can need close to 1 GB of memory. Other uploads wait their turn. When 16 images are waiting or being processed, the next upload gets a `503`.
+The media service processes one image at a time, because a large image can need close to 1 GB of memory. Other uploads wait their turn. Up to 16 uploads can wait or be processed at the same time, and up to 8 of them can come from one user. The next upload gets a `503`, and the service does not read its file.
 
-An image can have up to 40 megapixels, or up to 16 for AVIF, which needs more memory. The media service also refuses uploads with a `503` when the free space of the volume is less than 10% of its size, or less than 2 GB on a volume larger than 20 GB. The databases, the releases and the backups need that space.
+An image can have up to 40 megapixels, or up to 16 for AVIF, which needs more memory. A JPEG can have up to 100 scans, because each scan makes the service process the whole image again. Cameras and image editors write about 10. The media service also refuses uploads with a `503` when the free space of the volume is less than 10% of its size, or less than 2 GB on a volume larger than 20 GB. The databases, the releases and the backups need that space.
 
 `GET /_media/api/limits` returns the current file limit (`maxFileBytes`) and the largest number of pixels an image can have (`maxPixels`, which does not include the lower limit of AVIF). It needs no sign-in. The starting website uses it to check a file before uploading it. A website created from an older image can still check for 20 MB in its own code. If you raise `MEDIA_MAX_FILE_MB` for such a website, ask the agent to read the limit from this route.
 
@@ -271,7 +271,7 @@ This web mode has these known limits:
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
 | Sign-in fails for everyone with "Too many requests" | The auth server counts all clients as one address, because a proxy in front has a public address. Set [`TRUSTED_PROXIES` or `CLIENT_IP_HEADER`](#proxies-in-front-of-the-appliance). |
-| Uploads fail with `503` | The volume is almost full, or many images are being processed. The answer and the container log say which. |
+| Uploads fail with `503` | The volume is almost full, or too many uploads are in progress, in total or from one user. The answer and the container log say which. |
 | A Claude credential is set, but T3 Code does not find Claude Code | The installation at the agent's start failed. The container log says so. Install it from the provider settings of T3 Code, or restart the container to try again. |
 | The container exits at start | The init step failed, usually because a required variable is missing. The container log names the cause. |
 | Requests fail with "database is locked" | A write held the database longer than the busy timeout. SQLite allows one writer at a time, so keep write transactions short. |

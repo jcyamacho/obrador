@@ -20,6 +20,35 @@ export const MAX_AVIF_PIXELS = 16_000_000;
  */
 const AVIF_EFFORT = 2;
 
+/**
+ * A progressive JPEG draws the whole image again in each scan, and a file of 130 KB can hold
+ * hundreds of them. Cameras and editors write about 10.
+ */
+const MAX_JPEG_SCANS = 100;
+
+const SCAN_MARKER = Buffer.from([0xff, 0xda, 0x00]);
+
+/**
+ * Whether a JPEG has more scans than `MAX_JPEG_SCANS`. It counts the headers of scans anywhere in
+ * the file, because a photo can hold a second JPEG, such as the gain map of Ultra HDR. A decoder
+ * accepts only a header whose length, 6 + 2n, fits its number of components n, from 1 to 4.
+ */
+function hasTooManyScans(bytes: Uint8Array): boolean {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let scans = 0;
+  let at = file.indexOf(SCAN_MARKER);
+
+  while (at !== -1 && scans <= MAX_JPEG_SCANS) {
+    const length = file[at + 3] ?? 0;
+    const components = file[at + 4] ?? 0;
+    if (components >= 1 && components <= 4 && length === 6 + 2 * components) {
+      scans += 1;
+    }
+    at = file.indexOf(SCAN_MARKER, at + SCAN_MARKER.length);
+  }
+  return scans > MAX_JPEG_SCANS;
+}
+
 function pixelLimit(type: ImageType): number {
   return type === "avif" ? MAX_AVIF_PIXELS : MAX_PIXELS;
 }
@@ -120,6 +149,10 @@ async function readHeader(bytes: Uint8Array, animated: boolean): Promise<ImageHe
  */
 export async function processImage(bytes: Uint8Array, type: ImageType): Promise<ProcessedImage> {
   const animated = type === "gif";
+
+  if (type === "jpeg" && hasTooManyScans(bytes)) {
+    throw new ImageRefusal("undecodable");
+  }
 
   const header = await readHeader(bytes, animated).catch(() => null);
   if (header === null) {
