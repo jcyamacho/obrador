@@ -62,6 +62,7 @@ All traffic enters through Traefik, which routes by host name. Obrador uses sepa
 - A `forwardAuth` middleware protects the agent host and the panel, and another one protects the preview host. Each asks the auth server before each request, including WebSocket upgrades. With `AGENT_GATE=pairing`, T3 Code on the agent host has no such check, but the panel keeps it.
 - The media service serves image files and `GET /_media/api/limits` without a session. Listing, uploading, reading an image's record and deleting need a session, which the media service looks up in the auth server. The app host uses the production image store and the preview host uses the development store.
 - Traefik compresses the pages, scripts, styles and data of the app route for browsers that accept it. Other types, such as photos and streams of events, pass through unchanged. An app does not need to compress its own responses.
+- Traefik waits up to 5 minutes for the whole of a request, so that a photo can be uploaded over a slow connection.
 - The app route has a fallback. Traefik checks `/healthz` on the active release every 5 seconds. When no release is healthy, the deployer answers instead with a maintenance page that links to the panel.
 - `/_auth/verify`, the endpoint behind `forwardAuth`, refuses requests that come from outside the container.
 

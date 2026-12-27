@@ -8,6 +8,11 @@ global:
 entryPoints:
   web:
     address: ":8080"
+    # The time to receive a whole request. The default of 60 seconds cuts the upload of a photo
+    # over a slow connection.
+    transport:
+      respondingTimeouts:
+        readTimeout: 5m
     forwardedHeaders:
       # The proxy in front sets X-Forwarded-Proto and X-Forwarded-Host; the auth
       # server needs them to build https redirects and Secure cookies.

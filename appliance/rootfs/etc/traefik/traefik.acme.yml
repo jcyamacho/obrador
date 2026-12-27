@@ -16,6 +16,11 @@ entryPoints:
           scheme: https
   websecure:
     address: ":8443"
+    # The time to receive a whole request. The default of 60 seconds cuts the upload of a photo
+    # over a slow connection.
+    transport:
+      respondingTimeouts:
+        readTimeout: 5m
 
 ping:
   entryPoint: web
