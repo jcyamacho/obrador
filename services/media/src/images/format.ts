@@ -20,6 +20,12 @@ export const EXTENSIONS: Record<ImageType, string> = {
 
 const AVIF_BRANDS = new Set(["avif", "avis"]);
 
+/**
+ * How much of an `ftyp` box is searched for a brand. The box states its own length, which an
+ * upload can set to the whole file. Real files name fewer than ten brands.
+ */
+const FTYP_SEARCH_BYTES = 256;
+
 function ascii(bytes: Uint8Array, start: number, end: number): string {
   return String.fromCharCode(...bytes.subarray(start, end));
 }
@@ -38,12 +44,16 @@ function isAvif(bytes: Uint8Array): boolean {
     return false;
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const boxSize = Math.min(view.getUint32(0), bytes.length);
-  const brands = [ascii(bytes, 8, 12)];
-  for (let offset = 16; offset + 4 <= boxSize; offset += 4) {
-    brands.push(ascii(bytes, offset, offset + 4));
+  const searched = Math.min(view.getUint32(0), bytes.length, FTYP_SEARCH_BYTES);
+  if (AVIF_BRANDS.has(ascii(bytes, 8, 12))) {
+    return true;
   }
-  return brands.some((brand) => AVIF_BRANDS.has(brand));
+  for (let offset = 16; offset + 4 <= searched; offset += 4) {
+    if (AVIF_BRANDS.has(ascii(bytes, offset, offset + 4))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

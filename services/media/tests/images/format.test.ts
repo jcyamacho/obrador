@@ -28,6 +28,13 @@ test("AVIF is recognised by a major or compatible brand; HEIC is not", () => {
   assert.equal(detectImageType(ftyp("mif1", ["heix"])), null);
 });
 
+test("a brand counts only near the start of the file, however long the box says it is", () => {
+  const filler = Array.from({ length: 1000 }, () => "mif1");
+
+  assert.equal(detectImageType(ftyp("mif1", ["miaf", "avif", ...filler])), "avif");
+  assert.equal(detectImageType(ftyp("mif1", [...filler, "avif"])), null);
+});
+
 test("documents, scripts and truncated headers are not images", () => {
   const refused = [
     text("<!doctype html><html></html>"),
