@@ -118,6 +118,16 @@ test("the health check reports a database failure as 503", async () => {
   assert.equal((await broken.get("/_auth/healthz", {})).status, 503);
 });
 
+test("without the preview's accounts, the preview is closed and the website works", async () => {
+  const { get } = app({ preview: { host: "preview.example.com", accounts: null } });
+  const preview = { ...forwarded, "x-forwarded-host": "preview.example.com" };
+
+  for (const path of ["/_auth/verify/preview", "/_auth/api/get-session"]) {
+    assert.equal((await get(path, preview)).status, 503, path);
+  }
+  assert.equal((await get("/_auth/api/get-session")).status, 200);
+});
+
 test("an unexpected failure becomes a 500 without details", async () => {
   const { get } = app({
     settings: {

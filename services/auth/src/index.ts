@@ -69,7 +69,23 @@ async function startPreviewAccounts(preview: PreviewEnv, env: Env, mailer: Maile
     env,
     mailer,
   });
-  return { host: preview.host, accounts, sqlite, db, socket };
+  return { host: preview.host, accounts, sqlite, socket };
+}
+
+/**
+ * The accounts of the preview hold nothing of value, so a failure there must not close the website,
+ * the agent and the panel, which need this server too.
+ */
+async function tryPreviewAccounts(preview: PreviewEnv, env: Env, mailer: Mailer | undefined) {
+  try {
+    return await startPreviewAccounts(preview, env, mailer);
+  } catch (error) {
+    log.error(
+      "The preview is closed, because its accounts could not be loaded. If they are damaged, delete the files {path}* and restart the container: new test accounts are then created. {error}",
+      { path: preview.databasePath, error },
+    );
+    return { host: preview.host, accounts: null, sqlite: undefined, socket: undefined };
+  }
 }
 
 async function start(env: Env): Promise<void> {
@@ -104,7 +120,7 @@ async function start(env: Env): Promise<void> {
     mailer,
   });
   const preview =
-    env.preview === undefined ? undefined : await startPreviewAccounts(env.preview, env, mailer);
+    env.preview === undefined ? undefined : await tryPreviewAccounts(env.preview, env, mailer);
 
   const app = createApp({
     hosts: env.hosts,
@@ -115,7 +131,6 @@ async function start(env: Env): Promise<void> {
     secret: env.secret,
     pingDatabase: async () => {
       await db.run(sql`select 1`);
-      await preview?.db.run(sql`select 1`);
     },
     recoveryEnabled: mailer !== undefined,
     findSessionUser: (sessionId) => findSessionUser(db, sessionId),
@@ -149,8 +164,8 @@ async function start(env: Env): Promise<void> {
     // Stops accepting, closes idle connections and waits for the requests in flight.
     await server.stop();
     clearTimeout(timer);
-    void preview?.socket.stop(true);
-    preview?.sqlite.close();
+    void preview?.socket?.stop(true);
+    preview?.sqlite?.close();
     sqlite.close();
     process.exit(0);
   };

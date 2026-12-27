@@ -270,6 +270,7 @@ This web mode has these known limits:
 | `obrador deploy` fails | `obrador logs --deploy` has the output of the failed step. Production is unchanged unless the failure was in the migration. |
 | The agent host redirects to sign-in again and again | The hosts are not under `COOKIE_DOMAIN`, or the proxy in front does not send `X-Forwarded-Proto`. |
 | The preview redirects again and again | The browser blocks cookies, or the agent and preview hosts do not use the same scheme and port. |
+| The preview says that its accounts are damaged | The auth server could not load `/data/db/auth/preview.db`, and the container log has the reason. If the file is damaged, delete `preview.db`, `preview.db-wal` and `preview.db-shm` in `/data/db/auth` and restart the container. The auth server then creates new test accounts. |
 | Sign-in fails for everyone with "Too many requests" | The auth server counts all clients as one address, because a proxy in front has a public address. Set [`TRUSTED_PROXIES` or `CLIENT_IP_HEADER`](#proxies-in-front-of-the-appliance). |
 | Uploads fail with `503` | The volume is almost full, or too many uploads are in progress, in total or from one user. The answer and the container log say which. |
 | A Claude credential is set, but T3 Code does not find Claude Code | The installation at the agent's start failed. The container log says so. Install it from the provider settings of T3 Code, or restart the container to try again. |

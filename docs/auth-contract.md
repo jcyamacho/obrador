@@ -40,6 +40,7 @@ Traefik's `forwardAuth` calls this address before it lets a request reach the pr
 | `200` without identity headers | The pass is genuine, and the session behind it is open and belongs to an admin who no longer needs to change the initial password |
 | `302` to `/_auth/preview/open?redirect=<path>` on the agent host | Any other request for the preview host |
 | `403` with a page | The forwarded host is not the preview host |
+| `503` | The auth server could not load the preview's accounts when it started. It then gives this answer to every request for the preview host. |
 
 Two addresses give the pass to a browser:
 
@@ -136,5 +137,7 @@ The auth server answers about them only on the Unix socket `/run/obrador/auth/au
 | --- | --- |
 | `GET /test-accounts` | Returns the two accounts |
 | `POST /test-accounts/reset` | Deletes every account of the preview, creates the two again with new passwords and returns them |
+
+When the auth server cannot load the preview's accounts at its start, it does not open the socket.
 
 Both answer `200` with `{ "accounts": [{ "id", "role", "email", "password" }] }`. The passwords are the ones that the auth server created. If somebody changes one in the preview, it stays changed until a reset.

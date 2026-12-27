@@ -30,7 +30,7 @@ type SharedDeps = {
   agentHost: string;
   /** The name of the installation, if it has one of its own. */
   siteName: string | undefined;
-  /** Rejects when a database does not answer. */
+  /** Rejects when the database of the website's accounts does not answer. */
   pingDatabase: () => Promise<void>;
   recoveryEnabled: boolean;
 };
@@ -39,8 +39,11 @@ export type AppDeps = SharedDeps & {
   /** The hosts of the website and the agent, which share the website's accounts. */
   hosts: readonly string[];
   website: Accounts;
-  /** Undefined when the installation has no preview. */
-  preview: { host: string; accounts: Accounts } | undefined;
+  /**
+   * Undefined when the installation has no preview. Its accounts are null when their database
+   * cannot be used, and then every request for the preview host is refused.
+   */
+  preview: { host: string; accounts: Accounts | null } | undefined;
   /** Signs the pass that opens the preview. */
   secret: string;
   /** The user of an open session of the website's accounts, or null once it has ended. */
@@ -60,7 +63,10 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   if (preview !== undefined) {
     const previewHosts = [preview.host];
-    const previewApp = createAccountsApp(preview.accounts, previewHosts, checks, deps);
+    const previewApp =
+      preview.accounts === null
+        ? createUnavailablePreview()
+        : createAccountsApp(preview.accounts, previewHosts, checks, deps);
 
     app.all("*", async (c, next) => {
       const onPreview = resolveOrigin(c.req.raw.headers, previewHosts) !== null;
@@ -72,6 +78,16 @@ export function createApp(deps: AppDeps): Hono {
     });
   }
   app.all("*", (c) => websiteApp.fetch(c.req.raw));
+  return app;
+}
+
+/** Traefik shows this answer to whoever opens the preview, because its check gets it too. */
+function createUnavailablePreview(): Hono {
+  const app = new Hono();
+  app.all("*", (c) => {
+    c.header("cache-control", "no-store");
+    return c.text("The preview is closed: its accounts are damaged. See the container log.\n", 503);
+  });
   return app;
 }
 
