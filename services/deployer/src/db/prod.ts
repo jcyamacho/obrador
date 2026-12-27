@@ -13,7 +13,7 @@ import {
   listBackups,
   preRestoreBackupName,
 } from "./backup.ts";
-import { pendingMigrations, readJournal } from "./migrations.ts";
+import { pendingMigrations, readJournal, skippedMessage, skippedMigrations } from "./migrations.ts";
 import { restoreDatabase } from "./restore.ts";
 import { removeDatabaseFiles, writeAheadLog } from "./sqlite.ts";
 
@@ -35,7 +35,8 @@ export type RestoreRequest = {
 export interface ProdDatabase {
   // Creates the database file with the group and mode that let user `app` write it.
   ensure(): Promise<void>;
-  // Tags of the migrations in the release that are not applied yet.
+  // Tags of the migrations in the release that are not applied yet. Fails when the migrator would
+  // skip one of them.
   pending(drizzleDir: string): Promise<string[]>;
   // Applies the pending migrations and returns the output of the migrator. They run in one
   // transaction, so a migrator that is stopped leaves the database as it was.
@@ -47,7 +48,7 @@ export interface ProdDatabase {
 const MIGRATE_SCRIPT = fileURLToPath(new URL("../bin/migrate.ts", import.meta.url));
 const DATABASE_SCRIPT = fileURLToPath(new URL("../bin/prod-database.ts", import.meta.url));
 
-const lastMigrationSchema = z.number().nullable();
+const appliedSchema = z.array(z.number());
 
 export type ProdDatabaseOptions = {
   database: string;
@@ -163,9 +164,12 @@ export function createProdDatabase(options: ProdDatabaseOptions): ProdDatabase {
 
     async pending(drizzleDir) {
       const journal = await readJournal(drizzleDir);
-      const answer = await runAsApp(DATABASE_SCRIPT, ["last-migration", database]);
-      const last = lastMigrationSchema.parse(JSON.parse(answer.stdout));
-      return pendingMigrations(journal, last).map((entry) => entry.tag);
+      const answer = await runAsApp(DATABASE_SCRIPT, ["applied-migrations", database]);
+      const applied = appliedSchema.parse(JSON.parse(answer.stdout));
+
+      const skipped = skippedMigrations(journal, applied);
+      if (skipped.length > 0) throw new Error(skippedMessage(skipped));
+      return pendingMigrations(journal, applied).map((entry) => entry.tag);
     },
 
     // Migration SQL is written by the agent. Inside the deployer it could ATTACH the auth

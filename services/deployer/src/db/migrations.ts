@@ -47,10 +47,25 @@ export function parseJournal(text: string): JournalEntry[] {
 // whenever the migrator is about to change something.
 export function pendingMigrations(
   journal: readonly JournalEntry[],
-  lastAppliedMillis: number | null,
+  applied: readonly number[],
 ): JournalEntry[] {
-  if (lastAppliedMillis === null) return [...journal];
-  return journal.filter((entry) => entry.when > lastAppliedMillis);
+  const newest = Math.max(...applied);
+  return journal.filter((entry) => entry.when > newest);
+}
+
+// The entries that the migrator would never apply, because a newer one already was. This happens
+// when a migration is generated on a branch and merged after a newer one was published.
+export function skippedMigrations(
+  journal: readonly JournalEntry[],
+  applied: readonly number[],
+): JournalEntry[] {
+  const newest = Math.max(...applied);
+  return journal.filter((entry) => entry.when < newest && !applied.includes(entry.when));
+}
+
+export function skippedMessage(skipped: readonly JournalEntry[]): string {
+  const tags = skipped.map((entry) => entry.tag).join(", ");
+  return `The production database never applied these migrations, and it would skip them because it already has a newer one: ${tags}. Revert the commits that added them, run 'obrador db reset-dev', make the same schema changes again, generate their migrations with 'bun run db:generate' and deploy.`;
 }
 
 export async function readJournal(drizzleDir: string): Promise<JournalEntry[]> {
@@ -58,21 +73,18 @@ export async function readJournal(drizzleDir: string): Promise<JournalEntry[]> {
   return parseJournal(text);
 }
 
-// Timestamp of the newest applied migration, or null when none was applied yet.
-export async function lastAppliedMillis(database: string): Promise<number | null> {
-  if (!existsSync(database)) return null;
+// Timestamps of the applied migrations.
+export async function appliedMigrations(database: string): Promise<number[]> {
+  if (!existsSync(database)) return [];
 
   return withDatabase(database, (connection) => {
     const table = connection
       .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'")
       .values();
-    if (table.length === 0) return null;
+    if (table.length === 0) return [];
 
-    const newest = connection
-      .query("SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 1")
-      .values();
-    const createdAt = newest[0]?.[0];
-    return createdAt == null ? null : Number(createdAt);
+    const rows = connection.query("SELECT created_at FROM __drizzle_migrations").values();
+    return rows.map((row) => Number(row[0]));
   });
 }
 

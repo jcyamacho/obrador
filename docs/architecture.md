@@ -93,7 +93,7 @@ The agent's guide tells it to finish each task with a commit and to publish only
 5. Quality gate: `bun run check` (types, lint, format and tests).
 6. Build: `bun run build`.
 7. Package. Copies `.output` and `drizzle` into `/data/releases/<sha>` and adds a `release.json`.
-8. Backup. If migrations are pending, copies the production database first.
+8. Backup. If migrations are pending, copies the production database first. If the database would skip one of the release's migrations, the deploy stops here.
 9. Migrate the production database, as user `app`.
 10. Start the release as user `app`, on a free port from 5000 to 5099.
 11. Health check: wait for `/healthz` to answer 200, for up to `DEPLOY_HEALTH_TIMEOUT` seconds (60 by default).

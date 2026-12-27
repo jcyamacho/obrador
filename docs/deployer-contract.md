@@ -65,6 +65,7 @@ Packaging accepts only `.output` and `drizzle` from the build. It stores symboli
 
 - Migrations run before the new code starts, and a rollback does not undo them. So each migration must leave the previous release working: add first, and remove in a later deploy.
 - "Pending" follows Drizzle's rule: a migration is pending when its journal entry is newer than the newest row in the migrations table.
+- By that rule, Drizzle never applies a migration that is older than the newest applied one, for example a migration that was generated on a branch and merged late. The deployer refuses a release that contains such a migration, in the backup step and before it changes the database.
 - When a migration is pending, the deployer first copies the production database to `/data/backups/pre-<id>.db.gz`.
 - SQLite's `ALTER TABLE` is limited, and Drizzle rebuilds a table for the changes it cannot express. A rebuild is still one migration and must still leave the previous release working.
 - Migrations run with foreign keys switched off on their connection. With foreign keys on, a table rebuild drops the old table inside a transaction, and its `ON DELETE CASCADE` deletes the child rows. Afterwards, the deployer runs `PRAGMA foreign_key_check` and warns about violations. The app's `db:migrate` must do the same for the development database.

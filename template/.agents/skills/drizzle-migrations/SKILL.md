@@ -67,6 +67,11 @@ and fails again. Take it out instead:
    unique index, write a data migration that fixes those rows first.
 4. Make the schema changes again, and generate their migrations as in the steps above.
 
+If the backup step failed because the database would skip a migration, that migration is older than
+the newest one that production has applied. This happens when a migration is generated on a branch
+and merged after a newer one was published. Nothing was applied. A migration gets its date when it is
+generated, so take it out and generate it again, with the same four steps.
+
 If a later step failed, production has applied the migrations. Leave them as they are, and correct
 them with a new one.
 

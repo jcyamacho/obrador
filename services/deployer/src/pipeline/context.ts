@@ -126,7 +126,7 @@ const HINTS: Record<StepName, string> = {
   package:
     "The build must produce .output/server/index.mjs and drizzle/meta/_journal.json, with no links under drizzle/.",
   backup:
-    "The pre-migration backup failed, so nothing was migrated. Read 'obrador logs --deploy' and try again.",
+    "The deploy stopped before the migrations, so production is unchanged. Correct the cause in the error and deploy again.",
   migrate:
     "The migration failed and the previous release keeps serving. A new migration cannot fix it, because the failed one runs first. Revert its commit and the commits of the migrations after it, run 'obrador db reset-dev', correct the cause, generate the migrations again with 'bun run db:generate' and deploy. An admin can restore the pre-migration backup from the panel if the database changed.",
   start: "The release could not be started. Read 'obrador logs --deploy'.",

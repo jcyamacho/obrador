@@ -21,9 +21,9 @@ import {
   runDailyBackups,
 } from "@/db/daily-backups.ts";
 import {
+  appliedMigrations,
   applyMigrations,
   JournalError,
-  lastAppliedMillis,
   parseJournal,
   pendingMigrations,
   readJournal,
@@ -103,8 +103,8 @@ function prodDatabase(
 
 async function pendingTags(database: string, directory: string): Promise<string[]> {
   const journal = await readJournal(directory);
-  const last = await lastAppliedMillis(database);
-  return pendingMigrations(journal, last).map((entry) => entry.tag);
+  const applied = await appliedMigrations(database);
+  return pendingMigrations(journal, applied).map((entry) => entry.tag);
 }
 
 const source = (file: string): BackupSource => ({
@@ -176,7 +176,7 @@ test("on a new database every journal entry is pending, and none after migrating
   const database = databasePath();
   const migrations = drizzleDir([INIT, ADD_COLUMN]);
 
-  assert.equal(await lastAppliedMillis(database), null);
+  assert.deepEqual(await appliedMigrations(database), []);
   assert.deepEqual(await pendingTags(database, migrations), ["0000_init", "0001_add_done"]);
   assert.equal(existsSync(database), false);
 
@@ -186,7 +186,7 @@ test("on a new database every journal entry is pending, and none after migrating
   await applyMigrations(database, migrations);
 
   assert.deepEqual(await pendingTags(database, migrations), []);
-  assert.equal(await lastAppliedMillis(database), 2000);
+  assert.deepEqual(await appliedMigrations(database), [1000, 2000]);
 });
 
 test("only migrations newer than the last applied one are pending and get applied", async () => {
@@ -216,7 +216,7 @@ test("a migration that fails changes nothing", async () => {
   await assert.rejects(applyMigrations(database, drizzleDir([INIT, broken])));
 
   assert.deepEqual(values(database, "SELECT name FROM sqlite_master WHERE name = 'extra'"), []);
-  assert.equal(await lastAppliedMillis(database), 1000);
+  assert.deepEqual(await appliedMigrations(database), [1000]);
 });
 
 test("a migration that rebuilds a table keeps the rows that reference it", async () => {
@@ -260,12 +260,12 @@ test("pending migrations follow the migrator's timestamp rule", () => {
     { idx: 1, when: 2000, tag: "0001_add_notes" },
     { idx: 2, when: 3000, tag: "0002_add_index" },
   ];
-  const tags = (last: number | null) => pendingMigrations(journal, last).map((entry) => entry.tag);
+  const tags = (applied: number[]) => pendingMigrations(journal, applied).map((entry) => entry.tag);
 
-  assert.deepEqual(tags(null), ["0000_init", "0001_add_notes", "0002_add_index"]);
-  assert.deepEqual(tags(1000), ["0001_add_notes", "0002_add_index"]);
-  assert.deepEqual(tags(2500), ["0002_add_index"]);
-  assert.deepEqual(tags(3000), []);
+  assert.deepEqual(tags([]), ["0000_init", "0001_add_notes", "0002_add_index"]);
+  assert.deepEqual(tags([1000]), ["0001_add_notes", "0002_add_index"]);
+  assert.deepEqual(tags([1000, 2500]), ["0002_add_index"]);
+  assert.deepEqual(tags([3000, 1000, 2000]), []);
 });
 
 test("a journal tag that names a path is rejected before any file is read", async () => {
@@ -300,6 +300,21 @@ test("the pipeline's migrator runs as a separate process of user app", async () 
   assert.deepEqual(values(database, "SELECT body FROM notes"), ["from migration"]);
 });
 
+test("a migration that the migrator would skip fails instead of staying unapplied", async () => {
+  const database = databasePath();
+  const prod = prodDatabase(database, tempDir());
+  const late: Migration = { tag: "0002_late", when: 1500, sql: "CREATE TABLE late (id integer);" };
+  await prod.ensure();
+  await prod.migrate(drizzleDir([INIT, ADD_COLUMN]));
+
+  await assert.rejects(prod.pending(drizzleDir([INIT, ADD_COLUMN, late])), /0002_late/);
+
+  // In a database that has none of them yet, all are applied.
+  const empty = prodDatabase(databasePath("empty.db"), tempDir());
+  await empty.ensure();
+  assert.equal((await empty.pending(drizzleDir([INIT, ADD_COLUMN, late]))).length, 3);
+});
+
 test("a failing migration process reports the SQLite error", async () => {
   const database = databasePath();
   const prod = prodDatabase(database, tempDir());
@@ -311,7 +326,7 @@ test("a failing migration process reports the SQLite error", async () => {
   };
 
   await assert.rejects(prod.migrate(drizzleDir([broken])), /no such table: missing/);
-  assert.equal(await lastAppliedMillis(database), null);
+  assert.deepEqual(await appliedMigrations(database), []);
 });
 
 async function unpackedBackup(backup: string): Promise<string> {
