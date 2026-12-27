@@ -8,6 +8,7 @@ import type { PartsMemory } from "@/process/memory.ts";
 import type { ReleaseRecord } from "@/state.ts";
 import type { PairingResult } from "@/t3/pairing.ts";
 import { BackupFailures } from "./backup-failures.tsx";
+import { DownloadIcon } from "./icons.tsx";
 import { MemoryBlock } from "./memory.tsx";
 import { onboardingBlock } from "./onboarding.tsx";
 import { AgentCard, PreviewCard } from "./parts.tsx";
@@ -73,6 +74,20 @@ function MediaUsageLine({ usage }: { usage: MediaUsage | null }): JSX.Element | 
   );
 }
 
+// The link has no `download` attribute. With it, a browser would save the page that explains a
+// failure as if it were the file.
+function DownloadCode(): JSX.Element {
+  return (
+    <div class="download">
+      <span id="download-what">Latest code, published or not. No data or images.</span>
+      <a class="button" href="/_obrador/code" aria-describedby="download-what">
+        <DownloadIcon />
+        Download code
+      </a>
+    </div>
+  );
+}
+
 // Everything that the page shows. It travels to the browser as JSON, so it holds only plain data.
 export type OverviewData = {
   status: Status;
@@ -117,7 +132,10 @@ export function Overview(data: OverviewData): JSX.Element {
         deployMode: status.deployMode,
         modelCredentialConfigured: data.modelCredentialConfigured,
       })}
-      <h2>All versions</h2>
+      <div class="versions-head">
+        <h2>All versions</h2>
+        <DownloadCode />
+      </div>
       <dl class="facts">
         <div>
           <dt>Last publish</dt>

@@ -6,7 +6,7 @@ Day-to-day tasks for the person who runs an Obrador installation. Most of them h
 
 | Page | What it does |
 | --- | --- |
-| Overview | Shows the website with its live version, the agent and the preview, each with its state and its controls: open, and turn off or on. Shows the memory in use, divided by part. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size. |
+| Overview | Shows the website with its live version, the agent and the preview, each with its state and its controls: open, and turn off or on. Shows the memory in use, divided by part. Lists releases with their state and rolls back. Also shows how many images the website stores and their total size, and downloads [a copy of the code](#downloading-the-code). |
 | Logs | Build log of each deploy and output of each release |
 | Approvals | In `approve` mode: shows the diff of each requested deploy and approves or rejects it |
 | Variables | App variables for production and development, and a button that restarts the active release. Production values are write-only. |
@@ -189,6 +189,21 @@ A website made from an older image does not have the skill for this yet. The fir
 > Read `/opt/obrador/template/.agents/skills/update-from-template/SKILL.md` and follow it.
 
 If the agent already added changes from the Obrador repository by hand, the first review covers them again, because nothing recorded them. Check that the agent lists them as already there.
+
+## Downloading the code
+
+Press "Download code" on the Overview page to get the website's code as a zip file. The name of the file has the name of the website, the date in UTC and the start of the commit, for example `my-site-2026-06-01-a1b2c3d4e5.zip`. The website's name comes from `SITE_NAME`, or from `APP_HOST` when `SITE_NAME` is not set or has no Latin letters or digits.
+
+The zip has the files of the last commit of `main`, also when that commit is not published yet. It does not have:
+
+- Changes that the agent has not committed.
+- Files that git ignores, such as `node_modules`, build output and `.env` files.
+- The git history.
+- The databases, the uploaded images and the app variables. See [Backups](#backups) and [Images](#images) for the first two.
+
+If the agent committed a secret by mistake, the zip has it too, so check the files before you share them.
+
+You can download the code while a deploy runs or while the agent is stopped. If you stop the agent while the zip is being created, the download fails and the Overview page says so. Download it again.
 
 ## Off-machine copy of the code
 

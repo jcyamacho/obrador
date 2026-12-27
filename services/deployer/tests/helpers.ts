@@ -310,6 +310,9 @@ export type FakeOperations = PanelOperations & { calls: Array<{ name: string; ar
 
 export const PROD_SECRET = "prod-value-that-must-stay-private";
 
+// Not valid UTF-8, so a test sees when an answer treats the file as text.
+export const ZIP_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff, 0x00, 0xfe]);
+
 export const TEST_ACCOUNTS: TestAccount[] = [
   { id: "test-user", role: "user", email: "user@preview.test", password: "user-password" },
   { id: "test-admin", role: "admin", email: "admin@preview.test", password: "admin-password" },
@@ -409,6 +412,11 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
     pairingLink: async (baseUrl) => {
       record("pairingLink", [baseUrl]);
       return { kind: "link", url: `${baseUrl}/pair#token=abc` };
+    },
+    downloadCode: async (actor) => {
+      record("downloadCode", [actor]);
+      const content = new Blob([ZIP_BYTES]).stream();
+      return { kind: "archive", fileName: "my-site-2026-06-01-aaaaaaaaaa.zip", content };
     },
     openAgent: async (baseUrl, cookies) => {
       record("openAgent", [baseUrl, cookies]);

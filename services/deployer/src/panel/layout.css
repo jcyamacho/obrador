@@ -421,23 +421,12 @@ button.link {
   background: var(--surface);
   box-shadow: var(--shadow);
 }
-.hero-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 24px;
-}
 .hero p.host {
   margin: 2px 0 0;
 }
-.hero-main {
-  flex: 1 1 260px;
-}
 .hero-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 500;
 }
 .hero-sub {
   margin: 2px 0 0;
@@ -451,9 +440,6 @@ button.link {
   border-color: var(--border-strong);
   background: var(--subtle);
   box-shadow: none;
-}
-.hero-offline .hero-title {
-  color: var(--muted);
 }
 .host {
   color: var(--muted);
@@ -598,8 +584,27 @@ details.takeover[open] summary {
   font-size: 16px;
   font-weight: 600;
 }
-.part-idle .part-head h2 {
+:is(.part-idle, .hero-offline) .part-head h2 {
   color: var(--muted);
+}
+.versions-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 32px 0 10px;
+}
+.versions-head h2 {
+  margin: 0;
+}
+.download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .facts {
   display: flex;

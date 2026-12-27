@@ -35,6 +35,14 @@ export function OpenIcon(): JSX.Element {
   );
 }
 
+export function DownloadIcon(): JSX.Element {
+  return (
+    <Icon>
+      <path d="M12 4v11M7 10.5l5 5 5-5M4 20h16" />
+    </Icon>
+  );
+}
+
 export function LinkIcon(): JSX.Element {
   return (
     <Icon>
@@ -81,6 +89,15 @@ export function CopyIcon(): JSX.Element {
     <Icon>
       <rect x="9" y="9" width="11" height="11" rx="2" />
       <path d="M15 5.500V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" />
+    </Icon>
+  );
+}
+
+export function WebsiteIcon(): JSX.Element {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
     </Icon>
   );
 }

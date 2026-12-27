@@ -30,6 +30,8 @@ The agent's interface gives remote code execution by design: whoever gets in can
 
 **The build directory is untrusted input.** The deployer never reads the build directory itself, because the agent could replace a file with a symbolic link to a secret between a check and the read. Instead, the agent's own `tar` packs `.output` and `drizzle`, and the deployer unpacks only that archive. It accepts nothing else, never follows symbolic links, refuses any link under `drizzle/`, and sets every file mode itself.
 
+**The download of the code is also untrusted input.** When an admin downloads the code from the panel, git runs as `agent`, because the agent can change the configuration of its repository and git can run commands from it. The deployer opens the finished zip only if it is a regular file with one link and at most 1 GB, so the agent cannot replace it with a link to a secret. The deployer sends the zip without unpacking it. The agent's socket does not offer this download.
+
 **Secrets stay out of process arguments.** Any user in the container can read `/proc/<pid>/cmdline`. So the token for `git push` travels in environment variables, and each service starts with only the variables that it needs. The agent's process does not inherit the admin password, the auth secret or the git token.
 
 **Database files.** Each database is a SQLite file in its own directory. The two databases of accounts, for the website and for the preview, belong to `obrador`, the production database to `app` (with `obrador` in its group), and the development database to `agent`. The media indexes belong to `obrador`. The agent cannot open any of them except the development database. Migrations reach production only through a deploy.

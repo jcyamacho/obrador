@@ -16,6 +16,7 @@ import {
 } from "./icons.tsx";
 import { OpenLink } from "./open-link.tsx";
 import { PairingOutcome } from "./pairing.tsx";
+import { PartHead } from "./part-head.tsx";
 import { PostForm } from "./post-form.tsx";
 import { StateBadge } from "./state-badge.tsx";
 
@@ -41,13 +42,7 @@ function Part(props: PartProps): JSX.Element {
   const { name, icon, badge, idle, what, place, answer, links, power } = props;
   return (
     <article class={idle ? "part part-idle" : "part"}>
-      <div class="part-head">
-        <h2>
-          {icon}
-          {name}
-        </h2>
-        {badge}
-      </div>
+      <PartHead name={name} icon={icon} badge={badge} />
       <p class="part-what">{what}</p>
       {place === undefined ? null : <p class="host">{place.host}</p>}
       {answer}

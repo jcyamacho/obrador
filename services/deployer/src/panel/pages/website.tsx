@@ -3,8 +3,9 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import type { Status } from "@/deployer.ts";
 import type { Place } from "@/panel/layout.tsx";
 import { ConfirmedAction } from "./confirmed-action.tsx";
-import { OpenIcon, StartIcon } from "./icons.tsx";
+import { OpenIcon, StartIcon, WebsiteIcon } from "./icons.tsx";
 import { OpenLink } from "./open-link.tsx";
+import { PartHead } from "./part-head.tsx";
 import { PostForm } from "./post-form.tsx";
 import { StateBadge } from "./state-badge.tsx";
 import { Time } from "./time.tsx";
@@ -24,14 +25,10 @@ type HeroProps = {
 function Hero({ look, badge, title, sub, place, open, power }: HeroProps): JSX.Element {
   return (
     <section class={look} aria-label="Website">
-      <div class="hero-head">
-        {badge}
-        <div class="hero-main">
-          <p class="hero-title">{title}</p>
-          <p class="hero-sub">{sub}</p>
-          {place === undefined ? null : <p class="host">{place.host}</p>}
-        </div>
-      </div>
+      <PartHead name="Website" icon={<WebsiteIcon />} badge={badge} />
+      <p class="hero-title">{title}</p>
+      <p class="hero-sub">{sub}</p>
+      {place === undefined ? null : <p class="host">{place.host}</p>}
       <div class="part-actions">
         {open}
         <div class="part-power">{power}</div>

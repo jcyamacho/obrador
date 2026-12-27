@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import type { AppEnv, Variables } from "@/app-env.ts";
@@ -51,6 +51,7 @@ function setup(mode: "auto" | "approve", options: SetupOptions = {}): Setup {
     pipeline: harness.deps,
     initialDeployMode: mode,
     agentHost: "agent.example.com",
+    projectName: "my-site",
     lock: createDeployLock(),
     agent: {
       state: () => agentState,
@@ -684,4 +685,33 @@ test("the website stays offline after a restart of the deployer, until an admin 
   await deployer.putWebsiteOnline("admin@example.com");
   assert.equal(afterRestart.state(), "online");
   assert.equal(harness.proxyRefreshes(), 2);
+});
+
+test("a failed download of the code tells the admin why and leaves no file", async () => {
+  const { deployer, harness } = setup("auto", { failOn: (spec) => spec.args[0] === "archive" });
+
+  const download = await deployer.downloadCode("admin@example.com");
+
+  assert.ok(download.kind === "unavailable");
+  assert.match(
+    download.message,
+    /^The code could not be downloaded: git archive exited with code 1/,
+  );
+  assert.deepEqual(readdirSync(harness.paths.builds), []);
+});
+
+test("the code can be downloaded while a deploy runs", async () => {
+  const hold = gate();
+  let holding = true;
+  const { deployer } = setup("auto", { gate: async () => (holding ? hold.wait() : undefined) });
+
+  const running = deployer.deploy("agent", () => undefined);
+  holding = false;
+  const download = await deployer.downloadCode("admin@example.com");
+  hold.open();
+  await running;
+
+  assert.ok(download.kind === "archive");
+  assert.equal(download.fileName, "my-site-2026-06-01-aaaaaaaaaa.zip");
+  await download.content.cancel();
 });

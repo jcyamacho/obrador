@@ -7,6 +7,7 @@ import { resolvePaths } from "@/config.ts";
 import { createGitMirror } from "@/git/mirror.ts";
 import type { PipelineDeps, Run } from "@/pipeline/context.ts";
 import { assertCleanTree, exportCommit, resolveMain } from "@/pipeline/snapshot.ts";
+import { createSourceArchive } from "@/pipeline/source-archive.ts";
 import type { ChildEnv } from "@/process/child-env.ts";
 import { createProcessRunner } from "@/process/runner.ts";
 import { createHarness, tempDir } from "../helpers.ts";
@@ -85,6 +86,36 @@ test("a workspace without branch main fails the snapshot", async () => {
   git(workspace, "branch", "-m", "main", "other");
 
   await assert.rejects(resolveMain(deps), /Branch main has no commit/);
+});
+
+test("the archive of the code holds the commit of main, without ignored or uncommitted files", async () => {
+  const { deps, workspace, root } = createWorkspace();
+  commit(workspace, ".gitignore", "node_modules\n.env\n");
+  mkdirSync(join(workspace, "node_modules"));
+  writeFileSync(join(workspace, "node_modules", "library.js"), "library\n");
+  writeFileSync(join(workspace, ".env"), "SECRET=value\n");
+  writeFileSync(join(workspace, "draft.txt"), "uncommitted\n");
+  writeFileSync(join(workspace, "app.txt"), "uncommitted\n");
+
+  const { fileName, content } = await createSourceArchive(deps, "my-site");
+  const leftOnDisk = readdirSync(deps.paths.builds);
+  const file = join(root, fileName);
+  await Bun.write(file, new Response(content));
+
+  assert.deepEqual(leftOnDisk, []);
+  const unpacked = join(root, "unpacked");
+  const unzip = spawnSync("unzip", ["-q", file, "-d", unpacked], { encoding: "utf8" });
+  assert.equal(unzip.status, 0, unzip.stderr);
+  const folder = join(unpacked, fileName.replace(/\.zip$/, ""));
+  assert.deepEqual(readdirSync(folder).sort(), [".gitignore", "app.txt"]);
+  assert.equal(readFileSync(join(folder, "app.txt"), "utf8"), "one\n");
+});
+
+test("without branch main there is no archive of the code", async () => {
+  const { deps, workspace } = createWorkspace();
+  git(workspace, "branch", "-m", "main", "other");
+
+  await assert.rejects(createSourceArchive(deps, "my-site"), /Branch main has no commit/);
 });
 
 test("the mirror imports a commit and diffs it against the previous release", async () => {

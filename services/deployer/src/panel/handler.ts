@@ -75,6 +75,10 @@ const protectiveHeaders = secureHeaders({
   strictTransportSecurity: false,
 });
 
+function actorOf(c: PanelContext): string {
+  return c.req.header("x-auth-user-email") ?? "unknown admin";
+}
+
 function noticeOf(result: Result): Notice {
   return { kind: result.ok ? "ok" : "error", message: result.message };
 }
@@ -200,7 +204,7 @@ export function createPanelHandler(
 
   panel.post("*", async (c, next) => {
     const path = c.req.path.slice(PREFIX.length);
-    const actor = c.req.header("x-auth-user-email") ?? "unknown admin";
+    const actor = actorOf(c);
     log.info("{actor} posted {path}", { actor, path });
     c.set("actor", actor);
     await next();
@@ -230,6 +234,19 @@ export function createPanelHandler(
       return toOverview(c, { kind: "error", message: opening.message });
     }
     return c.redirect(opening.url, 303);
+  });
+
+  // Also before the notice is read: the browser saves the file and stays on its page, so a notice
+  // would be lost.
+  panel.get("/code", async (c) => {
+    const download = await operations.downloadCode(actorOf(c));
+    if (download.kind === "unavailable") {
+      return toOverview(c, { kind: "error", message: download.message });
+    }
+    return c.body(download.content, 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${download.fileName}"`,
+    });
   });
 
   panel.get("*", async (c, next) => {

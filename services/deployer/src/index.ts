@@ -20,6 +20,7 @@ import { createRotatingLog } from "./logs.ts";
 import { createPanelHandler } from "./panel/handler.ts";
 import type { PipelineDeps } from "./pipeline/context.ts";
 import { probeHealth } from "./pipeline/health.ts";
+import { projectName } from "./pipeline/source-archive.ts";
 import { createAgent } from "./process/agent.ts";
 import { createChildEnv } from "./process/child-env.ts";
 import { readPartsMemory } from "./process/memory.ts";
@@ -223,6 +224,7 @@ async function main(): Promise<void> {
     pipeline,
     initialDeployMode: config.deployMode,
     agentHost: config.agentHost,
+    projectName: projectName(config.siteName, config.appHost),
     lock,
     agent,
     website,

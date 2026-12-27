@@ -138,7 +138,7 @@ The volume must be a local disk, because SQLite's locking is not reliable on a n
 /data
 ├── workspace/            git repository of the app; the agent writes here
 ├── agent/                home of the agent: its providers, T3 Code state and logins
-├── builds/<sha>/         temporary build directories
+├── builds/               temporary build directories, one for each commit, and archives such as the zip of a code download
 ├── releases/<id>/        .output, drizzle/ and release.json
 ├── current -> releases/<id>
 ├── state/                release records, app variables, deploy lock, git mirror

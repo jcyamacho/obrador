@@ -25,6 +25,7 @@ import { type Emit, failureHint, type PipelineDeps, StepError } from "./pipeline
 import { type DeployOutcome, runDeploy } from "./pipeline/deploy.ts";
 import { runRollback } from "./pipeline/rollback.ts";
 import { assertCleanTree, resolveMain } from "./pipeline/snapshot.ts";
+import { createSourceArchive, type SourceArchive } from "./pipeline/source-archive.ts";
 import type { Agent, AgentState } from "./process/agent.ts";
 import type { PartsMemory } from "./process/memory.ts";
 import type { Preview, PreviewStatus } from "./process/preview.ts";
@@ -99,6 +100,10 @@ export interface SocketOperations {
 // Where to send a browser that asked for the agent, or why it cannot go there.
 export type AgentOpening = { kind: "open"; url: string } | { kind: "unavailable"; message: string };
 
+// A copy of the website's code, or why there is none.
+export type CodeDownload =
+  ({ kind: "archive" } & SourceArchive) | { kind: "unavailable"; message: string };
+
 export interface PanelOperations extends SocketOperations {
   approve(release: string, actor: string): Promise<ApprovalStart>;
   reject(release: string, actor: string): Promise<Result>;
@@ -131,6 +136,9 @@ export interface PanelOperations extends SocketOperations {
   // not linked to the agent yet gets a one-time link, which links it on arrival.
   openAgent(baseUrl: string, cookies: string | undefined): Promise<AgentOpening>;
   onboarding(): Promise<Onboarding>;
+  // The files of the last commit of `main`, published or not. The caller must read or cancel the
+  // content.
+  downloadCode(actor: string): Promise<CodeDownload>;
   // Images in the production media store, or null when the figure cannot be read.
   mediaUsage(): Promise<MediaUsage | null>;
   // Memory that each part of the installation holds, or null when it cannot be read.
@@ -146,6 +154,8 @@ export type DeployerDeps = {
   // The DEPLOY_MODE variable. It applies until an admin stores a mode from the panel.
   initialDeployMode: DeployMode;
   agentHost: string;
+  // Starts the file name of a downloaded copy of the code.
+  projectName: string;
   lock: DeployLock;
   agent: Agent;
   website: Website;
@@ -655,6 +665,19 @@ export function createDeployer(deps: DeployerDeps): PanelOperations {
         kind: "unavailable",
         message: `This browser could not be linked to the agent. T3 Code printed: ${pairing.output}`,
       };
+    },
+
+    // It takes no lock: a commit never changes, so a deploy can run meanwhile.
+    async downloadCode(actor) {
+      log.info("Download of the code requested by {actor}", { actor });
+      try {
+        const archive = await createSourceArchive(pipeline, deps.projectName);
+        return { kind: "archive", ...archive };
+      } catch (error) {
+        const message = errorMessage(error);
+        log.error("Download of the code failed: {message}", { message });
+        return { kind: "unavailable", message: `The code could not be downloaded: ${message}` };
+      }
     },
 
     async onboarding() {

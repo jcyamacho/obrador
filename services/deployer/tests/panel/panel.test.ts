@@ -15,6 +15,7 @@ import {
   SHA_B,
   SHA_C,
   TEST_ACCOUNTS,
+  ZIP_BYTES,
 } from "../helpers.ts";
 
 const TOKEN = "token-that-only-traefik-knows";
@@ -848,6 +849,62 @@ test("a request to open the agent that did not come through the proxy is refused
     assert.equal(response.status, 403);
   }
   assert.deepEqual(operations.calls, []);
+});
+
+test("the code is downloaded as a file, and a waiting notice stays for the next page", async () => {
+  const operations = fakeOperations();
+  // Without the wrapper of these tests, which reads every answer as text.
+  const handler = createHandler(operations, settings);
+  const action = await handler(request("/_obrador/agent/stop", { method: "POST" }));
+
+  const response = await handler(request("/_obrador/code", { cookie: cookieOf(action) }));
+  const bytes = await response.bytes();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/zip");
+  assert.equal(
+    response.headers.get("content-disposition"),
+    'attachment; filename="my-site-2026-06-01-aaaaaaaaaa.zip"',
+  );
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.deepEqual(bytes, ZIP_BYTES);
+  assert.deepEqual(operations.calls.at(-1), { name: "downloadCode", args: ["admin@example.com"] });
+  const page = await (await handler(followed(action))).text();
+  assert.match(page, /stopAgent done/);
+});
+
+test("code that cannot be downloaded leads to the overview, which says why", async () => {
+  const operations = fakeOperations();
+  operations.downloadCode = async () => ({ kind: "unavailable", message: `No main ${ATTACK}` });
+  const handler = createPanelHandler(operations, settings);
+
+  const answer = await handler(request("/_obrador/code"));
+  const page = await (await handler(followed(answer))).text();
+
+  assert.equal(answer.status, 303);
+  assert.equal(answer.headers.get("location"), "/_obrador/");
+  assert.match(page, /class="toast error"/);
+  assert.equal(page.includes(`No main ${ESCAPED_ATTACK}`), true);
+});
+
+test("a request for the code that did not come through the proxy is refused", async () => {
+  const operations = fakeOperations();
+  const handler = createPanelHandler(operations, settings);
+
+  for (const token of WITHOUT_PROXY) {
+    const response = await handler(request("/_obrador/code", { token }));
+
+    assert.equal(response.status, 403);
+  }
+  assert.deepEqual(operations.calls, []);
+});
+
+test("the overview links to the code", async () => {
+  const handler = createPanelHandler(fakeOperations(), settings);
+
+  const page = await (await handler(request("/_obrador/"))).text();
+
+  assert.match(page, /<a class="button" href="\/_obrador\/code"/);
 });
 
 async function pageInMode(
