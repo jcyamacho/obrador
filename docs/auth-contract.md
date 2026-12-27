@@ -75,6 +75,8 @@ The website keeps the Better Auth client version that its template had. A Better
 
 The API enforces every rule about who may sign in or register, because a visitor can call it without the website's pages. While registration is closed, a sign-up gets `403` with the code `SIGNUP_DISABLED`. A password reset accepts as its target page only a path on the host of the request, and refuses any other target with the code `INVALID_REDIRECT`.
 
+When the installation can send email, a new account has no session until its address is verified, so the answer to a sign-up has `token: null`. A sign-up with an address that already has an account gets the same answer, and the auth server tells the owner of the address in an email. A page must not say that the account was created, because it cannot know.
+
 While an admin still has an initial or temporary password, every call of the Admin plugin gets `403` with the code `PASSWORD_CHANGE_REQUIRED`.
 
 Blocking or deleting a user ends all of the user's sessions, so the next session lookup answers `null`. A blocked user who signs in with the right password gets `403` with the code `BANNED_USER`. The Admin plugin refuses with `400` when admins try to block or delete their own account.

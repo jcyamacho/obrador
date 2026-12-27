@@ -69,9 +69,10 @@ const actions = {
     if (!result.ok) {
       return { error: errorText(result) };
     }
-    // No session token means the account must be verified by email first.
+    // No session token means that the rest happens by email. The server does not say whether the
+    // address is new or already has an account.
     if (!result.data?.token) {
-      return { done: "Check your inbox and follow the link to verify your email address." };
+      return { done: "Check your inbox. The email we sent you says how to continue." };
     }
     return { go: redirect };
   },

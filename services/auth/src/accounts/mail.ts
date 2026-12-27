@@ -24,6 +24,17 @@ export function resetPasswordMessage(to: string, url: string): MailMessage {
   return { to, subject: "Reset your password", text };
 }
 
+export function existingAccountMessage(to: string, signInUrl: string): MailMessage {
+  const text = [
+    "Someone tried to create an account with this email address, which already has an account.",
+    "",
+    `Sign in to it: ${signInUrl}`,
+    "",
+    "If you forgot your password, you can choose a new one from that page. If it was not you, ignore this email.",
+  ].join("\n");
+  return { to, subject: "You already have an account", text };
+}
+
 export function verifyEmailMessage(to: string, url: string): MailMessage {
   const text = [
     "Confirm that this email address is yours to finish creating your account.",

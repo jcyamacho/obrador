@@ -98,10 +98,13 @@ export const en = {
     closedTitle: "Sign-up is closed",
     closedBody: "New accounts are not being accepted right now. If you already have one, sign in.",
     checkEmailTitle: "Check your email",
-    checkEmailDescription: "Your account was created.",
+    checkEmailDescription: "We sent a message to your address.",
     /** `signIn` makes a link to the sign-in page with the words it gets. */
     checkEmailBody: (signIn: (words: string) => ReactNode) => (
-      <>Open the link we sent you to verify your address, then {signIn("sign in")}.</>
+      <>
+        Open its link to verify your address, then {signIn("sign in")}. If you already had an
+        account, the message says so.
+      </>
     ),
   },
 

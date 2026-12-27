@@ -86,8 +86,8 @@ function SignupForm({ requested }: { requested: string | undefined }) {
         return authErrorMessage(result.error, t.failed);
       }
 
-      // Without a token the account exists but has no session yet: the auth server waits for the
-      // email address to be verified.
+      // Without a token there is no session yet, and the rest happens by email. The auth server
+      // gives the same answer when the address already has an account.
       if (!result.data.token) {
         setAwaitingVerification(true);
         return null;

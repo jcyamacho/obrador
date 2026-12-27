@@ -7,9 +7,19 @@ import type { Database } from "@/db/client.ts";
 import { authTables } from "@/db/schema.ts";
 import type { Env } from "@/env.ts";
 import { moduleLogger } from "@/logging.ts";
-import { allowedHostPatterns, type Proto, type RequestOrigin } from "@/origin/hosts.ts";
+import {
+  allowedHostPatterns,
+  type Proto,
+  type RequestOrigin,
+  resolveOrigin,
+} from "@/origin/hosts.ts";
 import { isSameOriginPath } from "@/origin/redirect.ts";
-import { type Mailer, resetPasswordMessage, verifyEmailMessage } from "./mail.ts";
+import {
+  existingAccountMessage,
+  type Mailer,
+  resetPasswordMessage,
+  verifyEmailMessage,
+} from "./mail.ts";
 import { ADMIN_ROLE, USER_ROLE } from "./roles.ts";
 
 const log = moduleLogger("better-auth");
@@ -38,6 +48,7 @@ const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 const ADMIN_PATHS = "/admin/";
 const ADMIN_CREATE_USER_PATH = "/admin/create-user";
 const CHANGE_PASSWORD_PATH = "/change-password";
+const EMAIL_SIGNUP_PATH = "/sign-up/email";
 const REQUEST_RESET_PATH = "/request-password-reset";
 const RESET_LINK_PATH = "/reset-password/:token";
 
@@ -188,6 +199,16 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
     await deps.db.update(user).set({ mustChangePassword: false }).where(eq(user.id, userId));
   };
 
+  const requireOpenSignup = async () => {
+    const enabled = await deps.isSignupEnabled();
+    if (!enabled) {
+      throw new APIError("FORBIDDEN", {
+        code: "SIGNUP_DISABLED",
+        message: "Sign-up is closed on this site.",
+      });
+    }
+  };
+
   return betterAuth({
     appName: "Obrador",
     secret: deps.secret,
@@ -240,6 +261,15 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
             sendResetPassword: async ({ user, url }) => {
               sendInBackground(mailer, resetPasswordMessage(user.email, url));
             },
+            // The answer to the visitor is the same as for a new address, so that it does not
+            // reveal who has an account. Only the owner of the address learns it.
+            onExistingUserSignUp: async ({ user }, request) => {
+              const origin = request && resolveOrigin(request.headers, deps.hosts);
+              if (origin) {
+                const signInUrl = `${origin.origin}/_auth/login`;
+                sendInBackground(mailer, existingAccountMessage(user.email, signInUrl));
+              }
+            },
           }),
     },
     ...(mailer === undefined
@@ -279,15 +309,8 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
       user: {
         create: {
           before: async (_user, context) => {
-            if (!isPublicSignup(context?.path)) {
-              return;
-            }
-            const enabled = await deps.isSignupEnabled();
-            if (!enabled) {
-              throw new APIError("FORBIDDEN", {
-                code: "SIGNUP_DISABLED",
-                message: "Sign-up is closed on this site.",
-              });
+            if (isPublicSignup(context?.path)) {
+              await requireOpenSignup();
             }
           },
         },
@@ -295,6 +318,11 @@ export function createAuthFor(proto: Proto, deps: AuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (context) => {
+        // The database hook also refuses this sign-up, but with a mailer Better Auth turns that
+        // refusal into the answer for a new account.
+        if (context.path === EMAIL_SIGNUP_PATH) {
+          await requireOpenSignup();
+        }
         // Better Auth accepts any trusted origin here, which includes the other
         // configured hosts. The reset page must be on the host of the request.
         const target = resetLinkTarget(context.path, context.body, context.query);
