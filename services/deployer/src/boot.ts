@@ -43,6 +43,15 @@ async function installSeed(deps: BootDeps): Promise<void> {
     await undo(run, progress, undefined);
     throw error;
   }
+
+  // Only the diff of the first approval needs it, so the website stays live without it.
+  try {
+    await pipeline.mirror.importSeed();
+  } catch (error) {
+    log.error("The commit of the seed release could not be stored: {message}", {
+      message: errorMessage(error),
+    });
+  }
 }
 
 export async function boot(deps: BootDeps): Promise<void> {

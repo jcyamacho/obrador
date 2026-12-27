@@ -28,9 +28,13 @@ export type ApprovalView = {
 
 type ApprovalCardProps = { view: ApprovalView; activeId: string | null };
 
+function comparedWith(diff: Diff): string {
+  return diff.base === null ? "Nothing, so every file is shown" : shortId(diff.base);
+}
+
 function ApprovalCard({ view, activeId }: ApprovalCardProps): JSX.Element {
-  const { pending } = view;
-  const base = activeId === null ? "the first commit" : shortId(activeId);
+  const { pending, diff } = view;
+  const liveCodeMissing = diff !== null && diff.base === null && activeId !== null;
 
   return (
     <section class="card pending-card">
@@ -48,7 +52,7 @@ function ApprovalCard({ view, activeId }: ApprovalCardProps): JSX.Element {
         </div>
         <div>
           <dt>Compared with</dt>
-          <dd>{base}</dd>
+          <dd>{diff === null ? "Not available" : comparedWith(diff)}</dd>
         </div>
       </dl>
       <div class="actions">
@@ -60,7 +64,15 @@ function ApprovalCard({ view, activeId }: ApprovalCardProps): JSX.Element {
         </PostForm>
       </div>
       <h2>Changes</h2>
-      {view.diff?.truncated === true ? (
+      {liveCodeMissing ? (
+        <p class="warning" role="alert">
+          <span>
+            Obrador has no copy of the code of the live version, so it cannot tell what changes. The
+            list shows every file of the new version.
+          </span>
+        </p>
+      ) : null}
+      {diff?.truncated === true ? (
         <p class="warning" role="alert">
           <span>
             This diff is cut off. It does not show every change; review the commit in the workspace
@@ -68,11 +80,11 @@ function ApprovalCard({ view, activeId }: ApprovalCardProps): JSX.Element {
           </span>
         </p>
       ) : null}
-      {view.diff === null ? (
+      {diff === null ? (
         <p class="notice error">The diff is not available: {view.diffError ?? "unknown error"}</p>
       ) : (
         <pre class="diff">
-          {view.diff.text.split("\n").map((line) => (
+          {diff.text.split("\n").map((line) => (
             <DiffLine line={line} />
           ))}
         </pre>

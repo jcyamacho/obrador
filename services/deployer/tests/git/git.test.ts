@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { test } from "bun:test";
 import { resolvePaths } from "@/config.ts";
-import { createGitMirror } from "@/git/mirror.ts";
+import { createGitMirror, type GitMirror } from "@/git/mirror.ts";
 import type { PipelineDeps, Run } from "@/pipeline/context.ts";
 import { assertCleanTree, exportCommit, resolveMain } from "@/pipeline/snapshot.ts";
 import { createSourceArchive } from "@/pipeline/source-archive.ts";
@@ -65,6 +65,17 @@ function runFor(deps: PipelineDeps, id: string): Run {
   return { deps, id, emit: () => undefined, log: { write: () => undefined } };
 }
 
+function createMirror(deps: PipelineDeps): GitMirror {
+  return createGitMirror({
+    runner: deps.runner,
+    childEnv,
+    workspace: deps.paths.workspace,
+    builds: deps.paths.builds,
+    mirror: deps.paths.mirror,
+    remote: null,
+  });
+}
+
 test("the snapshot exports exactly the commit of main, not the working tree", async () => {
   const { deps, workspace, first } = createWorkspace();
 
@@ -121,36 +132,64 @@ test("without branch main there is no archive of the code", async () => {
 test("the mirror imports a commit and diffs it against the previous release", async () => {
   const { deps, workspace, first } = createWorkspace();
   const second = commit(workspace, "app.txt", "one\ntwo\n");
-  const mirror = createGitMirror({
-    runner: deps.runner,
-    childEnv,
-    workspace,
-    builds: deps.paths.builds,
-    mirror: deps.paths.mirror,
-    remote: null,
-  });
+  const mirror = createMirror(deps);
 
   await mirror.importCommit(second);
   const fromRelease = await mirror.diff(first, second);
-  const fromSeed = await mirror.diff(null, second);
 
+  assert.equal(fromRelease.base, first);
   assert.match(fromRelease.text, /^\+two$/m);
+  assert.doesNotMatch(fromRelease.text, /^\+one$/m);
   assert.equal(fromRelease.truncated, false);
-  assert.match(fromSeed.text, /^\+two$/m);
   assert.deepEqual(readdirSync(deps.paths.builds), []);
   assert.equal(existsSync(`${deps.paths.mirror}.incoming.bundle`), false);
 });
 
-test("a commit that is not on main cannot be imported", async () => {
+// Replaces the history of main with one commit that holds the same files, as a squash does.
+function squashMain(workspace: string): string {
+  git(workspace, "checkout", "--quiet", "--orphan", "squashed");
+  git(workspace, "commit", "--quiet", "-m", "squashed");
+  git(workspace, "branch", "-M", "squashed", "main");
+  return git(workspace, "rev-parse", "HEAD");
+}
+
+test("releases that went live stay comparable after main is rewritten", async () => {
+  const { deps, workspace, first } = createWorkspace();
+  const mirror = createMirror(deps);
+  await mirror.importSeed();
+  const live = commit(workspace, "app.txt", "one\ntwo\n");
+  await mirror.importCommit(live);
+  commit(workspace, "app.txt", "one\ntwo\nthree\n");
+  const squashed = squashMain(workspace);
+  await mirror.importCommit(squashed);
+
+  const fromLive = await mirror.diff(live, squashed);
+  const fromSeed = await mirror.diff("seed", squashed);
+
+  assert.equal(fromLive.base, live);
+  assert.deepEqual(fromLive.text.match(/^\+\w+$/gm), ["+three"]);
+  assert.equal(fromSeed.base, "seed");
+  assert.deepEqual(fromSeed.text.match(/^\+\w+$/gm), ["+two", "+three"]);
+  assert.equal(git(deps.paths.mirror, "rev-parse", "refs/obrador/seed"), first);
+});
+
+test("without the commit of the live release, a diff has no base and shows every file", async () => {
   const { deps, workspace } = createWorkspace();
-  const mirror = createGitMirror({
-    runner: deps.runner,
-    childEnv,
-    workspace,
-    builds: deps.paths.builds,
-    mirror: deps.paths.mirror,
-    remote: null,
-  });
+  commit(workspace, "app.txt", "one\ntwo\n");
+  const squashed = squashMain(workspace);
+  const mirror = createMirror(deps);
+  await mirror.importCommit(squashed);
+
+  for (const live of ["seed", "f".repeat(40), null]) {
+    const diff = await mirror.diff(live, squashed);
+    assert.equal(diff.base, null);
+    assert.deepEqual(diff.text.match(/^\+\w+$/gm), ["+one", "+two"]);
+  }
+});
+
+test("a commit that is not on main cannot be imported", async () => {
+  const { deps } = createWorkspace();
+  const mirror = createMirror(deps);
 
   await assert.rejects(mirror.importCommit("f".repeat(40)), /not part of branch main/);
 });

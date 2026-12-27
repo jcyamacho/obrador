@@ -64,6 +64,8 @@ The bar at the top of every page of the panel shows the current deploy mode as a
 - `auto`: `obrador deploy` publishes at once.
 - `approve`: `obrador deploy` records a request. An admin reads the diff on the Approvals page and approves or rejects the request.
 
+The diff compares the request with the live version. If the agent rewrote the history of `main` after a deploy in `auto` mode, the deployer can lack the commit of the live version. The page then says so and shows every file of the new version.
+
 A change of mode applies to the next deploy request, without a restart. Switching to `auto` publishes nothing by itself: requests that were already waiting still need an approval or a rejection.
 
 When a release goes live, the requests made before its own disappear from the Approvals page, because approving one of them would take the website back to older code. To go back to an older version, use a rollback.

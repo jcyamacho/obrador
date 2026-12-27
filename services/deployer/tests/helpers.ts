@@ -160,7 +160,8 @@ export const fakeChildEnv: ChildEnv = {
 
 export const fakeMirror: GitMirror = {
   importCommit: async () => undefined,
-  diff: async () => ({ text: "", truncated: false }),
+  importSeed: async () => undefined,
+  diff: async (base) => ({ base, text: "", truncated: false }),
   push: async () => ({ ok: true, output: "" }),
 };
 
@@ -384,7 +385,7 @@ export function fakeOperations(data: FakeOperationData = {}): FakeOperations {
       return { ok: true, finished: Promise.resolve({ ok: true, release }) };
     },
     reject: (release, actor) => done("reject", [release, actor]),
-    approvalDiff: async () => ({ text: "", truncated: false }),
+    approvalDiff: async () => ({ base: "seed", text: "", truncated: false }),
     userVariables: async () => data.userVariables ?? { prod: { STRIPE_KEY: PROD_SECRET }, dev: {} },
     setVariable: (kind, name, value, actor) => done("setVariable", [kind, name, value, actor]),
     deleteVariable: (kind, name, actor) => done("deleteVariable", [kind, name, actor]),

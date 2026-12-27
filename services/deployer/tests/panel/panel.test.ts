@@ -460,7 +460,11 @@ test("variable names and values are escaped, and production values are never sen
 
 test("a diff is escaped line by line", async () => {
   const operations = fakeOperations({ status: statusWithReleases() });
-  operations.approvalDiff = async () => ({ text: `+${ATTACK}\n-old line\n`, truncated: true });
+  operations.approvalDiff = async () => ({
+    base: SHA_A,
+    text: `+${ATTACK}\n-old line\n`,
+    truncated: true,
+  });
   const handler = createPanelHandler(operations, settings);
 
   const response = await handler(request("/_obrador/approvals"));
@@ -469,6 +473,21 @@ test("a diff is escaped line by line", async () => {
   assert.equal(text.includes(ATTACK), false);
   assert.match(text, /<span class="add">\+&lt;script&gt;/);
   assert.match(text, /This diff is cut off/);
+});
+
+test("an approval says when the code of the live version is missing from the comparison", async () => {
+  const operations = fakeOperations({ status: statusWithReleases() });
+  const handler = createPanelHandler(operations, settings);
+  const page = async (base: string | null) => {
+    operations.approvalDiff = async () => ({ base, text: "+line\n", truncated: false });
+    const response = await handler(request("/_obrador/approvals"));
+    return response.text();
+  };
+
+  const compared = await page(SHA_A);
+  assert.match(compared, new RegExp(`<dd>${SHA_A.slice(0, 10)}</dd>`));
+  assert.doesNotMatch(compared, /no copy of the code of the live version/);
+  assert.match(await page(null), /no copy of the code of the live version/);
 });
 
 test("approve and reject act on the posted release", async () => {

@@ -116,6 +116,25 @@ test("the first boot installs the seed release, creates and migrates the databas
   assert.deepEqual(installation.previewStarts, [1]);
 });
 
+test("only the boot that installs the seed release stores its commit", async () => {
+  const installation = newInstallation();
+  const { harness } = installation;
+  let stored = 0;
+  harness.deps.mirror = {
+    ...harness.deps.mirror,
+    importSeed: async () => {
+      stored += 1;
+      throw new Error("Bundling branch main failed");
+    },
+  };
+
+  await installation.boot();
+  assert.equal(activeRelease(await harness.state.read())?.id, "seed");
+  await installation.boot();
+
+  assert.equal(stored, 1);
+});
+
 test("a boot leaves a preview stopped that an admin stopped in the panel", async () => {
   const installation = newInstallation();
   writeFileSync(installation.harness.paths.previewStopFile, "");
