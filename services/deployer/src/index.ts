@@ -28,7 +28,7 @@ import { createPreview } from "./process/preview.ts";
 import { createReleaseProcesses } from "./process/releases.ts";
 import { createProcessRunner } from "./process/runner.ts";
 import { createProxy } from "./proxy/traefik.ts";
-import { createDeployLock, createFileStateStore } from "./state.ts";
+import { createDeployLock, createFileStateStore, replaceUnreadableState } from "./state.ts";
 import { createPairingLink } from "./t3/pairing.ts";
 import { readBrowserLink } from "./t3/session.ts";
 import { createWebsite } from "./website.ts";
@@ -102,6 +102,13 @@ async function main(): Promise<void> {
 
   // Generated on every start and kept in memory: only the Traefik config file carries it.
   const panelToken = randomBytes(32).toString("hex");
+  const unreadableState = await replaceUnreadableState(paths.stateFile, new Date());
+  if (unreadableState !== null) {
+    log.error(
+      "The release records could not be read. The deployer starts with empty records and asks for approval of each deploy. The old records are in {copy}",
+      { copy: unreadableState },
+    );
+  }
   const state = createFileStateStore(paths.stateFile);
   const storedMode = (await state.read()).deployMode;
   if (storedMode !== null && storedMode !== config.deployMode) {

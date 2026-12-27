@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import {
@@ -8,6 +8,7 @@ import {
   EMPTY_STATE,
   effectiveDeployMode,
   lockedMessage,
+  replaceUnreadableState,
   type ReleaseRecord,
   rollbackTarget,
   type State,
@@ -229,6 +230,35 @@ test("a state file written before the mode was stored reads as no stored mode", 
 
   assert.equal(state.deployMode, null);
   assert.equal(effectiveDeployMode(state, "approve"), "approve");
+});
+
+test("a state file that cannot be read is kept aside, and the new state asks for approval", async () => {
+  const now = new Date("2026-06-01T12:00:00.000Z");
+  const unknownStatus = { releases: [{ ...release(SHA_A, "active", 1), status: "paused" }] };
+  for (const content of ["", '{"releases": [', JSON.stringify(unknownStatus)]) {
+    const directory = tempDir();
+    const file = join(directory, "releases.json");
+    writeFileSync(file, content);
+
+    const copy = await replaceUnreadableState(file, now);
+
+    assert.ok(copy);
+    assert.equal(readFileSync(copy, "utf8"), content);
+    const state = await createFileStateStore(file).read();
+    assert.deepEqual(state, { ...EMPTY_STATE, deployMode: "approve" });
+  }
+});
+
+test("a state file that can be read, or that does not exist, is left as it is", async () => {
+  const directory = tempDir();
+  const file = join(directory, "releases.json");
+  assert.equal(await replaceUnreadableState(file, new Date()), null);
+  assert.deepEqual(readdirSync(directory), []);
+
+  await createFileStateStore(file).update((state) => withDeployMode(state, "auto"));
+  assert.equal(await replaceUnreadableState(file, new Date()), null);
+  assert.equal((await createFileStateStore(file).read()).deployMode, "auto");
+  assert.deepEqual(readdirSync(directory), ["releases.json"]);
 });
 
 test("changing the mode keeps pending requests", () => {

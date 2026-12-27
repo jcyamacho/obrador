@@ -1,15 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
-import {
-  chmod,
-  chown,
-  type FileHandle,
-  open,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, chown, type FileHandle, open, readFile, rename, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 
 function temporaryName(path: string): string {
@@ -19,7 +10,8 @@ function temporaryName(path: string): string {
 
 export type FileAccess = { mode: number; gid?: number | undefined };
 
-// The temporary file is in the same directory so the rename is atomic.
+// The temporary file is in the same directory so the rename is atomic. Its content reaches the disk
+// before the rename: otherwise a power cut could leave an empty file under the final name.
 export async function writeFileAtomic(
   path: string,
   content: string,
@@ -27,9 +19,15 @@ export async function writeFileAtomic(
 ): Promise<void> {
   const temporary = temporaryName(path);
   try {
-    await writeFile(temporary, content, { mode: 0o600 });
-    if (access.gid !== undefined) await chown(temporary, -1, access.gid);
-    await chmod(temporary, access.mode);
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(content);
+      if (access.gid !== undefined) await chown(temporary, -1, access.gid);
+      await chmod(temporary, access.mode);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });

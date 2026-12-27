@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { readFileIfExists, writeFileAtomic } from "./files.ts";
@@ -273,20 +274,51 @@ export function createMemoryStateStore(initial: State = EMPTY_STATE): StateStore
   };
 }
 
+function parseState(text: string): State {
+  return stateSchema.parse(JSON.parse(text));
+}
+
+function isReadable(text: string): boolean {
+  try {
+    parseState(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Replaces a state file that is damaged or that another version wrote with an empty state, so the
+// deployer can start. Returns the path of the copy it keeps, or null when the file was readable.
+// The mode that an admin chose is lost with the file. The new state asks for approval, because
+// `auto` could publish what the admin wanted to review.
+export async function replaceUnreadableState(file: string, now: Date): Promise<string | null> {
+  const text = await readFileIfExists(file);
+  if (text === null || isReadable(text)) return null;
+
+  const copy = `${file}.unreadable-${now.toISOString()}`;
+  await copyFile(file, copy);
+  await writeState(file, withDeployMode(EMPTY_STATE, "approve"));
+  return copy;
+}
+
+async function writeState(file: string, state: State): Promise<void> {
+  const text = `${JSON.stringify(state, null, 2)}\n`;
+  await writeFileAtomic(file, text, { mode: 0o600 });
+}
+
 export function createFileStateStore(file: string): StateStore {
   let queue: Promise<unknown> = Promise.resolve();
 
   async function read(): Promise<State> {
     const text = await readFileIfExists(file);
     if (text === null) return EMPTY_STATE;
-    return stateSchema.parse(JSON.parse(text));
+    return parseState(text);
   }
 
   async function apply(change: (state: State) => State): Promise<State> {
     const current = await read();
     const next = change(current);
-    const text = `${JSON.stringify(next, null, 2)}\n`;
-    await writeFileAtomic(file, text, { mode: 0o600 });
+    await writeState(file, next);
     return next;
   }
 

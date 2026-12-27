@@ -57,7 +57,7 @@ A release id is the full commit SHA, or `seed` for the release built into the im
 └── release.json    id and creation time
 ```
 
-`/data/current` links to the active release. `/data/state/releases.json` records each release with its creation time, port, status and applied migrations, and whether a rollback left it behind. It also holds the pending approvals, the last deploy and the deploy mode set in the panel.
+`/data/current` links to the active release. `/data/state/releases.json` records each release with its creation time, port, status and applied migrations, and whether a rollback left it behind. It also holds the pending approvals, the last deploy and the deploy mode set in the panel. If the deployer cannot read the file when it starts, it keeps a copy, starts new records with the release that `/data/current` links to, and asks for approval of each deploy.
 
 Packaging accepts only `.output` and `drizzle` from the build. It stores symbolic links as written, without following them, and rejects any link under `drizzle/`. The build must contain `.output/server/index.mjs` and `drizzle/meta/_journal.json`.
 
