@@ -10,20 +10,20 @@
     "lint": "bun lint --no-script",
     "format": "bun fmt --no-script",
     "test": "bun test",
-    "boundaries": "bun --bun x fallow architecture --boundaries --quiet",
-    "check": "bun check --no-script && bun lint --no-script && bun fmt --check --no-script && bun test && bun --bun x fallow architecture --boundaries --quiet",
+    "boundaries": "bun --bun x fallow architecture --only-rules boundaries --quiet",
+    "check": "bun check --no-script && bun lint --no-script && bun fmt --check --no-script && bun test && bun --bun x fallow architecture --only-rules boundaries --quiet",
     "db:generate": "bun --bun drizzle-kit generate"
   },
   "dependencies": {
     "@logtape/logtape": "2.4.3",
     "drizzle-orm": "0.45.4",
-    "hono": "5.0.5",
+    "hono": "5.0.8",
     "sharp": "0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
     "drizzle-kit": "0.31.11",
-    "fallow": "3.59.1"
+    "fallow": "4.3.0"
   }
 }
